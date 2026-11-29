@@ -186,6 +186,20 @@ export const SECRETS: SecretDef[] = [
     hint: 'Base URL for the Mind Bridge proxy',
   },
   {
+    name: 'allowance_privacy_api_key',
+    label: 'Privacy.com Allowance API key',
+    category: 'other',
+    envVar: 'ALLOWANCE_PRIVACY_API_KEY',
+    hint: 'Privacy Plus API key. Creates tightly limited single-use cards for Companion Allowance purchases.',
+  },
+  {
+    name: 'allowance_checkout_profile',
+    label: 'Allowance delivery profile',
+    category: 'other',
+    envVar: 'ALLOWANCE_CHECKOUT_PROFILE',
+    hint: 'Encrypted delivery and billing contact JSON for the localhost-only allowance checkout worker.',
+  },
+  {
     name: 'vapid_public_key',
     label: 'VAPID public key (web push)',
     category: 'other',

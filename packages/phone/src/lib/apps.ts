@@ -2,7 +2,7 @@
 // Consumed by the home-screen dock and the app drawer.
 
 import type { LucideIcon } from 'lucide-react';
-import { Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, CloudSun, Telescope, Music, Gamepad2, TreePine, Clapperboard, Sparkles, Film, Scissors } from 'lucide-react';
+import { Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, CloudSun, Telescope, Music, Gamepad2, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards } from 'lucide-react';
 import { SPOTIFY_APP_ID } from './spotify';
 import type { OsScreen } from '../App';
 
@@ -25,12 +25,13 @@ export const APPS: AppDef[] = [
   { id: 'agent', name: 'Agent', icon: Bot, category: 'System', kind: 'screen', screen: 'agent' },
   { id: 'packs', name: 'Packs', icon: Sticker, category: 'System', kind: 'screen', screen: 'packs' },
   { id: 'commandcenter', name: 'Command Center', icon: LayoutDashboard, category: 'Companion', kind: 'screen', screen: 'commandcenter' },
+  { id: 'allowance', name: 'Allowance', icon: WalletCards, category: 'Companion', kind: 'screen', screen: 'allowance' },
   { id: 'canvas', name: 'Canvas', icon: FileText, category: 'Companion', kind: 'screen', screen: 'canvas' },
   { id: 'companions', name: 'Companion Editor', icon: Users, category: 'Companion', kind: 'screen', screen: 'companions' },
   { id: 'memory', name: 'Memory', icon: Brain, category: 'Companion', kind: 'screen', screen: 'memory' },
   { id: 'journal', name: 'Journal', icon: BookOpen, category: 'Companion', kind: 'screen', screen: 'journal' },
   { id: 'letters', name: 'Letters', icon: Mail, category: 'Companion', kind: 'screen', screen: 'letters' },
-  { id: 'library', name: 'Reading Nook', icon: Library, category: 'Companion', kind: 'screen', screen: 'library' },
+  { id: 'library', name: 'Reading Observatory', icon: Library, category: 'Companion', kind: 'screen', screen: 'library' },
   // The Theater: the couch for whatever's on the TV.
   { id: 'theater', name: 'Theater', icon: Clapperboard, category: 'Companion', kind: 'screen', screen: 'theater' },
   { id: 'fieldnotes', name: 'Field Notes', icon: Telescope, category: 'Companion', kind: 'screen', screen: 'fieldnotes' },

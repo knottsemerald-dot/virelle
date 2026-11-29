@@ -1,7 +1,8 @@
+import { gzipSync, brotliCompressSync } from 'node:zlib';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {cpSync, createReadStream, existsSync, statSync} from 'fs';
+import {cpSync, createReadStream, existsSync, statSync, readdirSync, readFileSync, writeFileSync} from 'fs';
 import {defineConfig, loadEnv} from 'vite';
 
 const excalidrawFontsDir = path.resolve(__dirname, '../../node_modules/@excalidraw/excalidraw/dist/prod/fonts');
@@ -10,6 +11,20 @@ const excalidrawFontsDir = path.resolve(__dirname, '../../node_modules/@excalidr
 // initial Phone bundle, serve them on demand in dev, and copy them beside the
 // production build. This follows the package's self-hosting contract without
 // committing 14 MB of generated dependency assets into Bytelight's source tree.
+function compressedBuildAssets() {
+  return { name: 'compressed-public-assets', closeBundle() {
+    const dir = path.resolve(__dirname, 'dist/assets');
+    for (const name of readdirSync(dir)) {
+      if (!/\.(js|css)$/.test(name)) continue;
+      const file = path.join(dir, name);
+      // Existing hashed chunks are immutable; retain their compression too.
+      if (existsSync(file + '.br') && existsSync(file + '.gz')) continue;
+      const bytes = readFileSync(file);
+      writeFileSync(file + '.gz', gzipSync(bytes));
+      writeFileSync(file + '.br', brotliCompressSync(bytes));
+    }
+  }};
+}
 function excalidrawAssets() {
   return {
     name: 'bytelight-excalidraw-assets',
@@ -49,7 +64,9 @@ export default defineConfig(({mode}) => {
     // The front door: served at the bare address (old /phone/ links redirect
     // here; see server.ts).
     base: '/',
-    plugins: [react(), tailwindcss(), excalidrawAssets()],
+    // Retain hashed chunks for clients already open during private deployments.
+    build: { emptyOutDir: false },
+    plugins: [react(), tailwindcss(), excalidrawAssets(), compressedBuildAssets()],
     define: {
       'process.env.VITE_WORKER_URL': JSON.stringify(env.VITE_WORKER_URL),
       'process.env.IS_PREACT': JSON.stringify(false),

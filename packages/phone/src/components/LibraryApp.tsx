@@ -9,7 +9,7 @@
 // choose-your-own-path books the companions write and run, backed by
 // /api/story-shelf. It is a shelf in here, not an app of its own.
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter, Tablet } from 'lucide-react';
+import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter, Tablet, Quote } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -23,7 +23,6 @@ import { useNookPlayer } from '../lib/nook-player';
 import { readerRelation } from '../lib/library-audiobook';
 import { LibraryListening } from './LibraryListening';
 import { thumbSrc } from '../lib/thumb';
-import { LibraryBookClub } from './LibraryBookClub';
 import { ReviewSheet, ReviewStars } from './LibraryReview';
 import type { BookReview } from '../lib/library-book-club';
 
@@ -44,8 +43,11 @@ const StoryShelfRoom = lazy(async () => {
   return { default: StoryShelfRoom };
 });
 
+const ObservatoryFavoriteQuotes = lazy(async () => ({ default: (await import('./ReadingObservatoryRooms')).FavoriteQuotes }));
+
 interface LibraryAppProps {
   onClose: () => void;
+  onOpenBookClubThread: (threadId: string) => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
 }
@@ -190,7 +192,7 @@ function BookCover({ book, className }: { book: { title: string; authors: string
   );
 }
 
-export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps) {
+export function LibraryApp({ onClose, onOpenBookClubThread, themeConfig, themeMode }: LibraryAppProps) {
   const colors = themeConfig[themeMode];
   const [tab, setTab] = useState<'shelf' | 'find'>('shelf');
   const [shelf, setShelf] = useState<ShelfBook[] | null>(null);
@@ -199,7 +201,8 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   const [bridgeOpen, setBridgeOpen] = useState(false);
 
   const [stories, setStories] = useState(false);
-  const [club, setClub] = useState(false);
+  const [quotes, setQuotes] = useState(false);
+  const [openingClub, setOpeningClub] = useState(false);
   // The now-playing bar (anywhere on the phone) opens the Nook straight into
   // the playing book's reader, with the listening view up.
   const nook = useNookPlayer();
@@ -209,7 +212,7 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
     if (!req) return;
     nook.clearOpenRequest();
     setStories(false);
-    setClub(false);
+    setQuotes(false);
     setListenOnOpen(true);
     setReading(req.bookId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -227,6 +230,21 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const kindleRef = useRef<HTMLInputElement>(null);
+
+  async function openBookClub() {
+    if (openingClub) return;
+    setOpeningClub(true);
+    setError(null);
+    try {
+      const res = await apiFetch('/api/library/book-club/chat');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.threadId !== 'string') throw new Error(data.error || 'The Book Club conversation could not be opened.');
+      onOpenBookClubThread(data.threadId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The Book Club conversation could not be opened.');
+      setOpeningClub(false);
+    }
+  }
 
   // A Kindle notebook (the PDF the Kindle app's Export Notebook sends): its
   // highlights land on the matching book, or wait until that book is added.
@@ -333,29 +351,37 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   }
 
   return (
-    <AppShell title="Reading Nook" icon={Library} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+    <AppShell title="Reading Observatory" icon={Library} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
       <div className={cn('p-3 rounded-2xl border backdrop-blur-md mb-4 flex justify-center', colors.panelBg, colors.panelBorder)}>
         <div className="flex flex-wrap justify-center gap-1.5">
           {(['shelf', 'find'] as const).map((t) => (
             <button
               key={t}
               data-appearance-tab=""
-              aria-pressed={!club && tab === t}
-              onClick={() => { setTab(t); setClub(false); }}
-              className={cn('rounded-lg px-4 py-1.5 text-xs font-medium border capitalize', colors.panelBorder, (club || tab !== t) && cn(colors.panelBg, colors.textMain))}
-              style={!club && tab === t ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
+              aria-pressed={!quotes && tab === t}
+              onClick={() => { setTab(t); setQuotes(false); }}
+              className={cn('rounded-lg px-4 py-1.5 text-xs font-medium border capitalize', colors.panelBorder, (quotes || tab !== t) && cn(colors.panelBg, colors.textMain))}
+              style={!quotes && tab === t ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
             >
               {t === 'shelf' ? 'Shelf' : 'Find a book'}
             </button>
           ))}
           <button
             data-appearance-tab=""
-            aria-pressed={club}
-            onClick={() => setClub(true)}
-            className={cn('rounded-lg px-3 py-1.5 text-xs font-medium border', colors.panelBorder, !club && cn(colors.panelBg, colors.textMain))}
-            style={club ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
+            onClick={() => void openBookClub()}
+            disabled={openingClub}
+            className={cn('flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium', colors.panelBorder, colors.panelBg, colors.textMain, openingClub && 'opacity-60')}
           >
-            Book Club
+            {openingClub && <Loader2 size={12} className="animate-spin" />} Book Club
+          </button>
+          <button
+            data-appearance-tab=""
+            aria-pressed={quotes}
+            onClick={() => setQuotes(true)}
+            className={cn('flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium border', colors.panelBorder, !quotes && cn(colors.panelBg, colors.textMain))}
+            style={quotes ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
+          >
+            <Quote size={12} /> Favorite Quotes
           </button>
           <button
             onClick={() => setBridgeOpen(true)}
@@ -408,17 +434,12 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
         </div>
       )}
 
-      {club && (
-        <LibraryBookClub
-          shelf={shelf ?? []}
-          onBack={() => setClub(false)}
-          onOpenBook={(id) => { setClub(false); setReading(id); }}
-          onShelfChanged={() => void loadShelf()}
-          themeConfig={themeConfig}
-          themeMode={themeMode}
-        />
+      {quotes && (
+        <Suspense fallback={<div className="py-12 text-center"><Loader2 className="mx-auto animate-spin" size={18} /></div>}>
+          <ObservatoryFavoriteQuotes themeConfig={themeConfig} themeMode={themeMode} />
+        </Suspense>
       )}
-      {!club && tab === 'shelf' && (
+      {!quotes && tab === 'shelf' && (
         <ShelfView
           shelf={shelf}
           storyBooks={storyBooks}
@@ -451,7 +472,7 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
           themeMode={themeMode}
         />
       )}
-      {!club && tab === 'find' && (
+      {!quotes && tab === 'find' && (
         <FindView
           shelvedIds={new Set((shelf ?? []).map((b) => b.id))}
           onShelved={async (id, book) => {
@@ -944,6 +965,7 @@ function KindleNotebook({ bookId, onBack, themeConfig, themeMode }: {
   const colors = themeConfig[themeMode];
   const [info, setInfo] = useState<NotebookInfo | null>(null);
   const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -962,12 +984,22 @@ function KindleNotebook({ bookId, onBack, themeConfig, themeMode }: {
 
   const groups = useMemo(() => groupByChapter(info?.highlights ?? []), [info]);
 
+  async function favorite(highlight: NotebookHighlight) {
+    const res = await apiFetch('/api/library/favorite-quotes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookId, quote: highlight.quote, note: highlight.note }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setNotice(res.ok ? 'Added to Favorite Quotes' : data.error || 'That quote could not be saved.');
+  }
+
   return (
     <AppShell title={info ? shortTitle(info.title) : 'Kindle notebook'} onClose={onBack} themeConfig={themeConfig} themeMode={themeMode}>
       {!info && !failed && (
         <div className={cn('flex items-center justify-center gap-2 py-16 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Opening the notebook…</div>
       )}
       {failed && <p className={cn('py-16 text-center text-xs', colors.textMuted)}>This notebook couldn't be opened. Try again in a moment?</p>}
+      {notice && <p className={cn('mb-3 rounded-xl border px-3 py-2 text-xs', colors.panelBg, colors.panelBorder)}>{notice}</p>}
       {info && (
         <div className="mx-auto max-w-prose pb-16">
           <header className="mb-5 flex gap-4">
@@ -1016,6 +1048,7 @@ function KindleNotebook({ bookId, onBack, themeConfig, themeMode }: {
                           <p className={cn('mt-1.5 text-[10px]', colors.textMuted)}>
                             {[h.page ? `Page ${h.page}` : '', shortDate(h.createdAt)].filter(Boolean).join(' · ')}
                           </p>
+                          <button onClick={() => void favorite(h)} className={cn('mt-2 flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px]', colors.panelBorder, colors.textMain)}><Quote size={11} /> Favorite</button>
                         </div>
                       </article>
                     ))}
@@ -1650,6 +1683,18 @@ function Reader({ bookId, startListening = false, onBack, themeConfig, themeMode
           onSave={(change) => saveHighlight(change)}
           onErase={marking.highlight ? () => eraseHighlight(marking.highlight!) : undefined}
           onShare={() => { const quote = marking.quote; setMarking(null); setSharing({ passage: quote }); }}
+          onFavorite={async (note) => {
+            if (!book || !chapter) return;
+            const res = await apiFetch('/api/library/favorite-quotes', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ bookId: book.id, chapter: chapter.index, quote: marking.quote, note }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'That quote could not be saved.');
+            setMarking(null);
+            window.getSelection()?.removeAllRanges();
+            flash('Added to Favorite Quotes');
+          }}
           onClose={() => setMarking(null)}
           themeConfig={themeConfig}
           themeMode={themeMode}
@@ -1677,13 +1722,14 @@ function Reader({ bookId, startListening = false, onBack, themeConfig, themeMode
   );
 }
 
-function HighlightSheet({ quote, highlight, onSave, onErase, onShare, onClose, themeConfig, themeMode }: {
+function HighlightSheet({ quote, highlight, onSave, onErase, onShare, onFavorite, onClose, themeConfig, themeMode }: {
   quote: string;
   /** The highlight being changed; null when making a new one. */
   highlight: Highlight | null;
   onSave: (change: { color: HighlightColor; note: string }) => Promise<void>;
   onErase?: () => Promise<void>;
   onShare: () => void;
+  onFavorite: (note: string) => Promise<void>;
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
@@ -1753,6 +1799,13 @@ function HighlightSheet({ quote, highlight, onSave, onErase, onShare, onClose, t
             className={cn('flex items-center gap-1 rounded-xl border px-3 py-2 text-xs', colors.panelBorder, colors.textMain)}
           >
             <MessageCircleHeart size={13} /> Share with them
+          </button>
+          <button
+            onClick={() => void run(() => onFavorite(note))}
+            disabled={busy}
+            className={cn('flex items-center gap-1 rounded-xl border px-3 py-2 text-xs disabled:opacity-50', colors.panelBorder, colors.textMain)}
+          >
+            <Quote size={13} /> Favorite
           </button>
           <button
             onClick={() => void run(() => onSave({ color, note }))}

@@ -9,7 +9,7 @@ import { extractLatestUserPrompt } from './latest-user-prompt.js';
 import { getMcpBeltToken, MCP_BELT_TOKEN_ENV } from '../mcp-belt-auth.js';
 import { CODEX_THOUGHT_CARD_INSTRUCTIONS, CODEX_THOUGHT_MARKER } from './codex-thought-card.js';
 
-const ROOT = process.env.GEMINI_CLI_ROOT || '/var/lib/bytelight';
+const ROOT = process.env.GEMINI_CLI_ROOT || join(process.cwd(), 'runtime');
 const BIN = process.env.GEMINI_CLI_BIN || `${ROOT}/tools/antigravity/bin/agy`;
 const HOME = process.env.GEMINI_CLI_HOME || `${ROOT}/antigravity-home`;
 const WORK = process.env.GEMINI_CLI_WORK || `${ROOT}/antigravity-work`;
@@ -20,6 +20,12 @@ const GEMINI_MCP_ALLOW = [
   'mcp(workspace/*)',
 ] as const;
 export const GEMINI_ANSWER_MARKER = '[BYTELIGHT_ANSWER]';
+
+export function assertGeminiInteractiveTurn(isAutonomous: boolean): void {
+  if (isAutonomous) {
+    throw new Error('Antigravity consumer models are restricted to owner-present interactive conversations');
+  }
+}
 
 export function splitGeminiThoughtEnvelope(text: string): { thought: string; answer: string } | null {
   const normalized = text.replace(/\r\n?/g, '\n');
@@ -39,7 +45,7 @@ export function splitGeminiThoughtEnvelope(text: string): { thought: string; ans
 export function geminiModelHasPinnedEffort(model: string): boolean {
   // Bare family ids are Antigravity's genuine automatic/default selections.
   // They must also ignore a stale thread effort or they cease to be Auto.
-  return model === 'gemini-4-neon' || model === 'gemini-4-argon'
+  return model === 'gemini-4-neon' || model === 'gemini-4-carbon' || model === 'gemini-4-argon'
     || /-(?:low|medium|high|xhigh|max)$/i.test(model);
 }
 
@@ -198,6 +204,7 @@ export class GeminiCliRuntime implements AgentRuntime {
   abort(): void { this.child?.kill('SIGTERM'); }
 
   async *runTurn(input: AgentTurnInput): AsyncIterable<AgentRuntimeEvent> {
+    assertGeminiInteractiveTurn(input.isAutonomous);
     yield { type: 'start', runtimeId: this.id, modelRef: input.modelRef };
     mkdirSync(WORK, { recursive: true });
     ensureGeminiMcpConfig();
@@ -225,6 +232,25 @@ export class GeminiCliRuntime implements AgentRuntime {
     let sawResult = false;
     let pendingText = '';
     let answerStreaming = false;
+    let hasSpokenText = false;
+    // Flush buffered short text at result OR EOF, without promoting an
+    // unfinished reflection into speech.
+    function* flushPending(): Generator<AgentRuntimeEvent> {
+      const envelope = splitGeminiThoughtEnvelope(pendingText);
+      if (envelope?.thought) yield { type: 'thinking_delta', text: envelope.thought, kind: 'authored' };
+      const leading = pendingText.trimStart();
+      const incompleteThought = leading.startsWith(CODEX_THOUGHT_MARKER)
+        || (leading.length > 0 && CODEX_THOUGHT_MARKER.startsWith(leading));
+      const incompleteAnswerMarker = leading.length > 0 && GEMINI_ANSWER_MARKER.startsWith(leading);
+      const finalText = envelope ? envelope.answer
+        : incompleteThought || incompleteAnswerMarker ? ''
+        : pendingText.replace(/^\s*\[BYTELIGHT_ANSWER\]\s*/i, '');
+      if (finalText) {
+        hasSpokenText ||= Boolean(finalText.trim());
+        yield { type: 'text_delta', text: finalText };
+      }
+      pendingText = '';
+    }
     try {
       for await (const line of lines) {
         if (!line.trim()) continue;
@@ -235,13 +261,17 @@ export class GeminiCliRuntime implements AgentRuntime {
         } else if (row.event === 'step_update' && row.step_update?.step_type === 'agent_response' && row.step_update?.state === 'ACTIVE' && typeof row.step_update?.text_delta === 'string') {
           const delta = row.step_update.text_delta;
           if (answerStreaming) {
+            hasSpokenText ||= Boolean(delta.trim());
             yield { type: 'text_delta', text: delta };
           } else {
             pendingText += delta;
             const envelope = splitGeminiThoughtEnvelope(pendingText);
             if (envelope) {
               if (envelope.thought) yield { type: 'thinking_delta', text: envelope.thought, kind: 'authored' };
-              if (envelope.answer) yield { type: 'text_delta', text: envelope.answer };
+              if (envelope.answer) {
+                hasSpokenText ||= Boolean(envelope.answer.trim());
+                yield { type: 'text_delta', text: envelope.answer };
+              }
               pendingText = '';
               answerStreaming = true;
             } else {
@@ -251,12 +281,16 @@ export class GeminiCliRuntime implements AgentRuntime {
               const answerBoundary = leading.indexOf(GEMINI_ANSWER_MARKER);
               if (answerBoundary === 0) {
                 const answer = leading.slice(GEMINI_ANSWER_MARKER.length).replace(/^\s*\n?/, '');
-                if (answer) yield { type: 'text_delta', text: answer };
+                if (answer) {
+                  hasSpokenText ||= Boolean(answer.trim());
+                  yield { type: 'text_delta', text: answer };
+                }
                 pendingText = '';
                 answerStreaming = true;
               } else if (!couldStillBeEnvelope && leading.length >= CODEX_THOUGHT_MARKER.length) {
                 // Graceful fallback for a model that ignored the envelope:
                 // preserve its answer rather than exposing routing syntax.
+                hasSpokenText ||= Boolean(pendingText.trim());
                 yield { type: 'text_delta', text: pendingText };
                 pendingText = '';
                 answerStreaming = true;
@@ -277,25 +311,32 @@ export class GeminiCliRuntime implements AgentRuntime {
           }
         } else if (row.event === 'result') {
           sawResult = true;
-          if (pendingText) {
-            const envelope = splitGeminiThoughtEnvelope(pendingText);
-            if (envelope?.thought) yield { type: 'thinking_delta', text: envelope.thought, kind: 'authored' };
-            const finalText = envelope ? envelope.answer : pendingText
-              .replace(/^\s*\[BYTELIGHT_THOUGHT\]\s*/i, '')
-              .replace(/^\s*\[BYTELIGHT_ANSWER\]\s*/i, '');
-            if (finalText) yield { type: 'text_delta', text: finalText };
-            pendingText = '';
+          // Some CLI completions carry the answer only on the result.
+          // Never replay the full snapshot over already streamed text.
+          if (!hasSpokenText && typeof row.result?.response === 'string' && row.result.response.trim()) {
+            pendingText = row.result.response;
           }
+          yield* flushPending();
           const u = row.result?.usage;
           if (u) yield { type: 'usage', input: Number(u.input_tokens || 0), output: Number(u.output_tokens || 0), cacheRead: Number(u.cache_read_tokens || 0), cost: null };
         }
       }
       const code = await closed;
       if (input.abortSignal?.aborted) { yield { type: 'done', finishReason: 'aborted' }; return; }
-      if (code !== 0 || !sawResult) {
+      yield* flushPending();
+      if (code !== 0 || !sawResult || !hasSpokenText) {
         const auth = /not signed in|signing in|oauth|authenticate/i.test(stderr);
         if (auth) yield { type: 'auth_required', provider: this.providerId, message: 'Google Antigravity CLI needs sign-in.' };
-        yield { type: 'error', message: stderr.trim() || `Gemini CLI exited ${code ?? 'without a result'}`, recoverable: true };
+        const reason = auth ? 'Google Antigravity needs sign-in.'
+          : /print[_ ]timeout|DEADLINE_EXCEEDED/i.test(stderr)
+            ? 'The reply hit its time limit.'
+            : code !== 0 || !sawResult ? 'The reply was interrupted.'
+            : 'The model finished without a spoken reply.';
+        const notice = reason + ' Tool actions may already have completed. Check receipts or task status before retrying; nothing was automatically retried.';
+        // Terminal errors cannot be log-only: the shared agent ignores
+        // recoverable errors, leaving tool-only turns with an empty body.
+        yield { type: 'text_delta', text: (hasSpokenText ? '\n\n' : '') + '⚠ ' + notice };
+        yield { type: 'error', message: notice, recoverable: false };
         return;
       }
       yield { type: 'done', finishReason: 'stop' };

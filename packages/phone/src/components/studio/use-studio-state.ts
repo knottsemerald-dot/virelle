@@ -1,3 +1,4 @@
+import { startVisiblePolling } from '../../lib/visible-polling';
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
 import { useState, useRef, useEffect, useCallback, type ChangeEvent, type MouseEvent, type TouchEvent } from 'react';
 import { apiFetch } from '../../bytelight';
@@ -163,7 +164,7 @@ export function useStudioState({
   // queueing multiple jobs — when a job completes, add it to history.
   useEffect(() => {
     let alive = true;
-    let timer: number | undefined;
+    let pollDelay = 15000;
     const check = async () => {
       try {
         const r = await apiFetch('/api/studio/jobs');
@@ -214,19 +215,11 @@ export function useStudioState({
         // recovers several at once and the oldest must not win the last write.
         if (completedNew.length > 0) setCurrentImage(completedNew[0]);
 
-        // Continue polling if there are active jobs
-        if (active.length > 0) {
-          timer = window.setTimeout(check, 500);
-        } else {
-          // Slower poll when idle to catch new jobs
-          timer = window.setTimeout(check, 2000);
-        }
-      } catch {
-        if (alive) timer = window.setTimeout(check, 2000);
-      }
+        pollDelay = active.length > 0 ? 2000 : 15000;
+      } catch { pollDelay = 15000; }
     };
-    void check();
-    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+    const stop = startVisiblePolling(check, () => pollDelay);
+    return () => { alive = false; stop(); };
   }, []);
 
   // Load history from server gallery + folders

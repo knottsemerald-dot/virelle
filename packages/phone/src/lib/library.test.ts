@@ -18,6 +18,7 @@ test('a shared passage arrives quoted, with the book, chapter and her note', () 
 test('the Library is its own app in the drawer, not on the dock', () => {
   const lib = APPS.find((a) => a.id === 'library');
   assert.ok(lib);
+  assert.equal(lib.name, 'Reading Observatory');
   assert.equal(lib.screen, 'library');
   assert.ok(!lib.dock);
 });

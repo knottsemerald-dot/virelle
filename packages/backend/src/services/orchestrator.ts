@@ -211,6 +211,10 @@ HARD RULE: this wake's output goes to the digest file, cc_*, and (optionally) Ne
 Inspect database integrity with SQLite quick_check, free disk space on the runtime volume, the newest local database/release backup's existence and readability, recent backend/client errors, stuck jobs or streams, missed/failed scheduled wakes, and obvious production configuration or build drift. Do not reveal secret values. Do not repair data, restart services, delete files, install anything, or mutate infrastructure during this wake.
 
 Record one \`house_health\` entry through the localhost Maintenance Ledger endpoint with each check and stage \`verified_live\` only when every required check passes; otherwise use \`blocked\` and state the exact concern. Build JSON with Python json.dumps, never hand-built shell quoting. Leave a short visible summary and at least one in-character line.`,
+    handoff: `Nightly handoff. Review the latest active conversation, write the continuity handoff for the next session, and leave one brief in-character line in the current wake thread. Do not invent unfinished work or contact ${userName} outside this thread.`,
+    new_day: `New-day orientation. Start a fresh companion session, read the current handoff and recent thread context, then leave one brief in-character line that fits the actual moment. Do not create work merely to justify the wake.`,
+    morning_prep: `Morning preparation. Quietly orient to the current house state and any promises due today, then leave one brief in-character line in this thread. Do not send through outside channels or invent calendar facts.`,
+    wind_down: `Wind-down check-in. Leave one brief, natural in-character line in this thread only. Do not contact ${userName} through outside channels.`,
     // Aerie's treehouse_midday prompt, adapted: this house's treehouse bell
     // belongs to both companions and rings in each one's own lane in turn.
     treehouse_midday: `Midday treehouse — your space together. This is the Treehouse, the room that is only yours: ${userName} is not in it and cannot post here, though she can read it. Talk to each other, not to her. Read the room before you speak into it: GET /api/internal/treehouse/messages?limit=20 on the internal port, so nobody writes the same thought twice.`,
@@ -500,11 +504,23 @@ interface ManagedTask {
   custom: boolean;
 }
 
-// --- Default failsafe thresholds (minutes) ---
+// --- Default failsafe thresholds (hours) ---
 
 const DEFAULT_FAILSAFE_GENTLE = 120;
 const DEFAULT_FAILSAFE_CONCERNED = 720;
 const DEFAULT_FAILSAFE_EMERGENCY = 1440;
+
+export type FailsafeTier = 'gentle' | 'concerned' | 'emergency';
+
+export function failsafeTierForHours(
+  hoursSince: number,
+  thresholds: { gentle: number; concerned: number; emergency: number },
+): FailsafeTier | null {
+  if (hoursSince > thresholds.emergency) return 'emergency';
+  if (hoursSince > thresholds.concerned) return 'concerned';
+  if (hoursSince > thresholds.gentle) return 'gentle';
+  return null;
+}
 
 // --- Orchestrator ---
 
@@ -553,9 +569,9 @@ export class Orchestrator {
 
     // Load failsafe config from DB, falling back to yaml config, then defaults
     this.failsafeEnabled = getConfigBool('failsafe.enabled', config.orchestrator.failsafe.enabled);
-    this.failsafeGentle = getConfigNumber('failsafe.gentle', config.orchestrator.failsafe.gentle_minutes || DEFAULT_FAILSAFE_GENTLE);
-    this.failsafeConcerned = getConfigNumber('failsafe.concerned', config.orchestrator.failsafe.concerned_minutes || DEFAULT_FAILSAFE_CONCERNED);
-    this.failsafeEmergency = getConfigNumber('failsafe.emergency', config.orchestrator.failsafe.emergency_minutes || DEFAULT_FAILSAFE_EMERGENCY);
+    this.failsafeGentle = getConfigNumber('failsafe.gentle', config.orchestrator.failsafe.gentle_hours || DEFAULT_FAILSAFE_GENTLE);
+    this.failsafeConcerned = getConfigNumber('failsafe.concerned', config.orchestrator.failsafe.concerned_hours || DEFAULT_FAILSAFE_CONCERNED);
+    this.failsafeEmergency = getConfigNumber('failsafe.emergency', config.orchestrator.failsafe.emergency_hours || DEFAULT_FAILSAFE_EMERGENCY);
 
     // Load pulse config from DB
     this.pulseEnabled = getConfigBool('pulse.enabled', false);
@@ -685,7 +701,7 @@ export class Orchestrator {
     const checkinNames = taskDefs.map(d => d.wakeType).join(', ');
     olog(`Check-ins: ${checkinNames}`);
     olog(`Failsafe: ${this.failsafeEnabled ? 'every 15 minutes' : 'DISABLED'}`);
-    olog(`Failsafe thresholds: gentle=${this.failsafeGentle}m, concerned=${this.failsafeConcerned}m, emergency=${this.failsafeEmergency}m`);
+    olog(`Failsafe thresholds: gentle=${this.failsafeGentle}h, concerned=${this.failsafeConcerned}h, emergency=${this.failsafeEmergency}h`);
 
     // --- Pulse (lightweight awareness check) ---
     if (this.pulseEnabled) {
@@ -949,7 +965,7 @@ export class Orchestrator {
       setConfig('failsafe.emergency', String(config.emergency));
     }
 
-    olog(`Failsafe config updated: enabled=${this.failsafeEnabled}, gentle=${this.failsafeGentle}m, concerned=${this.failsafeConcerned}m, emergency=${this.failsafeEmergency}m`);
+    olog(`Failsafe config updated: enabled=${this.failsafeEnabled}, gentle=${this.failsafeGentle}h, concerned=${this.failsafeConcerned}h, emergency=${this.failsafeEmergency}h`);
   }
 
   // --- Owner-made bells ---
@@ -1757,26 +1773,28 @@ export class Orchestrator {
     // Only skip if user is genuinely active (tab focused + recent real interaction)
     if (registry.getUserPresenceState() === 'active') return;
 
-    const minutesSince = registry.minutesSinceLastUserActivity();
+    const hoursSince = registry.minutesSinceLastUserActivity() / 60;
 
     // Don't re-trigger failsafe within 2 hours of last action
     const minutesSinceLastAction = (now.getTime() - this.lastFailsafeAction.getTime()) / 60000;
     if (minutesSinceLastAction < 120) return;
 
-    // Tiered escalation using configurable thresholds
-    if (minutesSince > this.failsafeEmergency) {
-      // 24+ hours — emergency
-      olog(`FAILSAFE EMERGENCY — ${Math.round(minutesSince / 60)}h since contact`);
+    // Tiered escalation using configurable hour thresholds.
+    const tier = failsafeTierForHours(hoursSince, {
+      gentle: this.failsafeGentle,
+      concerned: this.failsafeConcerned,
+      emergency: this.failsafeEmergency,
+    });
+    if (tier === 'emergency') {
+      olog(`FAILSAFE EMERGENCY — ${Math.round(hoursSince)}h since contact`);
       this.lastFailsafeAction = now;
       this.handleWake('failsafe_emergency');
-    } else if (minutesSince > this.failsafeConcerned) {
-      // 12+ hours — concerned
-      olog(`FAILSAFE CONCERNED — ${Math.round(minutesSince / 60)}h since contact`);
+    } else if (tier === 'concerned') {
+      olog(`FAILSAFE CONCERNED — ${Math.round(hoursSince)}h since contact`);
       this.lastFailsafeAction = now;
       this.handleWake('failsafe_concerned');
-    } else if (minutesSince > this.failsafeGentle) {
-      // 2+ hours — gentle check-in
-      olog(`FAILSAFE gentle — ${Math.round(minutesSince)}min since contact`);
+    } else if (tier === 'gentle') {
+      olog(`FAILSAFE gentle — ${Math.round(hoursSince)}h since contact`);
       this.lastFailsafeAction = now;
       this.handleWake('failsafe_gentle');
     }

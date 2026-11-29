@@ -108,9 +108,9 @@ export interface BytelightConfig {
     schedules: Record<string, string>;
     failsafe: {
       enabled: boolean;
-      gentle_minutes: number;
-      concerned_minutes: number;
-      emergency_minutes: number;
+      gentle_hours: number;
+      concerned_hours: number;
+      emergency_hours: number;
     };
   };
   hooks: {
@@ -206,9 +206,9 @@ const DEFAULTS: BytelightConfig = {
     schedules: {},
     failsafe: {
       enabled: false,
-      gentle_minutes: 120,
-      concerned_minutes: 720,
-      emergency_minutes: 1440,
+      gentle_hours: 120,
+      concerned_hours: 720,
+      emergency_hours: 1440,
     },
   },
   hooks: {

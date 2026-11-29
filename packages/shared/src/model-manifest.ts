@@ -278,7 +278,9 @@ const GEMINI_CLI_CAPABILITIES: ModelCapabilities = {
 };
 function geminiCliEntry(id: string, label: string): ModelEntry {
   return { id, label, provider: 'gemini-cli', runtime: 'gemini-cli', ref: `gemini-cli/${id}`,
-    tierHints: ['interactive', 'autonomous'], capabilities: GEMINI_CLI_CAPABILITIES, auth: { type: 'none' } };
+    // Consumer Antigravity is an owner-present conversation lane only. Keep
+    // it out of wakes, watchers, scheduled work, and every autonomous picker.
+    tierHints: ['interactive'], capabilities: GEMINI_CLI_CAPABILITIES, auth: { type: 'none' } };
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +348,10 @@ export const MODELS: readonly ModelEntry[] = [
   geminiCliEntry('gemini-4-neon-xhigh', 'Gemini 4 Neon (XHigh)'),
   geminiCliEntry('gemini-4-neon-medium', 'Gemini 4 Neon (Medium)'),
   geminiCliEntry('gemini-4-neon-low', 'Gemini 4 Neon (Low)'),
+  geminiCliEntry('gemini-4-carbon', 'Gemini 4 Carbon (Auto)'),
+  geminiCliEntry('gemini-4-carbon-high', 'Gemini 4 Carbon (High)'),
+  geminiCliEntry('gemini-4-carbon-medium', 'Gemini 4 Carbon (Medium)'),
+  geminiCliEntry('gemini-4-carbon-low', 'Gemini 4 Carbon (Low)'),
   geminiCliEntry('gemini-4-argon', 'Gemini 4 Argon (Auto)'),
   geminiCliEntry('gemini-4-argon-high', 'Gemini 4 Argon (High)'),
   geminiCliEntry('gemini-4-argon-medium', 'Gemini 4 Argon (Medium)'),

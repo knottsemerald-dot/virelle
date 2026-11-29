@@ -206,7 +206,7 @@ test('the prompt report marks a made bell as editable-in-settings and lists orph
   const deep = report.prompts.find((p) => p.wakeType === 'deep_work');
   assert.equal(deep?.source, 'file');
   assert.equal(deep?.body, 'Deep work from the file.');
-  assert.equal(deep?.defaultPrompt, null, 'no built-in text to compare against');
+  assert.match(deep?.defaultPrompt ?? '', /Deep Work/, 'the built-in remains available for comparison');
 
   const spontaneous = report.prompts.find((p) => p.wakeType === 'spontaneous');
   assert.ok(spontaneous, 'spontaneous appears as a known wake');

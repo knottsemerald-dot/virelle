@@ -307,6 +307,17 @@ export function createOrchestratorRoutes(): Router {
       }
 
       const { enabled, gentle, concerned, emergency } = req.body;
+      if (enabled !== undefined && typeof enabled !== 'boolean') {
+        res.status(400).json({ error: 'enabled must be boolean' });
+        return;
+      }
+      const values = { gentle, concerned, emergency };
+      for (const [name, value] of Object.entries(values)) {
+        if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)) {
+          res.status(400).json({ error: `${name} must be a positive number of hours` });
+          return;
+        }
+      }
       orchestrator.setFailsafeConfig({ enabled, gentle, concerned, emergency });
       res.json({ success: true, ...orchestrator.getFailsafeConfig() });
     } catch (error) {

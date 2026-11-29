@@ -344,7 +344,7 @@
               min="30"
               onchange={(e) => handleFailsafeThreshold('gentle', (e.target as HTMLInputElement).value)}
             />
-            <span class="threshold-unit">min</span>
+            <span class="threshold-unit">hr</span>
           </div>
         </label>
         <label class="threshold-label">
@@ -357,7 +357,7 @@
               min="60"
               onchange={(e) => handleFailsafeThreshold('concerned', (e.target as HTMLInputElement).value)}
             />
-            <span class="threshold-unit">min</span>
+            <span class="threshold-unit">hr</span>
           </div>
         </label>
         <label class="threshold-label">
@@ -370,7 +370,7 @@
               min="120"
               onchange={(e) => handleFailsafeThreshold('emergency', (e.target as HTMLInputElement).value)}
             />
-            <span class="threshold-unit">min</span>
+            <span class="threshold-unit">hr</span>
           </div>
         </label>
       </div>

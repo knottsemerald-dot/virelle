@@ -1,3 +1,4 @@
+import { startVisiblePolling } from '../lib/visible-polling';
 import { useEffect, useState, useRef } from 'react';
 import { Loader2, Paintbrush, X } from 'lucide-react';
 import { apiFetch } from '../bytelight';
@@ -64,13 +65,15 @@ export function StudioJobTray({ onOpen, inStudio = false }: { onOpen: () => void
 
   useEffect(() => {
     let alive = true;
-    let timer: number | undefined;
+    let pollDelay = 15000;
     const poll = async () => {
       try {
         const response = await apiFetch('/api/studio/jobs');
         if (!response.ok || !alive) return;
         const { jobs } = await response.json() as { jobs?: StudioJob[] };
+        if (!alive) return;
         const list = jobs || [];
+        pollDelay = list.some(j => j.status === 'pending' || j.status === 'running') ? 2000 : 15000;
         jobsRef.current = list;
         const active = list.find((candidate) => candidate.status === 'pending' || candidate.status === 'running');
         const seen = seenJobs();
@@ -115,10 +118,10 @@ export function StudioJobTray({ onOpen, inStudio = false }: { onOpen: () => void
         prevStatusRef.current = newJob?.status ?? null;
         setJob(newJob);
       } catch { /* Studio is optional; a quiet tray is preferable to a toast storm. */ }
-      finally { if (alive) timer = window.setTimeout(poll, 2000); }
+
     };
-    void poll();
-    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+    const stop = startVisiblePolling(poll, () => pollDelay);
+    return () => { alive = false; stop(); };
   }, []);
 
   useEffect(() => {

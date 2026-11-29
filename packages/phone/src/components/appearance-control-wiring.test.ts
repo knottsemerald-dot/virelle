@@ -16,10 +16,11 @@ test('real view selectors expose appearance markers and pressed state without in
   }
 });
 
-test('Reading Nook marks view selectors, not its upload action', () => {
+test('Reading Observatory marks view selectors, not its upload action', () => {
   const text = source('LibraryApp');
-  assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{!club && tab === t\}/);
+  assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{!club && !quotes && tab === t\}/);
   assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{club\}/);
+  assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{quotes\}/);
   assert.doesNotMatch(openingButtons('LibraryApp').find(tag => tag.includes('uploadRef.current?.click()')) ?? '', /data-appearance-tab|aria-pressed/);
 });
 

@@ -27,6 +27,7 @@ import {
 
 const EXPECTED_GEMINI_PRO_IDS = [
   'gemini-4-neon', 'gemini-4-neon-high', 'gemini-4-neon-xhigh', 'gemini-4-neon-medium', 'gemini-4-neon-low',
+  'gemini-4-carbon', 'gemini-4-carbon-high', 'gemini-4-carbon-medium', 'gemini-4-carbon-low',
   'gemini-4-argon', 'gemini-4-argon-high', 'gemini-4-argon-medium', 'gemini-4-argon-low',
   'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-low',
   'gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator-g1-pro',
@@ -38,6 +39,7 @@ test('the paid Antigravity shelf exposes the live Gemini 4 subscription models',
   for (const entry of MODELS.filter((candidate) => EXPECTED_GEMINI_PRO_IDS.includes(candidate.id))) {
     assert.equal(entry.runtime, 'gemini-cli');
     assert.equal(entry.auth.type, 'none');
+    assert.deepEqual(entry.tierHints, ['interactive'], `${entry.id} must never be offered for autonomous work`);
   }
 });
 

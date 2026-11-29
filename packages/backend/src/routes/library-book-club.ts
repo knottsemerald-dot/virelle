@@ -18,8 +18,16 @@ import {
   startRound,
 } from '../services/library-book-club.js';
 import { bookClubSeats, ownerName, queueBookClubTurn, type BookClubLane } from '../services/library-book-club-turns.js';
+import { ensureBookClubChatThread } from '../services/library-book-club-chat.js';
 
 const router = Router();
+
+/** The permanent ordinary chat now presented by the Observatory. The old
+ * round routes remain readable for migration/history, but the phone no longer
+ * exposes or starts them. */
+router.get('/chat', (_req, res) => {
+  res.json({ threadId: ensureBookClubChatThread(), name: 'Book Club' });
+});
 
 function answer(res: Response, err: unknown, what: string): void {
   if (err instanceof BookClubError) {

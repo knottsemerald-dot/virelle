@@ -202,6 +202,57 @@ switch (cmd) {
     break;
   }
 
+  case 'allowance': {
+    if (args[0] === 'plan') {
+      const payload=JSON.parse(args[1] || '{}');
+      await post('allowance', payload, 180000);
+      break;
+    }
+    const sub = args[0];
+    if (sub === 'status') {
+      await post('allowance', { action: 'status' });
+    } else if (sub === 'shop') {
+      const companion = flagValue(args, '--as');
+      const query = args[1];
+      if (!companion || !query) {
+        console.log('Usage: sc allowance shop "what to find" --as <companion slug>');
+        break;
+      }
+      await post('allowance', { action: 'shop', companion, query, limit: 5 });
+    } else if (sub === 'choose') {
+      const companion = flagValue(args, '--as');
+      const storeDomain = flagValue(args, '--store');
+      const variantId = args[1], dollars = Number(args[2]), title = args[3];
+      if (!companion || !storeDomain || !variantId || !Number.isFinite(dollars) || dollars <= 0 || !title) {
+        console.log('Usage: sc allowance choose <variant-id> <dollars> "item" --as <slug> --store <domain> [--merchant "..."] [--url "..."] [--gift]');
+        break;
+      }
+      await post('allowance', { action: 'choose', companion, variantId, amountCents: Math.round(dollars * 100), title, storeDomain, merchant: flagValue(args, '--merchant'), itemUrl: flagValue(args, '--url'), giftHidden: args.includes('--gift') }, 30000);
+    } else if (sub === 'quote' || sub === 'job' || sub === 'reveal' || sub === 'cancel') {
+      await post('allowance', { action: sub, reservationId: args[1] }, sub === 'quote' ? 180000 : 10000);
+    } else if (sub === 'buy') {
+      const reservationId = args[1];
+      if (!reservationId) { console.log('Usage: sc allowance buy <reservation-id>'); break; }
+      await post('allowance', { action: 'buy', reservationId, decision: flagValue(args, '--reason') || '' });
+    } else if (sub === 'propose') {
+      const companion = flagValue(args, '--as');
+      const dollars = Number(args[1]);
+      const title = args[2];
+      if (!companion || !Number.isFinite(dollars) || dollars <= 0 || !title) {
+        console.log('Usage: sc allowance propose <dollars> "<item>" --as <companion slug> [--merchant "..."] [--url "..."] [--gift]');
+        break;
+      }
+      await post('allowance', {
+        action: 'propose', companion, amountCents: Math.round(dollars * 100), title,
+        merchant: flagValue(args, '--merchant'), itemUrl: flagValue(args, '--url'),
+        giftHidden: args.includes('--gift'),
+      });
+    } else {
+      console.log('Usage: sc allowance status | shop | choose | quote | buy [--reason explanation] | job | reveal | plan <JSON> | propose');
+    }
+    break;
+  }
+
   case 'timer': {
     const sub = args[0];
     if (sub === 'create') {
@@ -463,8 +514,22 @@ switch (cmd) {
         action: 'note', bookId: Number(args[1]), chapter: Number(args[2]),
         quote: args[3], note: args[4], author: flagValue(args, '--as') || '',
       });
+    } else if (sub === 'favorites') {
+      await post('library', { action: 'favorite_quotes' });
+    } else if (sub === 'favorite') {
+      if (!args[1] || !args[2]) {
+        console.log('Usage: sc library favorite <bookId> "<exact quote>" [chapter] [note] --as <slug>');
+        break;
+      }
+      const body = {
+        action: 'favorite_quote', bookId: Number(args[1]), quote: args[2],
+        author: flagValue(args, '--as') || '',
+      };
+      if (args[3]) body.chapter = Number(args[3]);
+      if (args[4]) body.note = args[4];
+      await post('library', body);
     } else {
-      console.log('Usage: sc library status | read [bookId] [chapter] | note <bookId> <chapter> "<quote>" "<note>" --as <slug>');
+      console.log('Usage: sc library status | read [bookId] [chapter] | note <bookId> <chapter> "<quote>" "<note>" --as <slug> | favorites | favorite <bookId> "<quote>" [chapter] [note] --as <slug>');
     }
     break;
   }
@@ -613,7 +678,7 @@ switch (cmd) {
 
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention');
+    console.log('Commands: share, canvas, voice, discord, image, schedule, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention');
     break;
 }
 

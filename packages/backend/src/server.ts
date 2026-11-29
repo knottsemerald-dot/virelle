@@ -1,3 +1,4 @@
+import { compressedAssets } from './middleware/compressed-assets.js';
 import 'dotenv/config';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -11,6 +12,7 @@ import { loadConfig, PROJECT_ROOT } from './config.js';
 import { initDb, deleteExpiredSessions, migrateWebSessionTokens } from './services/db.js';
 import { seedDefaultBlocks, ensureCompanionBlocks } from './services/memory-blocks.js';
 import { getSecret, migrateSecrets } from './services/secrets.js';
+import { startAllowanceJobs } from './services/allowance-jobs.js';
 import { migrateLegacyCredentialStores } from './services/credential-migration.js';
 import { initializeBuilderJobs } from './services/builder-jobs.js';
 import { loadVectorCache } from './services/vector-cache.js';
@@ -271,6 +273,7 @@ if (phoneBuildPath) {
   app.get(['/phone', '/phone/*'], (req, res) => {
     res.redirect(302, '/' + queryOf(req.originalUrl));
   });
+  app.use('/assets', compressedAssets(phoneBuildPath));
   app.use(express.static(phoneBuildPath));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) return next();
@@ -354,6 +357,7 @@ app.locals.voiceService = voiceService;
 app.locals.pushService = pushService;
 app.locals.discordService = discordService;
 app.locals.telegramService = telegramService;
+app.locals.connectionCount = () => registry.getCount();
 
 // Wire gateway services for status reporting
 setGatewayServices({ discord: discordService, telegram: telegramService });
@@ -367,6 +371,7 @@ startMemoryMonitor();
 
 // Start server
 server.listen(PORT, HOST, () => {
+  startAllowanceJobs();
   console.log(`Server running at http://${HOST}:${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`Auth enabled: ${config.auth.password ? 'yes' : 'no'}`);

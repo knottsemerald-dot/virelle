@@ -4,7 +4,12 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildGeminiCliArgs, ensureGeminiMcpConfig, GEMINI_ANSWER_MARKER, GEMINI_CLI_CAPABILITIES, geminiModelHasPinnedEffort, geminiPromptFor, splitGeminiThoughtEnvelope, stageGeminiTurnImages } from './gemini-cli.js';
+import { assertGeminiInteractiveTurn, buildGeminiCliArgs, ensureGeminiMcpConfig, GEMINI_ANSWER_MARKER, GEMINI_CLI_CAPABILITIES, geminiModelHasPinnedEffort, geminiPromptFor, splitGeminiThoughtEnvelope, stageGeminiTurnImages } from './gemini-cli.js';
+
+test('consumer Antigravity is blocked from autonomous work', () => {
+  assert.doesNotThrow(() => assertGeminiInteractiveTurn(false));
+  assert.throws(() => assertGeminiInteractiveTurn(true), /owner-present interactive conversations/);
+});
 
 test('effort-pinned Antigravity model IDs suppress a conflicting effort flag', () => {
   for (const id of [
@@ -34,6 +39,12 @@ test('bare Neon is genuine Auto and ignores a stale thread effort', () => {
 test('bare Argon is genuine Auto and ignores a stale thread effort', () => {
   const args = buildGeminiCliArgs('gemini-4-argon', 'hello', undefined, 'xhigh');
   assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'gemini-4-argon']);
+  assert.equal(args.includes('--effort'), false);
+});
+
+test('bare Carbon is genuine Auto and ignores a stale thread effort', () => {
+  const args = buildGeminiCliArgs('gemini-4-carbon', 'hello', undefined, 'xhigh');
+  assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'gemini-4-carbon']);
   assert.equal(args.includes('--effort'), false);
 });
 

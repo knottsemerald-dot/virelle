@@ -36,9 +36,11 @@ test('stars read as five, filled to the rating', () => {
   assert.equal(starLine(9), '★★★★★');
 });
 
-test('the Library opens the Book Club and the review sheet from their own files', () => {
+test('the Observatory opens a permanent Book Club chat and keeps reviews', () => {
   const library = readFileSync(new URL('../components/LibraryApp.tsx', import.meta.url), 'utf8');
-  assert.match(library, /from '\.\/LibraryBookClub'/);
+  assert.match(library, /BookClubRoom/);
+  assert.match(library, /ReadingObservatoryRooms/);
+  assert.doesNotMatch(library, /from '\.\/LibraryBookClub'/);
   assert.match(library, /from '\.\/LibraryReview'/);
   assert.match(library, /Rate &amp; review|Rate & review/);
 });

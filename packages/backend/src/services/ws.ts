@@ -65,6 +65,7 @@ import { buildCommandRegistry, handleCommand } from './commands.js';
 import { getActiveStreamSnapshots } from './active-streams.js';
 import { errMessage } from '../util/errors.js';
 import { bellStatus } from './bell-status.js';
+import { BOOK_CLUB_CHAT_CONTEXT, isBookClubChatThread } from './library-book-club-chat.js';
 
 function getAllowedOrigins(): string[] {
   const config = getBytelightConfig();
@@ -895,6 +896,13 @@ export async function handleMessageSend(
         .join(', ');
       agentPrompt = `[Voice tone — ${toneEntries}]\n${agentPrompt}`;
     }
+  }
+
+  // Book Club is an ordinary persistent thread with one tiny room layer.
+  // The visible message stays exactly what she wrote; only the model prompt
+  // receives the Observatory/spoiler contract.
+  if (isBookClubChatThread(thread.id)) {
+    agentPrompt = `${BOOK_CLUB_CHAT_CONTEXT}\n\n${agentPrompt}`;
   }
 
   // Process through agent — agent service handles streaming, DB storage, and broadcasting

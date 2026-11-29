@@ -39,8 +39,27 @@ import { parseKindleNotebook, extractPdfText, KindleError, MAX_NOTEBOOK_BYTES } 
 import type { VoiceService } from '../services/voice.js';
 import multer from 'multer';
 import { EpubError, MAX_EPUB_BYTES } from '../services/library-epub.js';
+import { addFavoriteQuote, listFavoriteQuotes, removeFavoriteQuote } from '../services/library-favorite-quotes.js';
 
 const router = Router();
+
+// The Observatory's shared quote wall. Adding is still server-validated
+// against text she has reached (or her imported Kindle highlights).
+router.get('/favorite-quotes', (_req, res) => {
+  res.json({ quotes: listFavoriteQuotes() });
+});
+
+router.post('/favorite-quotes', (req, res) => {
+  try {
+    res.status(201).json({ quote: addFavoriteQuote({ ...req.body, by: 'owner' }) });
+  } catch (err) {
+    res.status(err instanceof LibraryError ? 400 : 500).json({ error: err instanceof Error ? err.message : 'That quote could not be saved.' });
+  }
+});
+
+router.delete('/favorite-quotes/:id', (req, res) => {
+  res.json({ removed: removeFavoriteQuote(String(req.params.id)) });
+});
 
 function bookId(raw: unknown): number | null {
   const n = Number(raw);

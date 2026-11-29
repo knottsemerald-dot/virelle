@@ -976,6 +976,34 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     },
   },
 
+  // The Reading Observatory's shared, attributed quote wall.
+  {
+    schema: {
+      name: 'library_favorite_quotes',
+      description: 'Read the shared Favorite Quotes wall in the Reading Observatory, including who chose each line and why.',
+      input_schema: { type: 'object', properties: {}, required: [] },
+    },
+    handler: async () => libraryCall({ action: 'favorite_quotes' }),
+  },
+  {
+    schema: {
+      name: 'library_favorite_quote',
+      description: 'Autonomously add a line you genuinely love to the Reading Observatory Favorite Quotes wall. The exact quote must come from a page she has reached (or one of her imported Kindle highlights); the server refuses spoilers.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          bookId: { type: 'number', description: 'Book id from library_status or library_read.' },
+          chapter: { type: 'number', description: 'Chapter number, 1-based. Omit for a Kindle notebook quote.' },
+          quote: { type: 'string', description: 'Exact words from the permitted page or imported Kindle highlight.' },
+          note: { type: 'string', description: 'Optional short reason the line belongs to you.' },
+          author: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+        },
+        required: ['bookId', 'quote', 'author'],
+      },
+    },
+    handler: async (args) => libraryCall({ action: 'favorite_quote', ...args }),
+  },
+
   // Native BOOX bridge. Its server-side reading window is either exactly at
   // her place or one chapter ahead, selected by her per book.
   {

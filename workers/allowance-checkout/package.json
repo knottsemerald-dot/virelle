@@ -1,0 +1,1 @@
+{"name":"virelle-allowance-checkout-worker","private":true,"type":"module","dependencies":{"playwright":"1.57.0"},"scripts":{"test":"node --test test.mjs"}}

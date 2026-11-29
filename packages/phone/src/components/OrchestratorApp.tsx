@@ -895,7 +895,7 @@ export function OrchestratorApp({ onClose, themeConfig, themeMode, embedded }: O
                 <div className="grid grid-cols-3 gap-2">
                   {(['gentle', 'concerned', 'emergency'] as const).map((field) => (
                     <label key={field} className="flex flex-col gap-1">
-                      <span className={cn('text-[10px] uppercase tracking-wide capitalize', colors.textMuted)}>{field}</span>
+                      <span className={cn('text-[10px] uppercase tracking-wide capitalize', colors.textMuted)}>{field} · hours</span>
                       <input
                         type="number"
                         defaultValue={failsafe[field]}

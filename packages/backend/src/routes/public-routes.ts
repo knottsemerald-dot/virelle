@@ -19,11 +19,12 @@ export function createPublicRoutes(): Router {
   // Health check (public — minimal response)
   router.get('/health', (req, res) => {
     const mem = process.memoryUsage();
+    const connectionCount = req.app.locals.connectionCount;
     res.json({
       status: 'ok',
       uptime: process.uptime(),
       memoryUsage: { rss: mem.rss, heapUsed: mem.heapUsed, heapTotal: mem.heapTotal },
-      connections: req.app.locals.agentService ? 0 : 0,
+      connections: typeof connectionCount === 'function' ? connectionCount() : 0,
     });
   });
 

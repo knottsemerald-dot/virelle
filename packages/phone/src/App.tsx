@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { buildRerollCounts } from './lib/reroll-counts';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { isBackSwipe } from './lib/edge-swipe';
 import { runBackHandler } from './lib/back-stack';
 import localforage from 'localforage';
@@ -8,7 +9,7 @@ import { ChatInput } from './components/ChatInput';
 import { Message, AppTheme, ContactProfile, AppSettings, CustomEmoji, type AppThemePreset, type AppearanceSaveResult } from './types';
 import { pushServerSettingsDetailed, serializeSettingsSnapshot, type ServerSettingsBlob } from './bytelight/settings-sync';
 import { normalizeThemeAppearance } from '@bytelight/shared';
-import { Loader2, Smartphone, Search, X, Star, Settings, ChevronLeft, ChevronDown, Download, Square, Wifi, WifiOff, Menu } from 'lucide-react';
+import { Loader2, Smartphone, Search, X, Star, Settings, ChevronLeft, ChevronDown, Download, Square, Wifi, WifiOff, Menu, WalletCards } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion, MotionGlobalConfig } from 'motion/react';
 import { AppearanceRuntime } from './components/AppearanceRuntime';
 import { AppBackground as ThemedAppBackground } from './components/ThemedAppBackground';
@@ -20,12 +21,14 @@ import { HomeScreen } from './components/HomeScreen';
 import { LockScreen } from './components/LockScreen';
 import { NotesApp } from './components/NotesApp';
 import { JournalApp } from './components/JournalApp';
-import { LibraryApp } from './components/LibraryApp';
+const LazyLibraryApp = lazy(() => import('./components/LibraryApp').then(m => ({default: m.LibraryApp})));
+function LibraryApp(props: React.ComponentProps<typeof LazyLibraryApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyLibraryApp {...props} /></Suspense>; }
 import { LettersApp } from './components/LettersApp';
 import { TreehouseApp } from './components/TreehouseApp';
 import { TheaterApp } from './components/TheaterApp';
 import { FieldNotesApp } from './components/FieldNotesApp';
-import { StudioApp } from './components/StudioApp';
+const LazyStudioApp = lazy(() => import('./components/StudioApp').then(m => ({default: m.StudioApp})));
+function StudioApp(props: React.ComponentProps<typeof LazyStudioApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyStudioApp {...props} /></Suspense>; }
 import { ThreadSwitcher } from './components/ThreadSwitcher';
 import { AppDrawer } from './components/AppDrawer';
 import { StatusApp } from './components/StatusApp';
@@ -36,7 +39,8 @@ import { CommandCenterApp } from './components/CommandCenterApp';
 import { ModelPill } from './components/ModelPill';
 import { CanvasApp } from './components/CanvasApp';
 import { XRayApp } from './components/XRayApp';
-import { GamesApp } from './components/GamesApp';
+const LazyGamesApp = lazy(() => import('./components/GamesApp').then(m => ({default: m.GamesApp})));
+function GamesApp(props: React.ComponentProps<typeof LazyGamesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyGamesApp {...props} /></Suspense>; }
 import { QuestingApp } from './components/QuestingApp';
 import { GifApp } from './components/GifApp';
 import { CutoutApp } from './components/CutoutApp';
@@ -45,6 +49,7 @@ import { Scissors } from 'lucide-react';
 import { CompanionsApp } from './components/CompanionsApp';
 import { WeatherApp } from './components/WeatherApp';
 import { SpotifyApp } from './components/SpotifyApp';
+import { AllowanceApp } from './components/AllowanceApp';
 
 interface DBCompanion {
   id: string;
@@ -258,6 +263,7 @@ export type OsScreen =
   | 'cutout'
   | 'questing'
   | 'games'
+  | 'allowance'
   | 'library'
   | 'theater';
 
@@ -267,7 +273,12 @@ export default function App() {
   const [osState, setOsState] = useState<OsScreen>('home');
   // Where the Messages chat header back button returns to — 'home' unless
   // Messages was launched from the app drawer.
-  const [messagesReturnTo, setMessagesReturnTo] = useState<'home' | 'appdrawer'>('home');
+  const [messagesReturnTo, setMessagesReturnTo] = useState<'home' | 'appdrawer' | 'library'>('home');
+  // The Observatory's permanent Book Club thread is intentionally archived
+  // out of the general thread drawer. Keep its identity while it is open so
+  // the ordinary Messages header still renders its real room name.
+  const [observatoryThreadId, setObservatoryThreadId] = useState<string | null>(null);
+  const [observatoryPreviousThreadId, setObservatoryPreviousThreadId] = useState<string | null>(null);
   // Where the current full-screen app's back button returns to — set at
   // launch time so back always goes to wherever the app was opened from
   // (home shortcut vs app drawer), no per-app hardcoding. Also carries
@@ -322,9 +333,29 @@ export default function App() {
   const totalUnread = useTotalUnread();
 
   const activeThread = useMemo(
-    () => ksThreads.find((t) => t.id === ksActiveThreadId) || null,
-    [ksThreads, ksActiveThreadId],
+    () => ksThreads.find((t) => t.id === ksActiveThreadId) || (ksActiveThreadId && ksActiveThreadId === observatoryThreadId ? {
+      id: observatoryThreadId,
+      name: 'Book Club',
+      type: 'named' as const,
+      unread_count: 0,
+      last_activity_at: null,
+      last_message_preview: null,
+      pinned_at: null,
+    } : null),
+    [ksThreads, ksActiveThreadId, observatoryThreadId],
   );
+
+  function leaveMessages() {
+    const destination = messagesReturnTo;
+    // Book Club is a hidden Observatory room, so it must never become the
+    // ordinary Messages button's remembered room after we leave it.
+    if (destination === 'library' && ksActiveThreadId === observatoryThreadId && observatoryPreviousThreadId) {
+      switchThread(observatoryPreviousThreadId);
+      setObservatoryPreviousThreadId(null);
+    }
+    setOsState(destination);
+    setMessagesReturnTo('home');
+  }
 
   const messages = useMemo<Message[]>(
     () =>
@@ -338,11 +369,8 @@ export default function App() {
   // target onward (services/db/messages.ts getRerollPreview). Counted from the
   // raw list, not `messages` — that hides "[No response]" rows the server
   // still counts, and carries local-only command notices it never stored.
-  const rerollCount = (id: string): number => {
-    const from = ksMessages.findIndex((m) => m.id === id);
-    if (from === -1) return 0;
-    return ksMessages.slice(from).filter((m) => !m.deleted_at && !m.id.startsWith('cmd-')).length;
-  };
+  const rerollCounts = useMemo(() => buildRerollCounts(ksMessages), [ksMessages]);
+  const rerollCount = (id: string): number => rerollCounts.get(id) ?? 0;
 
 
   const isLoading = ksLoadingThread || (ksConnection !== 'connected' && ksMessages.length === 0);
@@ -1802,6 +1830,7 @@ export default function App() {
     });
   }, [
     stickerCatalogRevision,
+    rerollCounts,
     filteredMessages,
     threadCompanions,
     dbCompanions,
@@ -2012,6 +2041,11 @@ export default function App() {
             themeMode={theme.mode}
           />
         )}
+        {osState === 'allowance' && (
+          <AppShell title="Allowance" icon={WalletCards} onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode}>
+            <AllowanceApp themeConfig={activeTheme} themeMode={theme.mode} />
+          </AppShell>
+        )}
         {osState === 'status' && (
           <StatusApp
             key="status"
@@ -2113,6 +2147,13 @@ export default function App() {
           <LibraryApp
             key="library"
             onClose={closeApp}
+            onOpenBookClubThread={(threadId) => {
+              setObservatoryThreadId(threadId);
+              setObservatoryPreviousThreadId(ksActiveThreadId && ksActiveThreadId !== threadId ? ksActiveThreadId : ksThreads[0]?.id || null);
+              setMessagesReturnTo('library');
+              switchThread(threadId);
+              setOsState('messages');
+            }}
             themeConfig={activeTheme}
             themeMode={theme.mode}
           />
@@ -2241,7 +2282,7 @@ export default function App() {
             <div className="flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-1 sm:gap-2">
                 <button
-                  onClick={() => { setOsState(messagesReturnTo); setMessagesReturnTo('home'); }}
+                  onClick={leaveMessages}
                   aria-label="Back from Messages"
                   className={cn(
                     "bytelight-back-button p-2 -ml-2 rounded-full transition-colors hover:bg-black/10 dark:hover:bg-white/10",

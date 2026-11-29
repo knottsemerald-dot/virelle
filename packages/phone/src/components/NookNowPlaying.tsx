@@ -44,7 +44,7 @@ export function NookNowPlaying({ hidden = false, className }: { hidden?: boolean
         <button
           type="button"
           onClick={nook.openNook}
-          aria-label={`Open ${book.title} in the Reading Nook`}
+          aria-label={`Open ${book.title} in the Reading Observatory`}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
           {cover ? (

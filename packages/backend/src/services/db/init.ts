@@ -436,6 +436,9 @@ export function initDb(dbPath: string): Database.Database {
       }
     }
   }
+  runMigration(db, 'migrations/052_companion_allowance.sql', { required: true });
+  runMigration(db, 'migrations/053_allowance_payments.sql', { required: true });
+  runMigration(db, 'migrations/054_allowance_jobs.sql', { required: true });
 
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be

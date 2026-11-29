@@ -69,6 +69,10 @@ import { getStatusSnapshot, setCompanionStatus, StatusError } from '../services/
 import { cancelIntention, createIntention, IntentionError, listIntentions } from '../services/db/intentions.js';
 import { postToTreehouse, getTreehouseInfo, getTreehouseMessages, treehouseMembers } from '../services/treehouse.js';
 import { appendMaintenanceEntry } from '../services/maintenance-ledger.js';
+import { listAllowanceState, proposeAllowancePurchase, cancelAllowancePurchase } from '../services/companion-allowance.js';
+import { createShopifyCart, searchShopifyCatalog } from '../services/shopify-allowance.js';
+import { enqueueAllowancePurchase, allowanceJob, refreshAllowancePayment } from '../services/allowance-jobs.js';
+import { privateAllowanceIdeas, saveAllowanceIdea, archiveAllowanceIdea, revealAllowanceGift, quoteAllowancePurchase, compareAllowanceQuotes } from '../services/allowance-planning.js';
 
 // A self-knowledge entry is owned by a companion or by 'shared'. 'shared' is a
 // deliberate owner (a truth both companions hold) and is NOT a row in the companions
@@ -112,6 +116,7 @@ import type { AgentService } from '../services/agent.js';
 import { getActiveDiscordService, type DiscordService } from '../services/discord/index.js';
 import { errMessage } from '../util/errors.js';
 import { readShelf, currentlyReading, readAlong, highlightsSoFar, addNote, reachedNotes, LibraryError } from '../services/library.js';
+import { addFavoriteQuote, listFavoriteQuotes } from '../services/library-favorite-quotes.js';
 import { bookBridgeView, queueBookBridgeNote, readForBookBridge } from '../services/book-bridge.js';
 import { needle } from '../services/needle.js';
 import storyShelfInternalRoutes from './internal/story-shelf.js';
@@ -203,6 +208,60 @@ const SPELL_FILTERS = new Set(['all', 'mine', 'community', 'unmade']);
 
 export function createInternalRoutes(): Router {
   const router = Router();
+
+  // Companion Allowance — companions may inspect their own real balance and
+  // reserve a bounded purchase. Funding, limits and every freeze remain owner-only.
+  router.post('/internal/allowance', requireLocalhost, async (req, res) => {
+    try {
+      if (req.body?.action === 'status') {
+        res.json(listAllowanceState(true));
+        return;
+      }
+      if (req.body?.action === 'propose') {
+        res.json(proposeAllowancePurchase({
+          companionSlug: String(req.body.companion || ''),
+          amountCents: Number(req.body.amountCents),
+          title: String(req.body.title || '').trim(),
+          merchant: typeof req.body.merchant === 'string' ? req.body.merchant : undefined,
+          itemUrl: typeof req.body.itemUrl === 'string' ? req.body.itemUrl : undefined,
+          giftHidden: req.body.giftHidden === true,
+          note: typeof req.body.note === 'string' ? req.body.note : undefined,
+        }));
+        return;
+      }
+      if (req.body?.action === 'shop') {
+        const companion = String(req.body.companion || '');
+        const account = listAllowanceState().accounts.find((a) => a.companionSlug === companion);
+        if (!account) throw new Error('Allowance account is not configured');
+        const result = await searchShopifyCatalog({ query: String(req.body.query || ''), limit: Math.min(10, Number(req.body.limit) || 5), maxPriceCents: account.balanceCents });
+        res.json({ products: (result?.products || []).map((p: any) => ({ id: p.id, title: p.title, image: p.media?.[0]?.url || null, variants: (p.variants || []).filter((v: any) => v.availability?.available !== false).map((v: any) => ({ id: v.id, title: v.title, url: v.url, price: v.price, seller: v.seller, options: v.options })).slice(0, 6) })) });
+        return;
+      }
+      if (req.body?.action === 'choose') {
+        const cartResult = await createShopifyCart({ productId: String(req.body.variantId || ''), quantity: 1, storeDomain: String(req.body.storeDomain || '') });
+        const cart = cartResult?.cart || cartResult;
+        res.json(proposeAllowancePurchase({ companionSlug: String(req.body.companion || ''), amountCents: Number(req.body.amountCents), title: String(req.body.title || '').trim(), merchant: typeof req.body.merchant === 'string' ? req.body.merchant : undefined, itemUrl: cart?.continue_url || String(req.body.itemUrl || ''), giftHidden: req.body.giftHidden === true, note: 'Autonomously selected through Shopify Catalog' }));
+        return;
+      }
+      if (req.body?.action === 'buy') {
+        res.json(enqueueAllowancePurchase(String(req.body.reservationId || ''),String(req.body.decision || '')));
+        return;
+      }
+      const b=req.body || {};
+      if(b.action==='check-payment'){res.json(await refreshAllowancePayment(String(b.reservationId)));return;}
+      if(b.action==='cancel'){res.json(cancelAllowancePurchase(String(b.reservationId)));return;}
+      if(b.action==='job'){res.json({job:allowanceJob(String(b.reservationId || '')) || null});return;}
+      if(b.action==='quote'){res.json(await quoteAllowancePurchase(String(b.reservationId || '')));return;}
+      if(b.action==='compare'){res.json({quotes:compareAllowanceQuotes(b.ids)});return;}
+      if(b.action==='ideas'){res.json({ideas:privateAllowanceIdeas(b.companion)});return;}
+      if(b.action==='save-idea'){res.json(saveAllowanceIdea(b));return;}
+      if(b.action==='archive-idea'){res.json(archiveAllowanceIdea(String(b.id),String(b.companion)));return;}
+      if(b.action==='reveal'){res.json(revealAllowanceGift(String(b.reservationId)));return;}
+      res.status(400).json({error:'Use status, shop, choose, quote, compare, buy, job, ideas, save-idea, archive-idea, reveal, or propose.'});
+    } catch (error) {
+      res.status(400).json({ error: errMessage(error) });
+    }
+  });
 
   const discordRoute = (
     verb: string,
@@ -1997,8 +2056,23 @@ export function createInternalRoutes(): Router {
           res.json({ success: true, note: { ...note, chapter: note.chapter + 1 } });
           return;
         }
+        case 'favorite_quotes': {
+          res.json({ quotes: listFavoriteQuotes() });
+          return;
+        }
+        case 'favorite_quote': {
+          const quote = addFavoriteQuote({
+            bookId: req.body.bookId,
+            chapter: req.body.chapter === undefined ? undefined : Number(req.body.chapter) - 1,
+            quote: req.body.quote,
+            note: req.body.note,
+            by: req.body.author,
+          });
+          res.status(201).json({ success: true, quote: { ...quote, chapter: quote.chapter === null ? null : quote.chapter + 1 } });
+          return;
+        }
         default:
-          res.status(400).json({ error: "action must be 'status', 'read', 'highlights' or 'note'" });
+          res.status(400).json({ error: "action must be 'status', 'read', 'highlights', 'note', 'favorite_quotes' or 'favorite_quote'" });
       }
     } catch (err) {
       const status = err instanceof LibraryError ? 400 : 500;

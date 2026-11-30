@@ -63,14 +63,14 @@ export interface ThemeAppearance {
   cards?: AppearanceSurface;
   sectionOverrides?: Record<string, AppearanceSurface>;
   chat?: { defaults?: AppearanceBubble; user?: AppearanceBubble; companions?: Record<string, AppearanceBubble> };
-  typography?: { heading?: AppearanceText; body?: AppearanceText; mono?: AppearanceText };
+  typography?: { title?: AppearanceText; heading?: AppearanceText; body?: AppearanceText; mono?: AppearanceText };
   wallpaper?: AppearanceWallpaper;
   controls?: {
     buttons?: AppearanceSurface;
     tabs?: AppearanceSurface;
     buttonStates?: AppearanceControlStates;
     tabStates?: AppearanceControlStates;
-    icons?: { size?: number; color?: string; opacity?: number; strokeWidth?: number };
+    icons?: { size?: number; color?: string; opacity?: number; strokeWidth?: number; overlay?: AppearanceOverlay };
   };
   motion?: {
     enabled?: boolean; scale?: number; duration?: number; reduceMotion?: boolean;
@@ -159,14 +159,14 @@ const appearance = object({
   cards: surface,
   sectionOverrides: dictionary(surface),
   chat: object({ defaults: bubble, user: bubble, companions: dictionary(bubble) }),
-  typography: object({ heading: text, body: text, mono: text }),
+  typography: object({ title: text, heading: text, body: text, mono: text }),
   wallpaper: object({ assetId: identifier, opacity, blur: number(0, 40), dim: opacity,
     zoom: number(10, 400), positionX: opacity, positionY: opacity,
     fit: choices('cover', 'contain', 'stretch'), repeat, blend,
     slideshowInterval: number(1, 3600), transitionDuration: number(0, 10),
     colorWash: object({ color, opacity }) }),
   controls: object({ buttons: surface, tabs: surface, buttonStates: controlStates, tabStates: controlStates,
-    icons: object({ size: number(8, 64), color, opacity, strokeWidth: number(0.5, 6) }) }),
+    icons: object({ size: number(8, 64), color, opacity, strokeWidth: number(0.5, 6), overlay }) }),
   motion: object({ enabled: boolean, scale: number(0, 200), duration: number(0, 3000),
     reduceMotion: boolean, hover: boolean, press: boolean, entrance: boolean, wallpaper: boolean }),
   details: object({ dividerColor: color, dividerWidth: number(0, 8), scrollbarColor: color,

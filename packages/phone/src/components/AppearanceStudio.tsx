@@ -166,7 +166,7 @@ export function AppearanceStudio({ theme, appSettings, companions, colors, onApp
         <select value={target} onChange={(event) => setTarget(event.target.value)} className={cn('w-full rounded-xl border bg-transparent p-2 text-sm', colors.panelBorder)}>
           <optgroup label="Surfaces"><option value="cards">Cards — global defaults</option>{sections.map((section) => <option key={section.id} value={`section:${section.id}`}>Cards — {section.name}</option>)}</optgroup>
           <optgroup label="Chat bubbles — independent of cards"><option value="chat:defaults">All bubbles — shared defaults</option><option value="chat:user">Your bubbles</option>{companions.map((companion) => <option key={companion.slug} value={`companion:${companion.slug}`}>{companion.emoji || ''} {companion.display_name} bubbles</option>)}</optgroup>
-          <optgroup label="Type & controls"><option value="type:heading">Heading typography</option><option value="type:body">Body typography</option><option value="type:mono">Code typography</option><option value="buttons">Buttons</option><option value="tabs">Tabs & selected controls</option><option value="icons">Icons</option></optgroup>
+          <optgroup label="Type & controls"><option value="type:title">Title typography</option><option value="type:heading">Header typography</option><option value="type:body">Body typography</option><option value="type:mono">Code typography</option><option value="buttons">Buttons</option><option value="tabs">Tabs & selected controls</option><option value="icons">Icons</option></optgroup>
           <optgroup label="Button states">{['hover', 'pressed', 'selected', 'disabled'].map((state) => <option key={state} value={`buttonState:${state}`}>Buttons — {state}</option>)}</optgroup>
           <optgroup label="Tab states">{['hover', 'pressed', 'selected', 'disabled'].map((state) => <option key={state} value={`tabState:${state}`}>Tabs — {state}</option>)}</optgroup>
           <optgroup label="Atmosphere"><option value="wallpaper">Wallpaper adjustments</option><option value="motion">Motion & accessibility</option><option value="details">Dividers, focus & small details</option></optgroup>
@@ -178,7 +178,7 @@ export function AppearanceStudio({ theme, appSettings, companions, colors, onApp
         <SurfaceAppearanceEditor key={target} {...library} value={targetSurface(appearance, target)} bubble={bubble}
           onChange={(next) => editAppearance((current) => replaceSurface(current, target, next))} />
       </>}
-      {target.startsWith('type:') && <TextAppearanceEditor key={target} {...library} value={appearance.typography?.[target.slice(5) as 'heading' | 'body' | 'mono'] || {}}
+      {target.startsWith('type:') && <TextAppearanceEditor key={target} {...library} value={appearance.typography?.[target.slice(5) as 'title' | 'heading' | 'body' | 'mono'] || {}}
         onChange={(next) => editAppearance((current) => ({ ...current, typography: { ...current.typography, [target.slice(5)]: next } }))} />}
       {target === 'wallpaper' && <div className="space-y-4">
         <ThemeAssetPicker {...library} kind="image" label="Wallpaper from library" value={appearance.wallpaper?.assetId}

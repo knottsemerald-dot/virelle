@@ -29,7 +29,7 @@ test('card section overrides merge nested properties, preserving explicit zero a
 test('per-companion and user appearance inherit only chat defaults, never cards', () => {
   const settings = normalizeThemeAppearance({ cards: { blur: 40, fill: { color: '#fff' }, border: { width: 14 } },
     chat: { defaults: { fill: { color: '#456', opacity: 75 }, border: { width: 1 } },
-      user: { fill: { color: '#f00' } }, companions: { 'companion-a': { border: { width: 3 } }, 'companion-b': { text: { weight: 800 } } } } });
+      user: { fill: { color: '#f00' } }, companions: { companion-a: { border: { width: 3 } }, companion-b: { text: { weight: 800 } } } } });
   assert.deepEqual(resolveBubbleAppearance(settings, 'user'), { fill: { color: '#f00', opacity: 75 }, border: { width: 1 } });
   assert.deepEqual(resolveBubbleAppearance(settings, 'companion-a'), { fill: { color: '#456', opacity: 75 }, border: { width: 3 } });
   assert.deepEqual(resolveBubbleAppearance(settings, 'companion-b'), {
@@ -41,7 +41,7 @@ test('per-companion and user appearance inherit only chat defaults, never cards'
 
 test('backdrop blur cannot enter bubbles through imports or speaker overrides', () => {
   const settings = normalizeThemeAppearance({ cards: { blur: 12 }, chat: {
-    defaults: { blur: 20 }, user: { blur: 30 }, companions: { 'companion-a': { blur: 40, shadow: { blur: 15 } } },
+    defaults: { blur: 20 }, user: { blur: 30 }, companions: { companion-a: { blur: 40, shadow: { blur: 15 } } },
   } });
   assert.equal(settings.cards?.blur, 12);
   assert.equal(settings.chat?.defaults, undefined);
@@ -114,7 +114,7 @@ test('normalization and resolved nested objects are detached from saved input', 
 test('asset collection covers fonts, wallpaper, controls, card and speaker overrides, sorted and unique', () => {
   const input = { cards: { overlay: { assetId: 'image' }, border: { overlay: { assetId: 'border' } } },
     sectionOverrides: { notes: { text: { assetId: 'font' } } },
-    chat: { defaults: { text: { assetId: 'font' } }, companions: { 'companion-a': { overlay: { assetId: 'image' } } } },
+    chat: { defaults: { text: { assetId: 'font' } }, companions: { companion-a: { overlay: { assetId: 'image' } } } },
     typography: { mono: { assetId: 'mono' } }, wallpaper: { assetId: 'wallpaper' },
     controls: { buttons: { overlay: { assetId: 'button' } }, tabs: { border: { overlay: { assetId: 'tab' } } } },
     apiKey: { assetId: 'secret' },

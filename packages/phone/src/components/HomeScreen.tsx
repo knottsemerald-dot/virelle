@@ -1,18 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import { LayoutGrid, Lock } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn, haptic } from '../lib/utils';
-import { useBackHandler } from '../lib/use-back-handler';
 import { APPS, type AppDef } from '../lib/apps';
 import type { AppTheme } from '../types';
-import { toggleWidget, type HomeWidget, type Layout } from '../lib/home-widgets';
-import { noteColorsForAccent } from '../lib/note-colors';
-import { HomeWidgets, QuietLine, WidgetSheet, type WidgetCompanion } from './HomeWidgets';
-import { StatusSheet } from './StatusSheet';
-import type { OwnerStatus } from '../lib/statuses';
+import type { HomeWidget, Layout } from '../lib/home-widgets';
+import type { WidgetCompanion } from './HomeWidgets';
 import { NookNowPlaying } from './NookNowPlaying';
 import { useNookPlayerMaybe } from '../lib/nook-player';
+import { VirellePostHome } from './VirellePostHome';
 
 interface HomeScreenProps {
   onOpenApp: (app: AppDef) => void;
@@ -45,51 +42,13 @@ export function HomeScreen({
   themeMode,
   messagesBadge = 0,
   dockApps,
-  widgets,
-  widgetSpots,
-  quietLine,
-  companions,
-  stickyNoteColors,
-  themeAccent,
-  onThemeChange,
 }: HomeScreenProps) {
   const colors = themeConfig[themeMode];
   // The audiobook's bar rides just above the dock while a book is loaded; the
   // widgets sit up by its height so it never covers one.
   const nookBar = useNookPlayerMaybe()?.book ? 52 : 0;
   const [pressedAppId, setPressedAppId] = useState<string | null>(null);
-  // A long press on the home screen opens the widget sheet, the way a phone's
-  // home screen does. Not from inside a text box, where a long press selects,
-  // and not on a widget, where a long press picks the widget up to move it.
-  const [sheet, setSheet] = useState(false);
-  // Back closes the widget sheet rather than putting the whole app away.
-  useBackHandler(sheet, () => setSheet(false));
-  // Her status sheet, opened from her line on the Status widget, with the
-  // status she has now (null for none). Undefined is closed.
-  const [statusSheet, setStatusSheet] = useState<OwnerStatus | null | undefined>(undefined);
-  useBackHandler(statusSheet !== undefined, () => setStatusSheet(undefined));
-  const holdTimer = useRef<number | null>(null);
-  const cancelHold = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null; } };
-  const holdHandlers = {
-    onPointerDown: (e: React.PointerEvent) => {
-      // Holding a widget lifts that widget instead (HomeWidgets.tsx).
-      if ((e.target as HTMLElement).closest('input, textarea, [data-widget-cell]')) return;
-      cancelHold();
-      holdTimer.current = window.setTimeout(() => { haptic(55); setSheet(true); }, 550);
-    },
-    onPointerUp: cancelHold,
-    onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) cancelHold(); },
-    onPointerCancel: cancelHold,
-    onPointerLeave: cancelHold,
-  };
   const openById = (id: string) => { const app = APPS.find((a) => a.id === id); if (app) onOpenApp(app); };
-  // Notes wear the theme's own note colors, the way the Notes app paints them.
-  const notePalette = React.useMemo(() => {
-    if (stickyNoteColors && stickyNoteColors.length) return stickyNoteColors;
-    const accent = (themeAccent || (typeof colors.accent === 'string' ? colors.accent : '')).trim();
-    const generated = accent.startsWith('#') ? noteColorsForAccent(accent, themeMode) : [];
-    return generated.length ? generated : ['#FDE68A', '#FBCFE8', '#BFDBFE', '#BBF7D0'];
-  }, [stickyNoteColors, themeAccent, colors.accent, themeMode]);
   // False for the whole of the exit animation, while this is still mounted.
   const present = useIsPresent();
 
@@ -131,7 +90,7 @@ export function HomeScreen({
     >
       {/* Header */}
       <div
-        className="z-10 flex w-full items-center justify-end px-6 py-6 gap-3"
+        className="relative z-10 flex min-h-[64px] w-full items-center justify-end px-6 py-2 gap-3"
         style={{ paddingTop: 'calc(var(--sat) + 1.5rem)' }}
       >
         <button
@@ -143,23 +102,17 @@ export function HomeScreen({
         </button>
       </div>
 
-      {/* The middle: the widgets, sitting low so the wallpaper keeps the top,
-          and the long press that opens the widget sheet. */}
+      <div className="home-snow" aria-hidden="true">
+        {Array.from({ length: 30 }, (_, index) => <i key={index} style={{ '--snow': index, left: `${(index * 37 + 7) % 101}%` } as React.CSSProperties}/>) }
+      </div>
+
+      {/* The daily Post is the Home surface now. The dock remains a phone dock;
+          the middle is one authored publication instead of a widget board. */}
       <div
-        className="flex flex-1 flex-col justify-end px-5"
-        style={{ paddingBottom: (quietLine ? 150 : 106) + nookBar }}
-        {...holdHandlers}
-        onContextMenu={(e) => e.preventDefault()}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        style={{ paddingBottom: 106 + nookBar, WebkitOverflowScrolling: 'touch' }}
       >
-        <HomeWidgets
-          widgets={widgets}
-          spots={widgetSpots}
-          companions={companions}
-          notePalette={notePalette}
-          onOpenAppId={openById}
-          onPlace={(layout) => onThemeChange({ homeWidgetSpots: layout })}
-          onEditStatus={(current) => setStatusSheet(current)}
-        />
+        <VirellePostHome onOpenAppId={openById} />
       </div>
 
       {/* Dock — each button gets a fixed width so swapping the theme font
@@ -168,11 +121,6 @@ export function HomeScreen({
           the primary affordance. */}
       <div className="absolute bottom-4 left-0 right-0 flex flex-col items-center gap-2 px-4">
         <NookNowPlaying className="max-w-[380px]" />
-        {quietLine && (
-          <div className="w-full max-w-[380px]">
-            <QuietLine companions={companions} onOpen={() => openById('messages')} />
-          </div>
-        )}
         <div data-appearance-card="" className="bytelight-dock flex items-center gap-2 rounded-[1.4rem] px-3 py-2 max-w-full overflow-hidden">
           {/* Quick picks scroll sideways when there are more than fit;
               the Apps launcher stays pinned on the right. */}
@@ -230,18 +178,6 @@ export function HomeScreen({
           </motion.button>
         </div>
       </div>
-      {sheet && (
-        <WidgetSheet
-          widgets={widgets}
-          quietLine={quietLine}
-          onToggle={(id) => onThemeChange({ homeWidgets: toggleWidget(widgets, id) })}
-          onQuietLine={(on) => onThemeChange({ homeQuietLine: on })}
-          onClose={() => setSheet(false)}
-        />
-      )}
-      {statusSheet !== undefined && (
-        <StatusSheet current={statusSheet} onClose={() => setStatusSheet(undefined)} />
-      )}
     </motion.div>
   );
 }

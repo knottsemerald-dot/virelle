@@ -271,3 +271,7 @@ The companion space is small, and the people in it are building something real. 
 ---
 
 <p align="center"><em>bytelight is lovingly maintained by its coven.</em> 🐉</p>
+
+## Virelle Post
+
+See [docs/VIRELLE-POST.md](docs/VIRELLE-POST.md) for the daily household newspaper, generated engraving, archive, and publishing contract.

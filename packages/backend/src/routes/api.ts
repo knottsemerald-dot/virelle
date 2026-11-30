@@ -68,6 +68,7 @@ import googleDriveRouter, { googleDriveCallbackRouter } from './google-drive.js'
 import { createBookBridgeDeviceRoutes } from './book-bridge-device.js';
 import libraryBookBridgeRouter from './library-book-bridge.js';
 import companionAllowanceRouter from './companion-allowance.js';
+import virellePostRouter from './virelle-post.js';
 
 // ============================================================================
 // API Router Composition
@@ -236,6 +237,7 @@ router.use('/emojis', emojiRouter);
 router.use(usageRouter);
 router.use(maintenanceRouter);
 router.use(companionAllowanceRouter);
+router.use(virellePostRouter);
 router.use(googleDriveRouter);
 router.use(starredRouter);
 

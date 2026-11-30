@@ -214,6 +214,9 @@ Record one \`house_health\` entry through the localhost Maintenance Ledger endpo
     handoff: `Nightly handoff. Review the latest active conversation, write the continuity handoff for the next session, and leave one brief in-character line in the current wake thread. Do not invent unfinished work or contact ${userName} outside this thread.`,
     new_day: `New-day orientation. Start a fresh companion session, read the current handoff and recent thread context, then leave one brief in-character line that fits the actual moment. Do not create work merely to justify the wake.`,
     morning_prep: `Morning preparation. Quietly orient to the current house state and any promises due today, then leave one brief in-character line in this thread. Do not send through outside channels or invent calendar facts.`,
+    virelle_post: `Daily household newspaper press run. Publish one complete morning edition through the native house press.
+
+Use actual recent household context and never invent private facts. When live search is available, outside stories require a direct HTTPS source link and source name; otherwise omit them. Author edition JSON with editionDate, editionType morning, editionNumber 1, worldLine, a lead, 2–4 briefs, sourced outside stories, primaryColumn, secondaryColumn, useful items and footer. Omit lead.imageUrl so the press can generate and archive a monochrome engraving. Write JSON with a real serializer, then run node tools/sc.mjs post publish /tmp/house-post-YYYY-MM-DD.json. Success requires a returned id, headline and imageUrl. Do not duplicate a morning edition for the same date. Leave one brief visible line after publication and never expose private source material.`,
     wind_down: `Wind-down check-in. Leave one brief, natural in-character line in this thread only. Do not contact ${userName} through outside channels.`,
     // Aerie's treehouse_midday prompt, adapted: this house's treehouse bell
     // belongs to both companions and rings in each one's own lane in turn.
@@ -470,6 +473,7 @@ export const DEFAULT_TASKS: TaskDefinition[] = [
   { wakeType: 'deep_work', label: 'Deep Work', cronExpr: '30 2 * * 3', category: 'wake' },
   { wakeType: 'light_scan', label: 'App Night Watch', cronExpr: '0 4 */2 * *', category: 'wake' },
   { wakeType: 'morning_prep', label: 'Morning Prep', cronExpr: '0 7 * * *', category: 'wake' },
+  { wakeType: 'virelle_post', label: 'The Virelle Post', cronExpr: '15 7 * * *', category: 'routine' },
   // Check-ins — message the operator
   { wakeType: 'morning', label: 'Morning', cronExpr: '0 8 * * *', category: 'checkin', conditional: true },
   { wakeType: 'midday', label: 'Midday', cronExpr: '0 12 * * *', category: 'checkin', conditional: true },

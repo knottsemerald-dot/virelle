@@ -202,6 +202,18 @@ switch (cmd) {
     break;
   }
 
+  case 'post': {
+    if (args[0] !== 'publish' || !args[1]) {
+      console.log('Usage: sc post publish /path/to/edition.json');
+      break;
+    }
+    let edition;
+    try { edition = JSON.parse(readFileSync(args[1], 'utf8')); }
+    catch (error) { console.error(`Error: cannot read edition JSON: ${error.message}`); process.exit(1); }
+    await post('virelle-post', edition, 360000);
+    break;
+  }
+
   case 'allowance': {
     if (args[0] === 'plan') {
       const payload=JSON.parse(args[1] || '{}');

@@ -94,7 +94,13 @@ function surfaceCss(selector: string, surface: AppearanceSurface, options: { bub
 function bubbleCss(scope: string, speaker: string | undefined, settings: ThemeAppearance): string {
   const surface = speaker ? resolveBubbleAppearance(settings, speaker) : settings.chat?.defaults ?? {};
   const suffix = speaker ? `[data-speaker="${speaker}"]` : '';
-  const selector = `${scope} [data-appearance-bubble]${suffix}`;
+  // Explicit bubble overrides must outrank the legacy material rules, whose
+  // strongest selector has five class/attribute terms (texture + painted
+  // frost + speaker + split state). Repeating the same required marker adds
+  // priority without imposing new DOM requirements or changing who matches.
+  // Defaults get six terms; a chosen speaker gets a seventh, so inheritance
+  // remains defaults < per-speaker even with the global texture enabled.
+  const selector = `${scope} [data-appearance-bubble]${suffix}${'[data-appearance-bubble]'.repeat(5)}`;
   const row = `${scope} [data-appearance-message]${suffix}`;
   let css = surfaceCss(selector, surface, { bubble: true,
     fill: speaker === 'user' ? 'var(--bytelight-user-bubble)' : 'var(--bytelight-comp-bubble)',
@@ -142,11 +148,22 @@ export function buildAppearanceCss(input: unknown, options: { scope?: string; se
   if (typography?.body) {
     css += rule(scope, { ...textDeclarations(typography.body), '--font-body': fontFamily(typography.body), '--font-sans': fontFamily(typography.body) });
     css += rule(`${scope} .bytelight-root`, textDeclarations(typography.body));
-    css += rule(`${scope} :where(.bytelight-message-bubble,.prose)`, textDeclarations(typography.body));
+    // Tailwind's fixed text utilities use rem values, so inheritance alone
+    // cannot make the app-wide body slider reach small labels, buttons,
+    // badges and nested spans. Give every non-editor descendant the body
+    // role first; the title/header roles below intentionally win afterward.
+    css += rule(`${scope} :where(*)`, textDeclarations(typography.body));
+  }
+  if (typography?.title) {
+    const title = `${scope} :is(h1,[data-appearance-title])`;
+    css += rule(title, textDeclarations(typography.title));
+    css += rule(`${title} :where(*)`, textDeclarations(typography.title));
   }
   if (typography?.heading) {
     css += rule(scope, { '--font-heading': fontFamily(typography.heading) });
-    css += rule(`${scope} :is(h1,h2,h3,h4,h5,h6,.font-heading)`, textDeclarations(typography.heading));
+    const heading = `${scope} :is(h2,h3,h4,h5,h6,.font-heading,.micro-label,[data-appearance-heading])`;
+    css += rule(heading, textDeclarations(typography.heading));
+    css += rule(`${heading} :where(*)`, textDeclarations(typography.heading));
   }
   if (typography?.mono) {
     css += rule(scope, { '--font-mono-choice': fontFamily(typography.mono) });
@@ -168,9 +185,9 @@ export function buildAppearanceCss(input: unknown, options: { scope?: string; se
     }
   }
   if (settings.controls?.icons) {
-    const { size, color, opacity, strokeWidth } = settings.controls.icons;
+    const { size, color, opacity, strokeWidth, overlay } = settings.controls.icons;
     css += rule(`${scope} svg.lucide`, { width: size === undefined ? undefined : px(size), height: size === undefined ? undefined : px(size),
-      color: color || opacity !== undefined ? mix(color ?? 'var(--bytelight-icon)', opacity) : undefined, 'stroke-width': strokeWidth });
+      color: color || opacity !== undefined ? mix(color ?? 'var(--bytelight-icon)', opacity) : undefined, 'stroke-width': strokeWidth, stroke: overlay?.assetId ? 'url(#appearance-icon-texture)' : undefined });
   }
   const details = settings.details;
   if (details) {
@@ -219,7 +236,7 @@ export function buildAppearanceCss(input: unknown, options: { scope?: string; se
     if (motion.entrance === false) css += rule(`${scope} [data-appearance-message]`, { animation: 'none' });
     css += `@media(prefers-reduced-motion:reduce){${['*', '*::before', '*::after'].map(child => rule(`${scope} ${child}`, { 'animation-duration': '0.01ms', 'animation-iteration-count': '1', 'transition-duration': '0.01ms', 'scroll-behavior': 'auto' })).join('')}}`;
   }
-  if (typography?.body || typography?.heading || typography?.mono) {
+  if (typography?.body || typography?.title || typography?.heading || typography?.mono) {
     // Root font variables inherit; the editor intentionally keeps a readable
     // neutral face even while a dramatic draft is previewed elsewhere.
     css += `${scope} [data-theme-editor]{font-family:system-ui!important;font-size:14px!important;font-weight:400!important;line-height:1.5!important;letter-spacing:normal!important;color:var(--bytelight-text)!important;--font-body:system-ui;--font-sans:system-ui;--font-heading:system-ui;--font-mono-choice:ui-monospace}`;

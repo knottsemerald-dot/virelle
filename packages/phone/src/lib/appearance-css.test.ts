@@ -34,10 +34,29 @@ test('explicit card and button typography reaches fixed-size descendants without
   assert.doesNotMatch(opacity, /font-size|font-family|line-height|letter-spacing/);
 });
 
+test('title and header colors target separate app-wide heading levels', () => {
+  const css = buildAppearanceCss({ typography: { title: { color: '#ff99cc' }, heading: { color: '#99ccff' } } });
+  assert.match(css, /:is\(h1,\[data-appearance-title\]\)/);
+  assert.match(css, /#ff99cc/);
+  assert.match(css, /:is\(h2,h3,h4,h5,h6,.font-heading,.micro-label,\[data-appearance-heading\]\)/);
+  assert.match(css, /#99ccff/);
+});
+
+test('title header and body sizes override fixed utility sizes across the whole app', () => {
+  const css = buildAppearanceCss({ typography: {
+    title: { size: 30 }, heading: { size: 22 }, body: { size: 18 },
+  } });
+  assert.match(css, /:where\(\*\)[^{]*\{font-size:18px!important/);
+  assert.match(css, /:is\(h1,\[data-appearance-title\]\)/);
+  assert.match(css, /:is\(h2,h3,h4,h5,h6,\.font-heading,\.micro-label,\[data-appearance-heading\]\)/);
+  assert.match(css, /:is\(h1,\[data-appearance-title\]\) :where\(\*\)/);
+  assert.match(css, /:is\(h2,h3,h4,h5,h6,\.font-heading,\.micro-label,\[data-appearance-heading\]\) :where\(\*\)/);
+});
+
 test('user timestamp preferences do not change companion split-message footers', () => {
   const user = buildAppearanceCss({ chat: { user: { avatar: { showTimestamp: false } } } });
   assert.doesNotMatch(user, /appearance-shared-time/);
-  const companion = buildAppearanceCss({ chat: { companions: { 'companion-a': { avatar: { showTimestamp: false } } } } });
+  const companion = buildAppearanceCss({ chat: { companions: { companion-a: { avatar: { showTimestamp: false } } } } });
   assert.match(companion, /appearance-shared-time/);
 });
 
@@ -77,7 +96,7 @@ test('native border styles are not covered by a continuous border texture', () =
 test('separate bubble speakers inherit chat only, not panel colors or blur', () => {
   const css = buildAppearanceCss({ cards: { fill: { color: '#fff' }, blur: 20 }, chat: {
     defaults: { border: { width: 1 } }, user: { fill: { color: '#f00' } },
-    companions: { 'companion-a': { fill: { color: '#0f0' } }, 'companion-b': { fill: { color: '#00f' } } },
+    companions: { companion-a: { fill: { color: '#0f0' } }, companion-b: { fill: { color: '#00f' } } },
   } });
   const blocks = css.split('}');
   const role = (name: string) => blocks.filter(block => block.startsWith(`body [data-appearance-bubble][data-speaker="${name}"]`)).join('}');
@@ -227,4 +246,12 @@ test('state-only custom fonts load, images stay image-only, fullscreen backdrops
   assert.match(faces, /ThemeFont_selected_font/);
   assert.doesNotMatch(faces, /card-image|hover-image/);
   assert.match(buildAppearanceCss(input), /:not\(\.fixed\.inset-0\)/);
+});
+
+test('explicit bubble fill selectors outrank the five-term global texture/frost material', () => {
+ const css=buildAppearanceCss({chat:{defaults:{fill:{opacity:30}},companions:{'companion-a':{fill:{color:'#331c41',opacity:100}}}}});
+ const selectors=css.split('}').filter(s=>s.includes('background-color:')).map(s=>s.split('{')[0]);
+ assert.ok(selectors.length>=2);
+ for(const selector of selectors)assert.equal((selector.match(/\[data-appearance-bubble\]/g)||[]).length,6);
+ assert.ok(selectors.some(s=>s.includes('[data-speaker="companion-a"]')));
 });

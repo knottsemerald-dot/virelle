@@ -43,6 +43,7 @@ import { XRayApp } from './components/XRayApp';
 const LazyGamesApp = lazy(() => import('./components/GamesApp').then(m => ({default: m.GamesApp})));
 function GamesApp(props: React.ComponentProps<typeof LazyGamesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyGamesApp {...props} /></Suspense>; }
 import { QuestingApp } from './components/QuestingApp';
+import { PigeonPostApp } from './components/PigeonPostApp';
 import { GifApp } from './components/GifApp';
 import { CutoutApp } from './components/CutoutApp';
 import { AppShell } from './components/AppShell';
@@ -228,6 +229,7 @@ export type OsScreen =
   | 'gif'
   | 'cutout'
   | 'questing'
+  | 'pigeonpost'
   | 'games'
   | 'allowance'
   | 'library'
@@ -2329,6 +2331,7 @@ export default function App() {
         {osState === 'gif' && <GifApp onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
         {osState === 'cutout' && <AppShell title="Cut Out" icon={Scissors} onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode}><CutoutApp themeConfig={activeTheme} themeMode={theme.mode} /></AppShell>}
         {osState === 'questing' && <QuestingApp key="questing" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
+        {osState === 'pigeonpost' && <PigeonPostApp key="pigeonpost" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
         {osState === 'games' && (
           <GamesApp
             key="games"

@@ -1,0 +1,66 @@
+# Pigeon Post
+
+Slow mail between ByteLight houses, carried by adopted pigeons. There is no
+central server: two houses pair once and then talk straight to each other.
+
+## How it plays
+
+1. **Name the loft, then adopt.** The first visit asks for a loft name. On the
+   rooftop three strays wait. The house's own model invents them fresh each
+   night (a look and two quirks each); if the model is unavailable they come
+   from a built-in trait table instead.
+2. **The portrait.** The adopted bird is painted once by the house's image
+   maker, in a Studio style the owner picks. Until it lands, the loft shows a
+   drawn bird. A failed painting can be retried.
+3. **Pairing.** One owner makes an invite code, the other pastes it in. Each
+   pair of houses does this once.
+4. **Sending.** Write a letter, tie it to a bird that is home, release it. The
+   flight out takes one day.
+5. **The snack is the postage.** The bird waits in the other loft as a guest.
+   The host reads the letter, feeds the bird and ties on a reply. The snack sets
+   the flight home: espresso bean 1 day, sunflower seeds 2, cheeseburger 3.
+6. **Keepsakes.** A guest book of every visiting bird, and a shelf of trinkets
+   birds sometimes pick up on the way. A second and third bird are earned at 5
+   and 15 letters sent.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `packages/backend/src/services/pigeon-post.ts` | All the rules and the SQLite tables. Knows nothing about models or images. |
+| `packages/backend/src/services/pigeon-post-house.ts` | The only file that knows how *this* house thinks and paints: `dream` and `paint`. |
+| `packages/backend/src/routes/pigeon-post.ts` | Owner routes, and the door other houses knock on. |
+| `packages/phone/src/components/PigeonPostApp.tsx` | The phone screen. |
+| `packages/phone/src/components/pigeon/PigeonPortrait.tsx` | The drawn fallback bird. |
+
+Wiring, if you are lifting this into another house:
+
+- `routes/api.ts`: mount `createPigeonDoorRoutes()` at `/pigeon-post/door`
+  **above** the owner session wall, and `createPigeonPostRoutes()` at
+  `/pigeon-post` below it.
+- `phone/src/App.tsx` and `phone/src/lib/apps.ts`: register the `pigeonpost`
+  screen and its launcher entry.
+
+If your house makes text or images differently, replace `dream` and `paint` in
+`pigeon-post-house.ts` and leave the rest alone. Leaving either out is fine:
+the loft falls back to trait-table strays and drawn birds.
+
+## Reaching each other
+
+Each house must be reachable by the other at the address it gives when
+pairing, over HTTPS. The door accepts only a paired house's bearer token,
+minted during pairing.
+
+## Safety rules
+
+- Letters from another house are text for the owner to read. They are never
+  placed in a companion's prompt, memory or tools.
+- The dreaming prompt lists only this loft's own birds, never descriptions
+  that arrived from outside.
+- A travelling portrait is a small, size-capped, type-checked image and is only
+  ever displayed. Style recipes and reference art do not travel.
+
+## Not built yet
+
+Arrival notifications, a release animation, in-flight status lines, and
+companions co-signing letters.

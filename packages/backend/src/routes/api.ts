@@ -62,6 +62,7 @@ import secretsRouter from './secrets.js';
 import cardsRouter from './cards.js';
 import battleshipRouter from './battleship.js';
 import lifeQuestsRouter from './life-quests.js';
+import { createPigeonDoorRoutes, createPigeonPostRoutes } from './pigeon-post.js';
 import doublesDiceRouter from './doubles-dice.js';
 import maintenanceRouter from './maintenance.js';
 import googleDriveRouter, { googleDriveCallbackRouter } from './google-drive.js';
@@ -98,6 +99,10 @@ router.use('/theater-ear', createEarRoutes());
 // BOOX/KOReader has no browser session. It gets one narrow bearer-token door;
 // pairing and mode controls remain behind the owner session below.
 router.use('/book-bridge', createBookBridgeDeviceRoutes());
+// Pigeon Post: other houses have no session here. Paired lofts get one narrow
+// bearer-token door for delivering and returning birds; the owner's own loft
+// stays behind the session wall below.
+router.use('/pigeon-post/door', createPigeonDoorRoutes());
 
 // ----------------------------------------------------------------------------
 // 3. Auth boundary (all routes below require authentication)
@@ -287,6 +292,7 @@ router.use('/games/cards', cardsRouter);
 // the companions' sealed fire lane is /api/internal/games/battleship.
 router.use('/games/battleship', battleshipRouter);
 router.use('/questing/life', lifeQuestsRouter);
+router.use('/pigeon-post', createPigeonPostRoutes());
 router.use('/questing/doubles', doublesDiceRouter);
 
 // Unknown /api paths answer a JSON 404. Without this they fell through to the

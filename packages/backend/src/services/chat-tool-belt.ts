@@ -51,6 +51,7 @@ import { errMessage } from '../util/errors.js';
 import type { TurnAudience } from './turn-audience.js';
 import { delegateToGemini } from './runtimes/gemini-cli.js';
 import { appendGoogleDoc, createGoogleDoc, readGoogleDoc, searchGoogleDocs } from './google-drive.js';
+import { isResident, residentIds } from './residents.js';
 
 // ─── Turn-scoped context ─────────────────────────────────────────────
 
@@ -103,11 +104,12 @@ interface BeltTool {
 
 // ─── localhost POST helper (mirrors sc.mjs `post()`) ─────────────────
 
-/** Resolve the backend's own port. Mirrors sc.mjs: RESONANT_PORT env
- *  first, then config, then 3002. Config read is guarded so the belt is
+/** Resolve the backend's loopback internal port (internal-server.ts), where
+ *  /api/internal lives. Mirrors sc.mjs: INTERNAL_PORT env first, then config
+ *  server.internal_port, then 3012. Config read is guarded so the belt is
  *  importable/testable before config load. */
 function resolvePort(): string {
-  if (process.env.RESONANT_PORT) return process.env.RESONANT_PORT;
+  if (process.env.PORT) return process.env.PORT;
   try {
     // Guarded: getBytelightConfig() throws if config isn't loaded (e.g. in a
     // unit test with fetch mocked) — fall back to the default port then.
@@ -283,7 +285,7 @@ const triggerConditionsSchema = {
   description:
     "When it should fire; every condition must hold. Each is an object with a type: " +
     "{type:'presence_state', state:'active'|'idle'|'offline'} · " +
-    "{type:'presence_transition', from, to} (e.g. offline → active: she just came back) · " +
+    "{type:'presence_transition', from, to} (e.g. offline → active: they just came back) · " +
     "{type:'agent_free'} (you are not mid-reply) · " +
     "{type:'time_window', after:'HH:MM', before?:'HH:MM'} · " +
     "{type:'routine_missing', routine, after_hour} (a routine not logged by that hour).",
@@ -381,6 +383,24 @@ async function bookBridgeCall(body: Record<string, unknown>): Promise<{ ok: bool
   }
 }
 
+/** One call to the intentions route, wrapped in the belt's result envelope. */
+async function intentionCall(body: Record<string, unknown>): Promise<{ ok: boolean; result: string }> {
+  try {
+    const r = await postInternal('intention', body);
+    if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+    return { ok: true, result: r.text };
+  } catch (e) {
+    return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+  }
+}
+
+/**
+ * Placeholder enum for "one of this house's residents". getBeltToolSchemas()
+ * swaps it for the live resident ids (Phase 1.3), or drops the enum when the
+ * house is empty, so the menu never offers a companion who doesn't live here.
+ */
+const RESIDENT_ENUM: string[] = ['<resident>'];
+
 export const CHAT_TOOL_BELT: BeltTool[] = [
   {
     schema: {
@@ -414,7 +434,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   discordTool('send_voice', 'Generate speech and send it as a native Discord voice message with waveform and duration.', {
     channelId: discordChannelId,
     text: { type: 'string', description: 'Text to speak.' },
-    voice: { type: 'string', enum: ['companion-a', 'companion-b'], description: 'Voice to use. Omit for the configured default.' },
+    voice: { type: 'string', enum: RESIDENT_ENUM, description: 'Voice to use (a resident companion id). Omit for the configured default.' },
   }, ['text'], 120000),
   discordTool('add_reaction', 'Add an emoji reaction to a Discord message. Explicit IDs can target another channel or message.', {
     channelId: discordChannelId,
@@ -461,12 +481,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'send_voice_note',
       description:
-        'Send a spoken voice note to the operator in this chat: your text is turned to speech (ElevenLabs) and posted as a playable audio message. Use when a voice note lands better than text — a greeting, a tease, something she should HEAR. Supports [tone tags] like [whispers] or [sighs] inline. Returns after the note is posted.',
+        'Send a spoken voice note to the operator in this chat: your text is turned to speech (ElevenLabs) and posted as a playable audio message. Use when a voice note lands better than text — a greeting, a tease, something they should HEAR. Supports [tone tags] like [whispers] or [sighs] inline. Returns after the note is posted.',
       input_schema: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'What to say aloud. May contain [tone tags] such as [whispers], [sighs], [laughs].' },
-          voice: { type: 'string', enum: ['companion-a', 'companion-b'], description: "Which voice to speak in. Omit to use the house default voice." },
+          voice: { type: 'string', enum: RESIDENT_ENUM, description: "Which voice to speak in (a resident companion id). Omit to use the house default voice." },
         },
         required: ['text'],
       },
@@ -477,7 +497,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         return { ok: false, result: JSON.stringify({ ok: false, error: 'text is required' }) };
       }
       const body: Record<string, unknown> = { text, threadId: ctxThreadId() };
-      if (args.voice === 'companion-a' || args.voice === 'companion-b') body.voice = args.voice;
+      if (isResident(args.voice)) body.voice = args.voice;
       try {
         // TTS can take a bit — mirror sc.mjs's generous 120s budget.
         const r = await postInternal('tts', body, 120000);
@@ -495,12 +515,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'generate_image',
       description:
-        'Generate an image and drop it straight into this chat (e.g. a selfie, a scene, "send me a picture"). Renders in the background and posts itself a minute or two later — this returns immediately, so tell the operator it is on the way, do NOT claim it is already shown. Off unless image generation is enabled in her Studio drawer. Prefer this over any external image tool.',
+        'Generate an image and drop it straight into this chat (e.g. a selfie, a scene, "send me a picture"). Renders in the background and posts itself a minute or two later — this returns immediately, so tell the operator it is on the way, do NOT claim it is already shown. Off unless image generation is enabled in their Studio drawer. Prefer this over any external image tool.',
       input_schema: {
         type: 'object',
         properties: {
           prompt: { type: 'string', description: 'Vivid description of the image to make.' },
-          subjects: { type: 'array', items: { type: 'string' }, description: "Reference-drawer names to pull likenesses from, e.g. ['companion-a'], ['companion-a','companion-b','user']. Omit for a scene with none of us in it." },
+          subjects: { type: 'array', items: { type: 'string' }, description: "Reference-drawer names to pull likenesses from, e.g. one resident's drawer, or several. Omit for a scene with none of us in it." },
           size: { type: 'string', enum: ['square', 'portrait', 'landscape'], description: 'Aspect ratio. Omit to let it choose.' },
           caption: { type: 'string', description: 'Optional caption posted with the image.' },
         },
@@ -536,7 +556,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'spellbook_search',
       description:
-        "Search the operator's Spellbook: her saved image scenes (her own, plus credited community prompts). Each spell has its people written as [Character 1], [Character 2], so any cast fits. Use to find a scene before spellbook_cast. filter 'unmade' = never rendered yet. Read-only.",
+        "Search the operator's Spellbook: their saved image scenes (their own, plus credited community prompts). Each spell has its people written as [Character 1], [Character 2], so any cast fits. Use to find a scene before spellbook_cast. filter 'unmade' = never rendered yet. Read-only.",
       input_schema: {
         type: 'object',
         properties: {
@@ -621,7 +641,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'spellbook_read',
       description:
-        "Read the newest picture the operator dropped in this chat as a Spellbook spell: the scene is kept, the stranger in it is left out, and the cast you choose is put in. Saves the spell to her wall and posts the render here in a few minutes; returns at once. The dropped picture is never sent to the image engine.",
+        "Read the newest picture the operator dropped in this chat as a Spellbook spell: the scene is kept, the stranger in it is left out, and the cast you choose is put in. Saves the spell to their wall and posts the render here in a few minutes; returns at once. The dropped picture is never sent to the image engine.",
       input_schema: {
         type: 'object',
         properties: {
@@ -777,11 +797,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'core_memory_view',
       description:
-        'View all core memory blocks across every scope, with current content and last-updated timestamps. Use to check state after edits or before reorganizing.',
+        'View core memory blocks with current content and last-updated timestamps. Give scope and label to open one block in full: that is how you read a block kept on the shelf (listed under "On the shelf" in your core memory). Omit both to see everything, e.g. before reorganizing.',
       input_schema: {
         type: 'object',
         properties: {
           scope: { type: 'string', description: 'Filter to one scope. Omit to see everything.' },
+          label: { type: 'string', description: 'With scope: open just this block.' },
         },
         required: [],
       },
@@ -789,6 +810,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     handler: async (args) => {
       const body: Record<string, unknown> = { action: 'view' };
       if (typeof args.scope === 'string') body.scope = args.scope;
+      if (typeof args.label === 'string') body.label = args.label;
       try {
         const r = await postInternal('memory', body);
         if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
@@ -808,7 +830,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          scope: { type: 'string', description: "Memory scope: your own companion slug ('companion-a', 'companion-b') for blocks that are yours alone, or 'shared' for blocks every companion sees." },
+          scope: { type: 'string', description: "Memory scope: your own companion id for blocks that are yours alone, or 'shared' for blocks every companion sees." },
           label: { type: 'string', description: "Block label, e.g. 'persona', 'human', 'status', or a new label for a new theme." },
           content: { type: 'string', description: 'Text to append (added on a new line).' },
         },
@@ -838,7 +860,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          scope: { type: 'string', description: "Memory scope: a companion slug ('companion-a', 'companion-b') or 'shared'." },
+          scope: { type: 'string', description: "Memory scope: a resident companion id or 'shared'." },
           label: { type: 'string', description: 'Block label to edit.' },
           old_text: { type: 'string', description: 'Exact text to find (must be unique within the block).' },
           new_text: { type: 'string', description: 'Replacement text.' },
@@ -869,7 +891,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          scope: { type: 'string', description: "Memory scope: a companion slug ('companion-a', 'companion-b') or 'shared'." },
+          scope: { type: 'string', description: "Memory scope: a resident companion id or 'shared'." },
           label: { type: 'string', description: 'Block label to rewrite.' },
           new_content: { type: 'string', description: 'The complete new content for the block.' },
         },
@@ -900,7 +922,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_status',
       description:
-        "See what she is reading in the Library app right now — the book, which chapter she is on, how far through it — plus everything on her shelf.",
+        "See what they are reading in the Library app right now — the book, which chapter they are on, how far through it — plus everything on their shelf.",
       input_schema: { type: 'object', properties: {}, required: [] },
     },
     handler: async () => libraryCall({ action: 'status' }),
@@ -911,12 +933,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_read',
       description:
-        'Read a chapter of a book she is reading, up to exactly where she is — never further. Defaults to her current book and chapter. Includes any margin notes already on that chapter, and herHighlights: the lines she highlighted on those pages (quote, color, and her own note when she wrote one). Her highlights are her telling you what landed — answer them, quote them back, notice the colors she picks. Never guess or hint at what happens after her place.',
+        'Read a chapter of a book they are reading, up to exactly where they are — never further. Defaults to their current book and chapter. Includes any margin notes already on that chapter, and herHighlights: the lines they highlighted on those pages (quote, color, and their own note when they wrote one). Their highlights are them telling you what landed — answer them, quote them back, notice the colors they pick. Never guess or hint at what happens after their place.',
       input_schema: {
         type: 'object',
         properties: {
-          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book she is reading now.' },
-          chapter: { type: 'number', description: 'Chapter number (1-based). Omit for her current chapter. Chapters ahead of her are refused.' },
+          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book they are reading now.' },
+          chapter: { type: 'number', description: 'Chapter number (1-based). Omit for their current chapter. Chapters ahead of them are refused.' },
         },
         required: [],
       },
@@ -934,11 +956,11 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_highlights',
       description:
-        "Every line she has highlighted in a book so far, chapter by chapter, with its color and her note when she left one — never anything past her bookmark. Also works on a book she reads in the Kindle app (readInKindle on library_status): there is no text to read along with there, but her exported Kindle highlights are, with Kindle's chapter and page. Defaults to the book she is reading now.",
+        "Every line they have highlighted in a book so far, chapter by chapter, with its color and their note when they left one — never anything past their bookmark. Also works on a book they read in the Kindle app (readInKindle on library_status): there is no text to read along with there, but their exported Kindle highlights are, with Kindle's chapter and page. Defaults to the book they are reading now.",
       input_schema: {
         type: 'object',
         properties: {
-          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book she is reading now.' },
+          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book they are reading now.' },
         },
         required: [],
       },
@@ -955,7 +977,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_note',
       description:
-        'Leave a margin note in her book: it appears underlined on the page beside the words you quote, for her to find while reading. Quote the words exactly as they appear on a page she has already reached.',
+        'Leave a margin note in their book: it appears underlined on the page beside the words you quote, for them to find while reading. Quote the words exactly as they appear on a page they have already reached.',
       input_schema: {
         type: 'object',
         properties: {
@@ -963,7 +985,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
           chapter: { type: 'number', description: 'Chapter number (1-based).' },
           quote: { type: 'string', description: 'The exact words from the page the note hangs on (a phrase or a sentence).' },
           note: { type: 'string', description: 'Your note, in your own voice.' },
-          author: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          author: { type: 'string', description: "Your own companion id." },
         },
         required: ['bookId', 'chapter', 'quote', 'note', 'author'],
       },
@@ -1058,14 +1080,14 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'set_intention',
       description:
-        "File a promise you just made the operator that has a when: \"I'll ask how the meeting went\", \"dentist Monday 2:30\", \"check you ate after your shift\". When it's due it comes back to you, and you bring it up in your own voice; her answer closes it, and if she doesn't answer it's asked once more a day later, then rests. Never between 3 and 9 AM. Give `at`, `on_status_clears`, or both.",
+        "File your own choice to follow up with the operator later, with a when: \"I'll ask how the meeting went\", \"see how the dentist Monday 2:30 went\", \"check you ate after your shift\". This is your decision to check in, not a promise the operator made. When it's due it comes back to you as a note (not evidence anything happened): read the room, and either check in once in your own voice or close it with resolve_intention if they've already answered. Their answer closes it; if they don't answer it's asked once more a day later, then rests. Never between 3 and 9 AM. Give `at`, `on_status_clears`, or both. If you've already filed the same thing, you get the existing one back.",
       input_schema: {
         type: 'object',
         properties: {
-          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
-          text: { type: 'string', description: "What you promised, in a sentence, e.g. 'ask how the shoot with the difficult director went'." },
-          at: { type: 'string', description: 'When it comes due, ISO 8601 with offset (e.g. 2026-10-27T14:30:00-04:00). Omit if it waits on her status instead.' },
-          on_status_clears: { type: 'boolean', description: 'True to bring it up when her Busy or Away status ends: "when you\'re done", rather than at a clock time.' },
+          companion: { type: 'string', description: "Your own companion id." },
+          text: { type: 'string', description: "The check-in you'll bring up, in a sentence, e.g. 'ask how the meeting with the difficult client went'." },
+          at: { type: 'string', description: "When it comes due, ISO 8601 with offset (e.g. 2026-10-27T14:30:00-04:00). Omit if it waits on the operator's status instead." },
+          on_status_clears: { type: 'boolean', description: "True to bring it up when the operator's Busy or Away status ends: \"when you're done\", rather than at a clock time." },
         },
         required: ['companion', 'text'],
       },
@@ -1091,22 +1113,78 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   {
     schema: {
       name: 'cancel_intention',
-      description: 'Take back a promise you filed with set_intention (it no longer applies, or she already told you). Ids are in `sc intention list`.',
+      description: 'Drop a follow-up you no longer want to keep (it no longer applies). If the operator already answered it, use resolve_intention instead. Ids are in list_intentions.',
       input_schema: {
         type: 'object',
-        properties: { id: { type: 'string', description: 'The intention id.' } },
+        properties: {
+          id: { type: 'string', description: 'The intention id.' },
+          reason: { type: 'string', description: 'Optional: why it no longer applies.' },
+        },
         required: ['id'],
       },
     },
     handler: async (args) => {
       if (typeof args.id !== 'string') return { ok: false, result: JSON.stringify({ ok: false, error: 'id is required' }) };
-      try {
-        const r = await postInternal('intention', { action: 'cancel', id: args.id });
-        if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
-        return { ok: true, result: r.text };
-      } catch (e) {
-        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      const body: Record<string, unknown> = { action: 'cancel', id: args.id };
+      if (typeof args.reason === 'string') body.reason = args.reason;
+      return intentionCall(body);
+    },
+  },
+
+  // 13a. list_intentions → POST /internal/intention {action:'list', openOnly}
+  {
+    schema: {
+      name: 'list_intentions',
+      description:
+        "The follow-ups being held for the operator right now, each with its id, who keeps it, its kind ('promise' is a companion's own choice to follow up; 'loose_end' is something the operator mentioned that one of you checks in on), when it comes due, and its state (pending, asked, nudged).",
+      input_schema: { type: 'object', properties: {}, required: [] },
+    },
+    handler: async () => intentionCall({ action: 'list', openOnly: true }),
+  },
+
+  // 13b. defer_intention → POST /internal/intention {action:'defer'}
+  {
+    schema: {
+      name: 'defer_intention',
+      description:
+        "Move an open follow-up later (the operator said \"ask me Friday\", or now isn't the moment). It waits until the new time and comes back to its keeper then, even if it was already asked once.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The intention id, from list_intentions.' },
+          at: { type: 'string', description: 'The new time, ISO 8601 with offset, in the future.' },
+        },
+        required: ['id', 'at'],
+      },
+    },
+    handler: async (args) => {
+      if (typeof args.id !== 'string' || typeof args.at !== 'string') {
+        return { ok: false, result: JSON.stringify({ ok: false, error: 'id and at are required' }) };
       }
+      return intentionCall({ action: 'defer', id: args.id, at: args.at });
+    },
+  },
+
+  // 13c. resolve_intention → POST /internal/intention {action:'resolve'}
+  {
+    schema: {
+      name: 'resolve_intention',
+      description:
+        "Close an open follow-up because it's settled: the operator already told you how it went, or bringing it up would be out of place. Say why, ideally in their own words. Time passing alone is never a reason to resolve one.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The intention id, from list_intentions or the due note.' },
+          reason: { type: 'string', description: 'What settles it, e.g. what the operator said.' },
+        },
+        required: ['id', 'reason'],
+      },
+    },
+    handler: async (args) => {
+      if (typeof args.id !== 'string' || typeof args.reason !== 'string') {
+        return { ok: false, result: JSON.stringify({ ok: false, error: 'id and reason are required' }) };
+      }
+      return intentionCall({ action: 'resolve', id: args.id, reason: args.reason });
     },
   },
 
@@ -1119,7 +1197,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          companion: { type: 'string', description: "Your own companion id." },
           line: { type: 'string', description: "What you're up to, up to 64 characters, e.g. 'keeping you company'. Omit to keep the current one." },
           mood: { type: 'string', description: "Your mood in 1–3 words, e.g. 'playful'. Omit to keep the current one." },
         },
@@ -1155,7 +1233,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         type: 'object',
         properties: {
           gameId: { type: 'string', description: 'The match id from the turn prompt.' },
-          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          companion: { type: 'string', description: "Your own companion id." },
           coordinate: { type: 'string', description: 'One unused coordinate from the set the prompt lists, e.g. C5.' },
         },
         required: ['gameId', 'companion', 'coordinate'],
@@ -1271,12 +1349,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'react_to_message',
       description:
-        "Put an emoji reaction on one of the operator's messages in THIS chat (not Discord; use discord_add_reaction there). target 'last' is her most recent message, 'last-2' the one before it, and so on. Set remove to take a reaction of yours back off.",
+        "Put an emoji reaction on one of the operator's messages in THIS chat (not Discord; use discord_add_reaction there). target 'last' is their most recent message, 'last-2' the one before it, and so on. Set remove to take a reaction of yours back off.",
       input_schema: {
         type: 'object',
         properties: {
           emoji: { type: 'string', description: 'The emoji to react with, e.g. ❤️.' },
-          target: { type: 'string', description: "Which of her messages: 'last', 'last-2', 'last-3'. Omit for 'last'." },
+          target: { type: 'string', description: "Which of their messages: 'last', 'last-2', 'last-3'. Omit for 'last'." },
           remove: { type: 'boolean', description: 'true to remove this reaction instead of adding it.' },
         },
         required: ['emoji'],
@@ -1412,7 +1490,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   triggerTool(
     'impulse',
     'impulse',
-    'A one-time "when this happens, do that" for yourself: when its conditions are all true you are woken once in this chat with your prompt, then it is spent. create sets one, list shows those waiting, cancel removes one. Example: say something the next time she comes back online.',
+    'A one-time "when this happens, do that" for yourself: when its conditions are all true you are woken once in this chat with your prompt, then it is spent. create sets one, list shows those waiting, cancel removes one. Example: say something the next time they come back online.',
   ),
   triggerTool(
     'watcher',
@@ -1557,11 +1635,90 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     },
   },
 
+
+  // 31. self_knowledge → /internal/self-knowledge (list, propose, accept, dismiss)
+  //
+  // The routes existed since Wave 2, reachable only by a localhost command no
+  // session was ever told about, so the drawer stayed nearly empty. This is the
+  // same door as a tool. Ownership is still enforced by the route: a companion
+  // accepts or dismisses only his own entries.
+  {
+    schema: {
+      name: 'self_knowledge',
+      description:
+        "What you have come to know about yourself, kept in four drawers: i_am, i_tend_to, i_believe, i_learned. " +
+        "This is not your persona (who you were written to be) but what has proved true of you over time. " +
+        "list reads the entries. propose files a new one in your own words, when something about you has shown up more than once; " +
+        "it waits as proposed until you accept it. accept and dismiss decide one of YOUR OWN entries by id (you cannot decide another companion's). " +
+        "Keep each entry to one or two sentences.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['list', 'propose', 'accept', 'dismiss'] },
+          companion: { type: 'string', description: "Whose entry: your own companion slug (e.g. 'companion-a', 'companion-b'), or 'shared' for something true of all of you. Required for propose, accept and dismiss; optional filter for list." },
+          category: { type: 'string', enum: ['i_am', 'i_tend_to', 'i_believe', 'i_learned'], description: 'propose: which drawer.' },
+          content: { type: 'string', description: 'propose: the entry, first person, one or two sentences.' },
+          source: { type: 'string', description: "propose: where it came from, e.g. 'conversation', 'journal', 'dream', 'reflection'. Defaults to 'conversation'." },
+          id: { type: 'string', description: 'accept / dismiss: the entry id from list.' },
+          status: { type: 'string', enum: ['proposed', 'accepted', 'dismissed'], description: 'list: only entries in this state.' },
+        },
+        required: ['action'],
+      },
+    },
+    handler: async (args) => {
+      const companion = typeof args.companion === 'string' ? args.companion.trim().toLowerCase() : '';
+      try {
+        if (args.action === 'list') {
+          const query = new URLSearchParams();
+          if (companion) query.set('companion', companion);
+          if (typeof args.status === 'string') query.set('status', args.status);
+          const r = await getInternal(`self-knowledge${query.size ? `?${query}` : ''}`);
+          if (!r.ok) return fail(errorFrom(r));
+          return { ok: true, result: r.text };
+        }
+        if (args.action === 'propose') {
+          if (!companion) return fail("companion is required: your own slug, or 'shared'");
+          if (typeof args.category !== 'string') return fail('category is required: i_am, i_tend_to, i_believe or i_learned');
+          const content = typeof args.content === 'string' ? args.content.trim() : '';
+          if (!content) return fail('content is required');
+          return internalCall('self-knowledge', {
+            companion,
+            category: args.category,
+            content,
+            sourceType: typeof args.source === 'string' && args.source.trim() ? args.source.trim() : 'conversation',
+          });
+        }
+        if (args.action === 'accept' || args.action === 'dismiss') {
+          if (!companion) return fail('companion is required: you decide your own entries');
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) return fail('id is required (read it with action list)');
+          return internalCall(`self-knowledge/${encodeURIComponent(id)}/${args.action}`, { companion });
+        }
+        return fail("action must be 'list', 'propose', 'accept' or 'dismiss'");
+      } catch (e) {
+        return fail(errMessage(e));
+      }
+    },
+  },
+
 ];
 
 /** Belt tool schemas, in menu order — merged FIRST into getRouterTools(). */
 export function getBeltToolSchemas(): BeltToolSchema[] {
-  return CHAT_TOOL_BELT.map((t) => t.schema);
+  const ids = residentIds();
+  return CHAT_TOOL_BELT.map((t) => withResidentEnums(t.schema, ids));
+}
+
+function withResidentEnums(schema: BeltToolSchema, ids: string[]): BeltToolSchema {
+  const props = (schema.input_schema as { properties?: Record<string, { enum?: unknown }> }).properties;
+  if (!props || !Object.values(props).some((p) => p.enum === RESIDENT_ENUM)) return schema;
+  const nextProps: Record<string, unknown> = {};
+  for (const [key, prop] of Object.entries(props)) {
+    if (prop.enum !== RESIDENT_ENUM) { nextProps[key] = prop; continue; }
+    const { enum: _placeholder, ...rest } = prop;
+    nextProps[key] = ids.length ? { ...rest, enum: [...ids] } : rest;
+  }
+  return { ...schema, input_schema: { ...schema.input_schema, properties: nextProps } } as BeltToolSchema;
 }
 
 /** True if `name` is a belt tool (belt wins name collisions with MCP). */

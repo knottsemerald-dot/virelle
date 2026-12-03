@@ -161,7 +161,7 @@ it('rejects more than sixteen references before invoking the renderer', async ()
 it('routes Sunburst and all five style images through existing OpenRouter, records spend and enforces consent without real network calls', async () => {
   const originalFetch = globalThis.fetch, oldVault = process.env.VIRELLE_VAULT_KEY_FILE;
   const key = join(dir, 'test-vault.key'); writeFileSync(key, randomBytes(32), { mode: 0o600 }); process.env.VIRELLE_VAULT_KEY_FILE = key;
-  setSecret('provider_openrouter_api_key', 'test-only-not-a-real-api-key'); setConfig('studio.allow_metered_images', 'true');
+  setSecret('provider_openrouter_api_key', 'test-token'); setConfig('studio.allow_metered_images', 'true');
   setConfig('image_gen.monthly_budget_usd', '0.10');
   let style = saveStyle({ title: 'API reference fixture', prompt: 'opal paper illustration' });
   for (let i = 0; i < 5; i++) { style = await addStyleReference(style.id, readFileSync(picture), `api-${i}.png`, style.revision); assets.push(styleAssetPath(style.references.at(-1)!.filename)); }

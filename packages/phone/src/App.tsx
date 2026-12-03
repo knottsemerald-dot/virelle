@@ -7,7 +7,7 @@ import { MessageBubble } from './components/MessageBubble';
 import { TypingIndicator } from './components/TypingIndicator';
 import { ChatInput } from './components/ChatInput';
 import { Message, AppTheme, ContactProfile, AppSettings, CustomEmoji, type AppThemePreset, type AppearanceSaveResult } from './types';
-import { pushServerSettingsDetailed, serializeSettingsSnapshot, type ServerSettingsBlob } from './bytelight/settings-sync';
+import { fetchServerSettings, pushServerSettingsDetailed, serializeSettingsSnapshot, type ServerSettingsBlob } from './bytelight/settings-sync';
 import { normalizeThemeAppearance } from '@bytelight/shared';
 import { Loader2, Smartphone, Search, X, Star, Settings, ChevronLeft, ChevronDown, Download, Square, Wifi, WifiOff, Menu, WalletCards } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion, MotionGlobalConfig } from 'motion/react';
@@ -37,6 +37,7 @@ import { AgentApp } from './components/AgentApp';
 import { PacksApp } from './components/PacksApp';
 import { CommandCenterApp } from './components/CommandCenterApp';
 import { ModelPill } from './components/ModelPill';
+import { StatusPill } from './components/StatusPill';
 import { CanvasApp } from './components/CanvasApp';
 import { XRayApp } from './components/XRayApp';
 const LazyGamesApp = lazy(() => import('./components/GamesApp').then(m => ({default: m.GamesApp})));
@@ -83,7 +84,15 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 
-import { THEMES, contrastTextColor, resolveThemeColors, themeRadiusPx, shapeVarsFor, withAccentOverride, TYPOGRAPHY_PRESETS, fontStack, monoStack } from './lib/theme';
+import { THEMES, contrastTextColor, resolveThemeColors, themeRadiusPx, shapeVarsFor, activeThemeFor, textOverrideColors, TYPOGRAPHY_PRESETS, fontStack, monoStack } from './lib/theme';
+import { glassVars } from './lib/glass';
+import { effectiveType, typeVars } from './lib/fonts';
+import { loadUserFonts } from './lib/font-store';
+import { nameplateOf } from './lib/nameplate';
+import { hasUnapplied, type SettingsSnapshot } from './lib/apply';
+import { beginMovingDraft, commitMovingDraft, discardMovingDraft } from './lib/moving-wallpaper';
+import { pullSetup, pushSetup, registerSyncHandlers, type Pulled } from './lib/sync';
+import { libraryDirty } from './lib/sync-local';
 import {
   BytelightLoginGate,
   useMessages,
@@ -104,6 +113,7 @@ import {
   addReaction,
   removeReaction,
   toPhoneMessage,
+  fetchWholeThread,
   stopGeneration,
   syncEmojis,
   listEmojiPacks,
@@ -113,8 +123,6 @@ import {
   loadThread,
   loadThreadAround,
   loadOlderMessages,
-  fetchServerSettings,
-  pushServerSettings,
   useBytelight,
   markRead,
   unlockVoicePlayback,
@@ -130,13 +138,16 @@ import {
 import { subscribeStickers } from './bytelight/stickers';
 import { fetchOwnerFromPreferences, ownerFromCompanionsPayload } from './lib/owner';
 import { StreamingReply } from './components/StreamingReply';
-import { collectLocalExtras } from './components/SetupSync';
+import { applyLocalExtras, collectLocalExtras } from './components/SetupSync';
 import { ContextIndicator } from './components/ContextIndicator';
 import { CompactionBanner } from './components/CompactionBanner';
 import { RateLimitBanner } from './components/RateLimitBanner';
 import { SearchResults, type SearchResult } from './components/SearchResults';
 import { StarredSheet } from './components/StarredSheet';
 import { DateDivider } from './components/DateDivider';
+import { RoomDivider } from './components/RoomDivider';
+import { roomBreaks } from './lib/discord-rooms';
+import { useDiscordDirectory } from './components/DiscordPickers';
 import { splitMessageVoices } from './lib/voices';
 import { deliverLastCrashReport } from './bytelight/pocket-voice';
 import { normalizeCompanionRow } from './lib/companion-row';
@@ -188,51 +199,6 @@ const DEFAULT_CONTACTS: Record<string, ContactProfile> = {
     phone: '(555) 000-0000',
   }
 };
-
-function AppBackground({ theme }: { theme: AppTheme }) {
-  const [slideshowIndex, setSlideshowIndex] = useState(0);
-
-  useEffect(() => {
-    if (!theme.slideshowEnabled || !theme.wallpapers || theme.wallpapers.length <= 1) return;
-
-    const interval = setInterval(() => {
-      setSlideshowIndex((prev) => (prev + 1) % theme.wallpapers!.length);
-    }, 10000); // 10 seconds
-
-    return () => clearInterval(interval);
-  }, [theme.slideshowEnabled, theme.wallpapers]);
-
-  if (theme.slideshowEnabled && theme.wallpapers && theme.wallpapers.length > 0) {
-    return (
-      <AnimatePresence>
-        <motion.img
-          key={slideshowIndex}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 0.8 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.5 }}
-          className="absolute inset-0 z-0 pointer-events-none w-full h-full object-cover"
-          src={theme.wallpapers[slideshowIndex % theme.wallpapers.length]}
-          alt="Slideshow"
-          referrerPolicy="no-referrer"
-        />
-      </AnimatePresence>
-    );
-  }
-
-  if (theme.wallpaper) {
-    return (
-      <img
-        className="absolute inset-0 z-0 opacity-80 pointer-events-none w-full h-full object-cover"
-        src={theme.wallpaper}
-        alt="Wallpaper"
-        referrerPolicy="no-referrer"
-      />
-    );
-  }
-
-  return null;
-}
 
 export type OsScreen =
   | 'locked'
@@ -327,7 +293,7 @@ export default function App() {
   const ksActiveThreadId = useActiveThreadId();
   // The lock screen's message card counts our unread words, read off the rows
   // of each room with something waiting, never the room's counter, which
-  // counts everybody a listening cafe says (bytelight/lock-unread.ts).
+  // counts everybody a listening room says (bytelight/lock-unread.ts).
   const lockThreads = useBytelight((s) => s.threads);
   const ksIsViewingAround = useBytelight((s) => s.isViewingAround);
   const totalUnread = useTotalUnread();
@@ -452,6 +418,10 @@ export default function App() {
   
   // Modals
   const [showSettings, setShowSettings] = useState(false);
+  // Slice 7 (Apply = real save): what she had when Settings opened, and a
+  // pending "leave Settings" waiting on Apply / Discard / Keep editing.
+  const settingsSnap = useRef<SettingsSnapshot<AppTheme, AppSettings> | null>(null);
+  const [pendingClose, setPendingClose] = useState<null | { then?: () => void }>(null);
   const [showContactInfo, setShowContactInfo] = useState(false);
 
   // Theme State
@@ -474,6 +444,7 @@ export default function App() {
         // that failed to update due to quota limits
         delete parsed.wallpaper;
         delete parsed.lockScreenWallpaper;
+        delete parsed.movingPoster;
         delete parsed.wallpapers;
         return themeFirstPaintCache(parsed);
       } catch (e) {}
@@ -489,7 +460,7 @@ export default function App() {
 
   // Update theme-color meta tag, Native Status Bar, and Body Background
   useEffect(() => {
-    const activeTheme = withAccentOverride(THEMES[theme.id] || THEMES['monochrome'], theme.accentOverride, theme.accentPalette);
+    const activeTheme = activeThemeFor(theme);
     const colors = activeTheme[theme.mode];
     const resolved = resolveThemeColors(colors);
     const pageBgColor = theme.id === 'custom'
@@ -501,7 +472,7 @@ export default function App() {
     // When Settings is open (showSettings), always use pageBgColor since
     // Settings has an opaque header that needs the status bar to match.
     let themeColor = pageBgColor;
-    if (!showSettings && osState === 'home' && theme.wallpaper) {
+    if (!showSettings && osState === 'home' && (theme.wallpaper || (theme.movingWallpaper && theme.movingPoster))) {
       themeColor = '#000000';
     } else if (theme.mode === 'light') {
       // Daylight status bar stays clean white (owner's call, Jul 2026) —
@@ -679,6 +650,17 @@ export default function App() {
     document.title = appSettings.osName || 'Bytelight OS';
   }, [appSettings.osName]);
 
+  // Her logo as the browser / PWA tab icon where the phone allows (the APK's
+  // home-screen icon is baked in at build time). Back to the stock icon without one.
+  useEffect(() => {
+    const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]'));
+    for (const l of links) {
+      if (!l.dataset.stock) l.dataset.stock = l.getAttribute('href') || '';
+      l.href = appSettings.appLogo || l.dataset.stock;
+      if (l.rel === 'icon') l.type = appSettings.appLogo ? '' : 'image/png';
+    }
+  }, [appSettings.appLogo]);
+
   // Sync System Bars removed, merged into theme-color effect above
 
   // The phone is served same-origin with the Bytelight backend.
@@ -764,13 +746,23 @@ export default function App() {
     void deliverLastCrashReport();
   }, [authenticated]);
 
+  // Sync (Slice 8): take the house's setup when the app opens, and again
+  // when she comes back to it, if it's newer than what this device has.
+  // Never while Settings is open (that's her draft). See lib/sync.ts.
+  const applyPulled = (p: Pulled) => {
+    setTheme((prev) => ({ ...prev, ...p.themePatch }));
+    setAppSettings((prev) => ({ ...prev, ...p.settingsPatch }));
+    if (p.contacts) setContacts((prev) => ({ ...prev, ...p.contacts! }));
+  };
+  const lastPullTry = useRef(0);
+  const showSettingsRef = useRef(showSettings);
+  showSettingsRef.current = showSettings;
   useEffect(() => {
-    if (!isLoaded) return;
-    if (!authenticated) return;
-    if (serverSettingsHydrated.current) return;
+    if (!isLoaded || !authenticated) return;
     let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const attempt = async () => {
+    const tryPull = async () => {
+      if (showSettingsRef.current || Date.now() - lastPullTry.current < 30000) return;
+      lastPullTry.current = Date.now();
       try {
         const blob = await fetchServerSettings();
         if (cancelled) return;
@@ -796,19 +788,13 @@ export default function App() {
         // server-side data with local defaults.
         serverSettingsHydrated.current = true;
       } catch (err) {
-        console.warn('[Settings] sync failed, will retry once:', err);
-        if (cancelled || retryTimer) return;
-        retryTimer = setTimeout(() => {
-          retryTimer = undefined;
-          if (!cancelled) void attempt();
-        }, 5000);
+        console.warn('[Sync] pull failed:', err);
       }
     };
-    void attempt();
-    return () => {
-      cancelled = true;
-      if (retryTimer) clearTimeout(retryTimer);
-    };
+    void tryPull();
+    const onVisible = () => { if (document.visibilityState === 'visible') void tryPull(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisible); };
   }, [isLoaded, authenticated]);
 
   // Local metadata for reactions and bookmarks (persisted in localStorage)
@@ -818,6 +804,7 @@ export default function App() {
   });
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const messageEndRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
 
   const isNearBottom = () => {
@@ -921,23 +908,36 @@ export default function App() {
   // once the user has scrolled up out of the auto-scroll window.
   // Also: when the user scrolls near the top, page in the previous 50 messages
   // so threads with thousands of rows aren't capped at the first slice.
+  const scrollEpoch = useRef(0);
   const loadingOlderRef = useRef(false);
   const hasMoreOlderRef = useRef(true);
   useEffect(() => {
     // Reset paging guards whenever the active thread changes.
     loadingOlderRef.current = false;
     hasMoreOlderRef.current = true;
-  }, [ksActiveThreadId]);
+    return () => { scrollEpoch.current++; };
+  }, [ksActiveThreadId, osState]);
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
-    const onScroll = () => {
-      const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+    const epoch = scrollEpoch.current;
+    const onScroll = (event?: Event) => {
+      const marker = messageEndRef.current;
+      if (marker) {
+        const overshoot = container.getBoundingClientRect().bottom - marker.getBoundingClientRect().bottom;
+        if (overshoot > 1 && container.scrollTop > 0) {
+          container.scrollTop = Math.max(0, container.scrollTop - overshoot);
+        }
+      }
+      const endGap = marker
+        ? Math.abs(container.getBoundingClientRect().bottom - marker.getBoundingClientRect().bottom)
+        : container.scrollHeight - container.scrollTop - container.clientHeight;
+      const atBottom = endGap < 80;
       setIsAtBottom(atBottom);
 
       // Within 200px of the top — fire a load-older page (once at a time).
       if (
-        container.scrollTop < 200 &&
+        event && container.scrollTop < 200 &&
         !loadingOlderRef.current &&
         hasMoreOlderRef.current &&
         ksActiveThreadId &&
@@ -948,15 +948,16 @@ export default function App() {
         const prevTop = container.scrollTop;
         loadOlderMessages(ksActiveThreadId)
           .then((hasMore) => {
+            if (scrollEpoch.current !== epoch) return;
             hasMoreOlderRef.current = hasMore;
             // Preserve scroll position so the user doesn't snap up after prepend.
             requestAnimationFrame(() => {
               const c = scrollContainerRef.current;
-              if (c) c.scrollTop = prevTop + (c.scrollHeight - prevHeight);
+              if (scrollEpoch.current === epoch && c === container) c.scrollTop = prevTop + (c.scrollHeight - prevHeight);
             });
           })
           .finally(() => {
-            loadingOlderRef.current = false;
+            if (scrollEpoch.current === epoch) loadingOlderRef.current = false;
           });
       }
     };
@@ -973,30 +974,37 @@ export default function App() {
     if (!isForced && !isNearBottom()) return;
     
     // Safely scroll the specific container to avoid full-page body jumping
-    const container = scrollContainerRef.current;
-    if (container) {
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: instant ? 'auto' : 'smooth'
-      });
+    const marker = messageEndRef.current;
+    if (marker) {
+      marker.scrollIntoView({ block: 'end', behavior: instant ? 'auto' : 'smooth' });
+      return;
     }
+    const container = scrollContainerRef.current;
+    if (container) container.scrollTo({ top: container.scrollHeight, behavior: instant ? 'auto' : 'smooth' });
   };
 
   // Auto-scroll on tab switch or app open
   useEffect(() => {
     forceScrollWindow.current = Date.now() + 3000;
     if (osState === 'messages' && isLoaded) {
-      setTimeout(() => scrollToBottom(true, true), 10);
-      setTimeout(() => scrollToBottom(true, true), 100); 
-      // Add generous timeouts to catch large images unbuffering on initial switch
-      setTimeout(() => scrollToBottom(true, true), 500); 
-      setTimeout(() => scrollToBottom(true, true), 1200); 
+      const timers = [10, 100, 500, 1200].map(ms => window.setTimeout(() => {
+        if (forceScrollWindow.current > Date.now()) scrollToBottom(true, true);
+      }, ms));
+      const release = () => { forceScrollWindow.current = 0; };
+      const c = scrollContainerRef.current;
+      c?.addEventListener('touchstart', release, { passive: true });
+      c?.addEventListener('wheel', release, { passive: true });
+      return () => {
+        timers.forEach(id => window.clearTimeout(id));
+        c?.removeEventListener('touchstart', release);
+        c?.removeEventListener('wheel', release);
+      };
     }
   }, [ksActiveThreadId, osState, isLoaded]); // Explicitly do NOT depend on message lengths here to avoid fighting the user scroll
 
   // Keep the thread pinned to the newest message as it streams in.
   useEffect(() => {
-    if (osState === 'messages') scrollToBottom();
+    if (osState === 'messages') scrollToBottom(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [osState, messages.length, ksStreaming.tokens]);
 
@@ -1055,9 +1063,10 @@ export default function App() {
     }
   }, [theme.mode]);
 
-  // Persist Theme (Local)
+  // Persist Theme (Local). Slice 7: held while Settings is open; Apply (or
+  // closing with nothing changed) lets it through.
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!isLoaded || showSettings) return;
     localforage.setItem('bytelight_theme', storedTheme).catch(e => {
       console.error('Failed to save theme to localforage:', e);
       setSettingsCacheErrors((previous) => ({ ...previous, theme: 'The theme could not be cached on this device. Retry saving before relying on offline access.' }));
@@ -1067,9 +1076,12 @@ export default function App() {
       delete themeForLocalStorage.wallpaper;
       delete themeForLocalStorage.lockScreenWallpaper;
       delete themeForLocalStorage.wallpapers;
+      delete themeForLocalStorage.movingPoster;
+      // Her glass texture is an image too: the full theme (localforage) keeps it.
+      if (themeForLocalStorage.glass?.texture || themeForLocalStorage.glass?.borderTexture) themeForLocalStorage.glass = { ...themeForLocalStorage.glass, texture: undefined, borderTexture: undefined };
       localStorage.setItem('bytelight_theme', JSON.stringify(themeForLocalStorage));
     } catch (e) {}
-  }, [storedTheme, isLoaded]);
+  }, [storedTheme, isLoaded, showSettings]);
 
   // Persist Contacts
   useEffect(() => {
@@ -1086,23 +1098,46 @@ export default function App() {
 
   useEffect(() => {
     if (!isLoaded) return;
+    if (showSettings) return; // Slice 7: held until Apply
     localforage.setItem('bytelight_settings', appSettings).catch(e => {
       console.error('Failed to save settings to localforage:', e);
       setSettingsCacheErrors((previous) => ({ ...previous, settings: 'Settings could not be cached on this device. Retry saving before relying on offline access.' }));
     });
     try {
-      localStorage.setItem('bytelight_settings', JSON.stringify(appSettings));
+      // Her logo is an image: the full copy (localforage) keeps it.
+      const { appLogo: _logo, ...settingsForLocalStorage } = appSettings;
+      localStorage.setItem('bytelight_settings', JSON.stringify(settingsForLocalStorage));
     } catch (e) {}
-  }, [appSettings, isLoaded]);
+  }, [appSettings, isLoaded, showSettings]);
 
-  // Push theme + contacts + appSettings to /api/settings whenever any
-  // of them change. Debounced 1s so quickly-typed changes don't fire a
-  // PUT per keystroke. Gated on serverSettingsHydrated.current so we
-  // never overwrite the server with localStorage before reconciling.
+  // Sync (Slice 8): nothing is sent on every change any more. Apply sends
+  // (finishSettings), and Setup Sync's Send button sends on purpose.
+  // Setup Sync's buttons reach this state through registerSyncHandlers.
+  const syncStateRef = useRef({ theme, appSettings, contacts });
+  syncStateRef.current = { theme: storedTheme, appSettings, contacts };
+  useEffect(() => {
+    registerSyncHandlers({
+      send: () => pushSetup(syncStateRef.current, collectLocalExtras()),
+      bring: async () => {
+        try {
+          const pulled = await pullSetup(true);
+          if (pulled) {
+            applyPulled(pulled);
+            if (pulled.extras) applyLocalExtras(pulled.extras);
+          }
+          return {ok: true};
+        } catch (error) {
+          return {ok: false, reason: error instanceof Error ? error.message : 'Could not bring your setup'};
+        }
+      },
+    });
+    return () => registerSyncHandlers(null);
+  }, []);
+
   useEffect(() => {
     if (!isLoaded || !authenticated) return;
     if (!serverSettingsHydrated.current) return;
-    if (settingsSaveInFlight.current) return;
+    if (settingsSaveInFlight.current || showSettings) return;
     const t = setTimeout(() => {
       void pushServerSettingsDetailed(settingsEnvelope()).then((result) => {
         setSettingsSyncError('error' in result ? result.error : undefined);
@@ -1110,7 +1145,7 @@ export default function App() {
     }, 1000);
     settingsSyncTimer.current = t;
     return () => { clearTimeout(t); if (settingsSyncTimer.current === t) settingsSyncTimer.current = undefined; };
-  }, [storedTheme, contacts, appSettings, isLoaded, authenticated, settingsSaving]);
+  }, [storedTheme, contacts, appSettings, isLoaded, authenticated, settingsSaving, showSettings]);
 
   // Reconcile custom emojis with the backend on first successful connect:
   // upload any legacy base64 entries, pull anything new, and write the
@@ -1226,6 +1261,44 @@ export default function App() {
     })();
   }, [isLoaded, ksConnection]);
 
+  // Slice 7: take the snapshot the moment Settings opens.
+  useEffect(() => {
+    if (!showSettings) return;
+    settingsSnap.current = { theme: storedTheme, settings: appSettings };
+    void beginMovingDraft();
+    // Only on opening: later edits must not move the snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSettings]);
+
+  // Leave Settings, then run `then` (where she was going).
+  const finishSettings = (how: 'apply' | 'discard', then?: () => void) => {
+    const snap = settingsSnap.current;
+    // Sync (Slice 8): an Apply that changed something (or touched the Fonts /
+    // Closet library) goes to the house. Closing with no changes sends nothing,
+    // so an untouched device can never overwrite a newer setup.
+    if (how === 'apply' && (hasUnapplied(snap, storedTheme, appSettings) || libraryDirty())) {
+      const state = { theme: storedTheme, appSettings, contacts };
+      setTimeout(() => { void pushSetup(state, collectLocalExtras()).then((r) => { if (!r.ok) setSettingsSyncError('reason' in r ? r.reason : 'Look sync failed. Your local settings are preserved.'); }); }, 0);
+    }
+    if (how === 'discard' && snap) {
+      setTheme(snap.theme);
+      setAppSettings(snap.settings);
+      void discardMovingDraft();
+    } else {
+      commitMovingDraft();
+    }
+    settingsSnap.current = null;
+    setPendingClose(null);
+    setShowSettings(false); // the persistence effects run now, with what's kept
+    then?.();
+  };
+
+  // Every way out of Settings except Apply comes through here.
+  const requestCloseSettings = (then?: () => void) => {
+    if (hasUnapplied(settingsSnap.current, storedTheme, appSettings)) setPendingClose({ then });
+    else finishSettings('apply', then);
+  };
+
   const updateTheme = (updates: Partial<AppTheme>) => {
     setTheme(prev => ({ ...prev, ...updates }));
   };
@@ -1294,6 +1367,7 @@ export default function App() {
       catch { throw new Error('This device could not save the theme. Your draft is preserved; free browser storage and retry.'); }
       setSettingsCacheErrors((previous) => { const copy = { ...previous }; delete copy.theme; return copy; });
       setTheme(next);
+      if (settingsSnap.current) settingsSnap.current.theme = next;
       const result = await pushServerSettingsDetailed(settingsEnvelope({ theme: next }));
       const message = 'error' in result ? `Applied on this device. ${result.error}` : 'Applied and synced.';
       setSettingsSyncError('error' in result ? message : undefined);
@@ -1313,6 +1387,7 @@ export default function App() {
       catch { throw new Error('This device could not save the preset library. Existing presets are unchanged.'); }
       setSettingsCacheErrors((previous) => { const copy = { ...previous }; delete copy.settings; return copy; });
       setAppSettings((previous) => ({ ...previous, themePresets }));
+      if (settingsSnap.current) settingsSnap.current.settings = { ...settingsSnap.current.settings, themePresets };
       const result = await pushServerSettingsDetailed(settingsEnvelope({ appSettings: { ...settingsSnapshot.current.appSettings, themePresets } }));
       setSettingsSyncError('error' in result ? `Presets saved on this device. ${result.error}` : undefined);
     } finally { finishSettingsSave(); }
@@ -1337,7 +1412,23 @@ export default function App() {
   };
 
   const exportChat = async (_type: 'main' | 'private' = 'main') => {
-    const sourceMessages = messages;
+    // The screen only holds the pages scrolled into view; export the whole
+    // thread from the house instead. If that fails, say so rather than save
+    // a fragment that looks like the full conversation.
+    let sourceMessages = messages;
+    if (ksActiveThreadId) {
+      try {
+        const whole = await fetchWholeThread(ksActiveThreadId);
+        sourceMessages = whole
+          .filter((m) => !m.deleted_at && !(m.role === 'companion' && m.content === '[No response]'))
+          .map(toPhoneMessage);
+      } catch (e) {
+        console.error('Failed to fetch the thread for export:', e);
+        setError('Could not fetch the whole conversation to export. Please try again.');
+        setTimeout(() => setError(null), 5000);
+        return;
+      }
+    }
     const formattedText = sourceMessages.map(msg => {
       const date = new Date(msg.timestamp).toLocaleString();
       const sender = msg.direction === 'inbound' ? 'You' : (msg.sender || Object.values(contacts).map(c => c.name).join(' & '));
@@ -1489,6 +1580,14 @@ export default function App() {
     const hasAttachments = !!objPayload && Array.isArray(objPayload.attachments) && objPayload.attachments.length > 0;
     const hasMetadata = !!objPayload?.metadata && Object.keys(objPayload.metadata).length > 0;
     const replyId = replyTo?.id;
+    // On a fresh install there is no thread yet and the send creates one
+    // first; if that fails, say so — never let the message vanish quietly.
+    const onSendFailed = (err: unknown) => {
+      console.error('[Bytelight] Send error:', err);
+      const why = err instanceof Error && err.message ? ` ${err.message}` : '';
+      setError(`That message did not send.${why}`);
+      setTimeout(() => setError(null), 8000);
+    };
     setIsSending(true);
     try {
       if (hasAttachments || hasMetadata) {
@@ -1498,14 +1597,14 @@ export default function App() {
         // scores, prepended to the agent prompt by the message hook).
         const metadata: Record<string, unknown> = { ...(objPayload?.metadata ?? {}) };
         if (hasAttachments) metadata.attachments = objPayload!.attachments;
-        sendUserMessage(objPayload!.text || '', 'text', metadata, replyId);
+        sendUserMessage(objPayload!.text || '', 'text', metadata, replyId).catch(onSendFailed);
       } else {
         const text = typeof content === 'string' ? content : String(content ?? '');
         if (!text.trim()) {
           setIsSending(false);
           return;
         }
-        sendUserMessage(text, 'text', undefined, replyId);
+        sendUserMessage(text, 'text', undefined, replyId).catch(onSendFailed);
       }
       setReplyTo(null);
     } catch (err) {
@@ -1590,7 +1689,7 @@ export default function App() {
     if (!Capacitor.isNativePlatform()) return;
     let remove: (() => void) | undefined;
     void CapacitorApp.addListener('backButton', () => {
-      if (showSettings) { setShowSettings(false); return; }
+      if (showSettings) { requestCloseSettings(); return; }
       if (osState === 'appdrawer') { setOsState('home'); return; }
       // Ask the innermost screen first. An app three pages deep gets to step
       // back one page instead of the whole thing shutting — see back-stack.
@@ -1643,8 +1742,10 @@ export default function App() {
     };
     window.addEventListener('pointerdown', down, { passive: true });
     window.addEventListener('pointerup', up, { passive: true });
-    window.addEventListener('pointercancel', () => { start = null; }, { passive: true });
+    const cancel = () => { start = null; };
+    window.addEventListener('pointercancel', cancel, { passive: true });
     return () => {
+      window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('pointerdown', down);
       window.removeEventListener('pointerup', up);
     };
@@ -1684,9 +1785,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [generating]);
 
-  const activeTheme = withAccentOverride(THEMES[theme.id] || THEMES['monochrome'], theme.accentOverride, theme.accentPalette);
+  const activeTheme = useMemo(() => activeThemeFor(theme), [theme]);
   const colors = activeTheme[theme.mode];
-  const activeFontFamily = appSettings.fontFamily || activeTheme.fontFamily;
+  // The Type card (Slice 4) drives fonts through CSS variables now. The old
+  // System Font class only stays while she hasn't touched the Type card (it
+  // maps across in effectiveType); after that the root is always font-sans,
+  // whose stack is her Text font.
+  const activeFontFamily = theme.type ? 'font-sans' : (appSettings.fontFamily === 'font-serif' || appSettings.fontFamily === 'font-mono' ? 'font-sans' : (appSettings.fontFamily || activeTheme.fontFamily));
 
   // Bubble handlers read through a ref at call time so the memoized bubble
   // list below never holds stale closures (handleReact closes over messages,
@@ -1709,8 +1814,22 @@ export default function App() {
   }, [animationsOff]);
   const entranceEnabled = !systemReducedMotion && motionPreference?.enabled !== false && motionPreference?.reduceMotion !== true && motionPreference?.entrance !== false;
   const entranceDuration = entranceEnabled ? ((motionPreference?.duration ?? 200) / 1000) * ((motionPreference?.scale ?? theme.fx?.motion ?? 100) / 100) : 0;
+  // Room names for older Discord messages that didn't keep them.
+  const discordDirectory = useDiscordDirectory();
+  const discordNames = useMemo(() => {
+    const channels = new Map<string, string>();
+    const guilds = new Map<string, string>();
+    for (const g of discordDirectory) {
+      guilds.set(g.id, g.name);
+      for (const c of g.channels) channels.set(c.id, c.name);
+    }
+    return { channel: (id: string) => channels.get(id), guild: (id: string) => guilds.get(id) };
+  }, [discordDirectory]);
+
   const renderedMessages = useMemo(() => {
     const voiceRoster = threadCompanions.length > 0 ? threadCompanions : dbCompanions;
+    // Where Discord talk moved to, one quiet line per room change.
+    const rooms = roomBreaks(filteredMessages, discordNames);
     return filteredMessages.flatMap((msg, index) => {
       const prev = index > 0 ? filteredMessages[index - 1] : null;
       const showDate =
@@ -1725,6 +1844,11 @@ export default function App() {
             themeConfig={activeTheme}
             themeMode={theme.mode}
           />,
+        );
+      }
+      if (rooms[index]) {
+        nodes.push(
+          <RoomDivider key={`room-${msg.id}`} label={rooms[index]!} themeConfig={activeTheme} themeMode={theme.mode} />,
         );
       }
       // Multi-voice companion replies split into one bubble per
@@ -1842,6 +1966,7 @@ export default function App() {
     appSettings.userAvatarColor,
     entranceEnabled,
     entranceDuration,
+    discordNames,
   ]);
 
   useEffect(() => {
@@ -1858,6 +1983,18 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     const resolved = resolveThemeColors(colors);
+    // Her Text color pick: the screens' classes read these two vars, and the
+    // resolved palette carries the real colors so color-mix() stays valid.
+    if (theme.textOverride) {
+      const ink = textOverrideColors(theme.textOverride);
+      root.style.setProperty('--bl-text-override', ink.main);
+      root.style.setProperty('--bl-text-override-muted', ink.muted);
+      resolved.textMain = ink.main;
+      resolved.textMuted = ink.muted;
+    } else {
+      root.style.removeProperty('--bl-text-override');
+      root.style.removeProperty('--bl-text-override-muted');
+    }
     const customMode = theme.id === 'custom' ? theme.customColors?.[theme.mode] : undefined;
     const accentForContrast = customMode?.accent || resolved.accent;
     const userBubbleText = theme.id === 'custom'
@@ -1909,9 +2046,30 @@ export default function App() {
       theme.id === 'custom' ? customCompInk : compBubbleText,
       customCompInk,
     ));
-    root.style.setProperty('--bytelight-surface', `color-mix(in srgb, ${resolved.panelBg} 72%, transparent)`);
-    root.style.setProperty('--bytelight-surface-strong', `color-mix(in srgb, ${resolved.panelBg} 90%, transparent)`);
-    root.style.setProperty('--bytelight-hairline', resolved.panelBorder);
+    // ONE GLASS. Every surface in the house (panels, cards, bubbles, dock,
+    // app tiles and labels, widgets, fields, composer) used to mix its own
+    // recipe (72%, 86%, 90%, +7/9/10/11% accent, Cosmos' own 3-13% violet), so
+    // one theme read purple in Settings, navy in the drawer and clear in chat.
+    // Now the material is defined here, once, and index.css points every
+    // surface at it. Tint = the theme's panel colour made opaque over the page;
+    // opacity is one number for the whole house.
+    // Her Glass card drives the numbers (lib/glass.ts); untouched = Slice 1.
+    const glassOut = glassVars(theme.glass, {
+      panel: solid(resolved.panelBg, customMode?.panelBg),
+      page: solid(resolved.pageBg, customMode?.pageBg),
+      hairline: resolved.panelBorder,
+      text: resolved.textMain,
+      accent: solid(resolved.accent, customMode?.accent),
+    });
+    for (const [k, v] of Object.entries(glassOut)) root.style.setProperty(k, v);
+    const glass = glassOut['--bl-glass'];
+    root.classList.toggle('bl-frost-painted', theme.glass?.bubbleFrost === 'painted');
+    // The legacy surface names now ARE the glass, so the ~55 inline uses in
+    // screens follow without touching each call site.
+    root.style.setProperty('--bytelight-surface', glass);
+    root.style.setProperty('--bytelight-surface-strong', glass);
+    // Her glass border colour is the house's hairline too, so every edge matches.
+    root.style.setProperty('--bytelight-hairline', glassOut['--bl-glass-border']);
     root.style.setProperty('--bytelight-icon', `color-mix(in srgb, ${resolved.textMain} 90%, transparent)`);
     root.style.setProperty('--bytelight-label', `color-mix(in srgb, ${resolved.textMain} 82%, transparent)`);
     root.style.setProperty('--bytelight-loose-shadow', theme.mode === 'dark' ? 'rgba(0, 0, 0, 0.96)' : 'rgba(255, 255, 255, 0.96)');
@@ -1925,29 +2083,33 @@ export default function App() {
     // BL model: the accent stays whatever she picked, the skin is the room.
     root.classList.toggle('skin-cosmos', theme.skin === 'cosmos');
     root.style.setProperty('--fx-aura', String((theme.fx?.aura ?? 100) / 100));
-    root.style.setProperty('--fx-glow', String((theme.fx?.glow ?? 100) / 100));
+    // The Cosmos violet haze keeps its default strength; its slider merged
+    // into the one Glow on the Glass card (Nov 20).
+    root.style.setProperty('--fx-glow', '1');
     root.style.setProperty('--fx-motion', String((theme.fx?.motion ?? 100) / 100));
-    // BL typography: a chosen preset pins the three font vars inline on <html>
-    // (wins over the skin's class-level heading); unset lets the skin breathe.
-    const preset = TYPOGRAPHY_PRESETS.find((t) => t.name === theme.typography);
-    if (preset) {
-      root.style.setProperty('--font-heading', fontStack(preset.heading));
-      root.style.setProperty('--font-body', fontStack(preset.body));
-      root.style.setProperty('--font-mono-choice', monoStack(preset.mono));
-    } else {
-      root.style.removeProperty('--font-heading');
-      root.style.removeProperty('--font-body');
-      root.style.removeProperty('--font-mono-choice');
+    // Type (Slice 4): a font per role, pinned inline on <html> so it wins over
+    // the skin's class-level heading. Unset roles hand back to the skin.
+    // The old preset / System Font still carry over until she uses the card.
+    const type = effectiveType(theme.type, theme.typography, appSettings.fontFamily);
+    for (const [k, v] of Object.entries(typeVars(type))) {
+      if (v) root.style.setProperty(k, v);
+      else root.style.removeProperty(k);
     }
-  }, [colors, theme.mode, theme.id, theme.customColors, theme.shapeRadius, theme.skin, theme.fx, theme.accentOverride, theme.accentPalette, theme.typography]);
+  }, [colors, theme.mode, theme.id, theme.customColors, theme.shapeRadius, theme.skin, theme.fx, theme.accentOverride, theme.accentPalette, theme.typography, theme.textOverride, theme.glass, theme.type, appSettings.fontFamily]);
+
+  // Her uploaded fonts: load from the device and register once at start.
+  useEffect(() => { void loadUserFonts(); }, []);
 
   // The audiobook's now-playing bar opens the Reading Nook on the book being
   // read; back from there returns to the thread or drawer she tapped it in.
   const openNookFromBar = () => {
     if (osState === 'library') return;
-    setAppReturnTo(nookReturnTo(osState));
-    setShowSettings(false);
-    setOsState('library');
+    const go = () => {
+      setAppReturnTo(nookReturnTo(osState));
+      setOsState('library');
+    };
+    if (showSettings) requestCloseSettings(go);
+    else go();
   };
 
   return (
@@ -1961,7 +2123,7 @@ export default function App() {
         // Dynamic viewport height follows the actual visible screen and the
         // keyboard; unlike the old 100svh attempt, it does not retain the
         // keyboard-up height after the keyboard closes.
-        "bytelight-root fixed inset-x-0 top-0 h-[100dvh] flex flex-col overflow-hidden transition-colors duration-500",
+        "bytelight-root fixed inset-0 flex flex-col overflow-hidden transition-colors duration-500",
         colors.pageBg,
         colors.textMain,
         activeFontFamily
@@ -1970,8 +2132,11 @@ export default function App() {
     >
       {customThemeStyles && <style>{customThemeStyles}</style>}
       {/* Global Wallpaper Layer */}
-      {authenticated && <AppearanceRuntime appearance={theme.appearance} section={showSettings ? 'settings' : osState} legacyMotion={theme.fx?.motion} />}
+      {authenticated && <AppearanceRuntime glass={theme.glass} appearance={theme.appearance} section={showSettings ? 'settings' : osState} legacyMotion={theme.fx?.motion} />}
       {authenticated && <ThemedAppBackground theme={theme} />}
+      {authenticated && <div className="global-snow" aria-hidden="true">
+        {Array.from({ length: 30 }, (_, index) => <i key={index} style={{ '--snow': index, left: `${(index * 37 + 7) % 101}%` } as React.CSSProperties} />)}
+      </div>}
 
       {/* Bytelight auth gate — overlays everything when a passcode is required */}
       <BytelightLoginGate />
@@ -1987,7 +2152,8 @@ export default function App() {
           <LockScreen
             key="locked"
             onUnlock={() => setOsState('home')}
-            wallpaper={authenticated ? theme.lockScreenWallpaper || theme.wallpaper : undefined}
+            nameplate={nameplateOf(appSettings)}
+            wallpaper={authenticated ? theme.lockScreenWallpaper || (theme.movingWallpaper && theme.movingPoster) || theme.wallpaper : undefined}
             backgroundTheme={authenticated ? theme : undefined}
             face={lockFaceOf(theme.lockFace)}
             position={lockPositionOf(theme.lockClockPosition)}
@@ -2018,7 +2184,8 @@ export default function App() {
             onOpenApp={openApp}
             onOpenDrawer={() => setOsState('appdrawer')}
             onLock={() => setOsState('locked')}
-            wallpaper={theme.wallpaper}
+            nameplate={nameplateOf(appSettings)}
+            wallpaper={(theme.movingWallpaper && theme.movingPoster) || theme.wallpaper}
             themeConfig={activeTheme}
             themeMode={theme.mode}
             messagesBadge={totalUnread}
@@ -2147,13 +2314,6 @@ export default function App() {
           <LibraryApp
             key="library"
             onClose={closeApp}
-            onOpenBookClubThread={(threadId) => {
-              setObservatoryThreadId(threadId);
-              setObservatoryPreviousThreadId(ksActiveThreadId && ksActiveThreadId !== threadId ? ksActiveThreadId : ksThreads[0]?.id || null);
-              setMessagesReturnTo('library');
-              switchThread(threadId);
-              setOsState('messages');
-            }}
             themeConfig={activeTheme}
             themeMode={theme.mode}
           />
@@ -2264,7 +2424,7 @@ export default function App() {
 
       {/* Messages App (Always rendered but hidden if not active to preserve state) */}
       <div className={cn(
-        "absolute inset-0 flex flex-col z-10 transition-opacity duration-300",
+        "bytelight-messages-shell absolute inset-0 z-10 transition-opacity duration-300",
         osState === 'messages' ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
       )}>
         {/* Header */}
@@ -2435,10 +2595,21 @@ export default function App() {
         </div>
         
         {!isSearching && (
-          <div className="bytelight-chat-meta w-full flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pb-2 sm:pb-4 px-3">
-            <ModelPill themeConfig={activeTheme} themeMode={theme.mode} />
-            <RateLimitBanner themeConfig={activeTheme} themeMode={theme.mode} />
-            <ContextIndicator themeConfig={activeTheme} themeMode={theme.mode} />
+          <div className="bytelight-chat-meta w-full flex flex-col gap-1 pb-2 sm:pb-4 px-3">
+            <div className="flex w-full min-w-0 items-center justify-between gap-2">
+              <StatusPill
+                themeConfig={activeTheme}
+                themeMode={theme.mode}
+                companions={dbCompanions.map((c) => ({ slug: c.slug, name: c.display_name, avatar: c.avatar_url, color: c.color }))}
+              />
+              <div className="shrink-0 max-w-[45%]">
+                <ModelPill themeConfig={activeTheme} themeMode={theme.mode} />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 empty:hidden">
+              <RateLimitBanner themeConfig={activeTheme} themeMode={theme.mode} />
+              <ContextIndicator themeConfig={activeTheme} themeMode={theme.mode} />
+            </div>
           </div>
         )}
         {showStarred && !isSearching && (
@@ -2467,9 +2638,13 @@ export default function App() {
 
       {/* The audiobook's now-playing bar: its own row under the header, so it
           never covers the thread or the composer. */}
-      <NookNowPlaying className="relative z-10 shrink-0 px-4 pb-2 pt-1" />
+      <div className="bytelight-reading-row min-h-0">
+        <NookNowPlaying className="relative z-10 shrink-0 px-4 pb-2 pt-1" />
+      </div>
 
-      <CompactionBanner themeConfig={activeTheme} themeMode={theme.mode} />
+      <div className="bytelight-compaction-row min-h-0">
+        <CompactionBanner themeConfig={activeTheme} themeMode={theme.mode} />
+      </div>
 
       {/* Message Thread */}
       <main ref={scrollContainerRef} className="bytelight-wallpaper-text flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 sm:py-6 scrollbar-hide relative z-1">
@@ -2510,6 +2685,7 @@ export default function App() {
                   />
                 )}
               </AnimatePresence>
+              <div ref={messageEndRef} data-message-end aria-hidden="true" className="h-0 shrink-0" />
             </div>
           )}
         </div>
@@ -2597,6 +2773,7 @@ export default function App() {
             previewTheme={previewTheme}
             onPreviewChange={setPreviewTheme}
             onThemeReplace={applyThemeDurably}
+            onDraftThemeReplace={setTheme}
             onPresetsSave={savePresetsDurably}
             validatePresets={validatePresets}
             syncError={[...Object.values(settingsCacheErrors), settingsSyncError].filter(Boolean).join(' ')}
@@ -2607,11 +2784,25 @@ export default function App() {
             appSettings={appSettings}
             onThemeChange={updateTheme}
             onSettingsChange={updateAppSettings}
-            onClose={() => {
-              setShowSettings(false);
-              setOsState('appdrawer');
-            }}
+            onClose={() => requestCloseSettings(() => setOsState('appdrawer'))}
+            onApply={() => finishSettings('apply', () => setOsState('appdrawer'))}
           />
+        )}
+        {/* Slice 7: leaving Settings with changes that aren't applied. */}
+        {showSettings && pendingClose && (
+          <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/50 p-4 sm:items-center" style={{ paddingBottom: 'calc(var(--sab, 0px) + 1rem)' }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="unapplied-title" className={cn('bytelight-theme-panel w-full max-w-sm space-y-4 rounded-2xl border p-5', colors.panelBorder)}>
+              <div className="space-y-1">
+                <h2 id="unapplied-title" className={cn('text-[15px] font-semibold', colors.textMain)}>You have unsaved changes</h2>
+                <p className={cn('text-[12px]', colors.textMuted)}>Apply keeps them. Discard puts everything back the way it was when you opened Settings.</p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button type="button" onClick={() => finishSettings('apply', pendingClose.then)} className="w-full rounded-xl py-2.5 text-sm font-bold" style={{ backgroundColor: colors.accent, color: 'var(--bytelight-on-accent)' }}>Apply</button>
+                <button type="button" onClick={() => finishSettings('discard', pendingClose.then)} className={cn('w-full rounded-xl border py-2.5 text-sm font-semibold', colors.panelBorder, colors.textMain)}>Discard</button>
+                <button type="button" onClick={() => setPendingClose(null)} className={cn('w-full rounded-xl py-2 text-sm', colors.textMuted)}>Keep editing</button>
+              </div>
+            </div>
+          </div>
         )}
         {showContactInfo && (
           <ContactInfo 

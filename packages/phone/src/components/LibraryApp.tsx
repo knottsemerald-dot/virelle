@@ -47,7 +47,6 @@ const ObservatoryFavoriteQuotes = lazy(async () => ({ default: (await import('./
 
 interface LibraryAppProps {
   onClose: () => void;
-  onOpenBookClubThread: (threadId: string) => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
 }
@@ -192,7 +191,7 @@ function BookCover({ book, className }: { book: { title: string; authors: string
   );
 }
 
-export function LibraryApp({ onClose, onOpenBookClubThread, themeConfig, themeMode }: LibraryAppProps) {
+export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps) {
   const colors = themeConfig[themeMode];
   const [tab, setTab] = useState<'shelf' | 'find'>('shelf');
   const [shelf, setShelf] = useState<ShelfBook[] | null>(null);
@@ -202,7 +201,6 @@ export function LibraryApp({ onClose, onOpenBookClubThread, themeConfig, themeMo
 
   const [stories, setStories] = useState(false);
   const [quotes, setQuotes] = useState(false);
-  const [openingClub, setOpeningClub] = useState(false);
   // The now-playing bar (anywhere on the phone) opens the Nook straight into
   // the playing book's reader, with the listening view up.
   const nook = useNookPlayer();
@@ -230,21 +228,6 @@ export function LibraryApp({ onClose, onOpenBookClubThread, themeConfig, themeMo
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const kindleRef = useRef<HTMLInputElement>(null);
-
-  async function openBookClub() {
-    if (openingClub) return;
-    setOpeningClub(true);
-    setError(null);
-    try {
-      const res = await apiFetch('/api/library/book-club/chat');
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || typeof data.threadId !== 'string') throw new Error(data.error || 'The Book Club conversation could not be opened.');
-      onOpenBookClubThread(data.threadId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'The Book Club conversation could not be opened.');
-      setOpeningClub(false);
-    }
-  }
 
   // A Kindle notebook (the PDF the Kindle app's Export Notebook sends): its
   // highlights land on the matching book, or wait until that book is added.
@@ -366,14 +349,6 @@ export function LibraryApp({ onClose, onOpenBookClubThread, themeConfig, themeMo
               {t === 'shelf' ? 'Shelf' : 'Find a book'}
             </button>
           ))}
-          <button
-            data-appearance-tab=""
-            onClick={() => void openBookClub()}
-            disabled={openingClub}
-            className={cn('flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium', colors.panelBorder, colors.panelBg, colors.textMain, openingClub && 'opacity-60')}
-          >
-            {openingClub && <Loader2 size={12} className="animate-spin" />} Book Club
-          </button>
           <button
             data-appearance-tab=""
             aria-pressed={quotes}

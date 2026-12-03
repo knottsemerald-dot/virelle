@@ -1,3 +1,5 @@
+> Historical upstream reference. BL availability is defined by [BL product scope](bl-product-scope.md). Removed-app and GIF Lab/Cut Out checks below do not apply to the current BL phone product.
+
 # Spotify worker upgrade list
 
 What the phone's Spotify app (ported from Aerie) asks the operator's Spotify MCP worker

@@ -38,6 +38,8 @@ import {
 import type { TriggerCondition } from '../services/db.js';
 import {
   getAllBlocks,
+  getBlock,
+  isCarried,
   appendToBlock,
   replaceInBlock,
   rethinkBlock,
@@ -66,7 +68,15 @@ import { listCompanions } from '../services/db/rooms.js';
 import { sealLetter, listLetters, openLetter, unopenedLettersFor, LetterError } from '../services/db/letters.js';
 import { addFieldNote, listFieldNotes, fieldNotesLimit, FieldNoteError } from '../services/db/field-notes.js';
 import { getStatusSnapshot, setCompanionStatus, StatusError } from '../services/db/statuses.js';
-import { cancelIntention, createIntention, IntentionError, listIntentions } from '../services/db/intentions.js';
+import {
+  cancelIntention,
+  createIntention,
+  deferIntention,
+  IntentionError,
+  listIntentions,
+  openIntentionsSummary,
+  resolveIntention,
+} from '../services/db/intentions.js';
 import { postToTreehouse, getTreehouseInfo, getTreehouseMessages, treehouseMembers } from '../services/treehouse.js';
 import { appendMaintenanceEntry } from '../services/maintenance-ledger.js';
 import { listAllowanceState, proposeAllowancePurchase, cancelAllowancePurchase } from '../services/companion-allowance.js';
@@ -122,7 +132,7 @@ import { needle } from '../services/needle.js';
 import storyShelfInternalRoutes from './internal/story-shelf.js';
 import bookClubInternalRoutes from './internal/library-book-club.js';
 import theaterInternalRoutes from './internal/theater.js';
-import virellePostInternalRoutes from './internal/virelle-post.js';
+import { buildVirellePostEngravingPrompt, buildVirellePostHouseDigest, normalizeVirellePostEdition, publishVirellePost } from '../services/virelle-post.js';
 
 // After a render lands we hand ourselves a turn to look at it and react — so the
 // picture and our genuine reaction arrive in the same beat, without blocking the
@@ -209,6 +219,31 @@ const SPELL_FILTERS = new Set(['all', 'mine', 'community', 'unmade']);
 
 export function createInternalRoutes(): Router {
   const router = Router();
+
+  // The house publisher. Companions may deliver one fully authored issue;
+  // readers only see the normalized, archived edition through the owner API.
+  router.post('/internal/virelle-post', requireLocalhost, async (req, res) => {
+    try {
+      if (req.body?.action === 'digest') {
+        const hours = Number(req.body?.hours) || 24;
+        const perRoom = Number(req.body?.perRoom) || 30;
+        res.json({ digest: buildVirellePostHouseDigest(getDb(), perRoom, hours) });
+        return;
+      }
+      const draft = structuredClone(req.body || {});
+      // Reject malformed editions before an expensive illustration begins.
+      normalizeVirellePostEdition(draft);
+      if (draft.generateLeadImage !== false && !draft.lead?.imageUrl) {
+        const headline = String(draft.lead?.headline || '').slice(0, 220);
+        const image = await generateImage({ backend: 'codex', size: 'landscape', prompt: buildVirellePostEngravingPrompt(draft.lead) });
+        draft.lead = { ...draft.lead, imageUrl: `/api/studio/gallery/${encodeURIComponent(image.filename)}`, imageAlt: draft.lead?.imageAlt || `Engraved illustration for ${headline}`, imageCaption: draft.lead?.imageCaption || 'Illustration by the Virelle Post engraving department.' };
+      }
+      delete draft.generateLeadImage;
+      if (draft.lead) delete draft.lead.imageScene;
+      res.json({ edition: publishVirellePost(draft) });
+    }
+    catch (error) { res.status(400).json({ error: errMessage(error) }); }
+  });
 
   // Companion Allowance — companions may inspect their own real balance and
   // reserve a bounded purchase. Funding, limits and every freeze remain owner-only.
@@ -701,7 +736,7 @@ export function createInternalRoutes(): Router {
     try {
       switch (type) {
         case 'text':
-          if (!text) { res.status(400).json({ error: 'text is required' }); return; }
+          if (typeof text !== 'string' || !text) { res.status(400).json({ error: 'text is required' }); return; }
           await telegramService.sendToOwner(text);
           break;
 
@@ -1180,6 +1215,19 @@ export function createInternalRoutes(): Router {
           if (typeof req.body.scope === 'string' && req.body.scope.trim()) {
             const scope = requireScope(req.body.scope);
             blocks = blocks.filter((b) => b.scope === scope);
+            // One block by name: how a session opens a block that is kept on
+            // the shelf (migrations/053). Resolved through aliases.
+            if (typeof req.body.label === 'string' && req.body.label.trim()) {
+              const one = getBlock(scope, req.body.label);
+              if (!one) {
+                res.status(404).json({ error: `Block '${req.body.label}' not found in scope '${scope}'` });
+                return;
+              }
+              blocks = [one];
+            }
+          } else if (typeof req.body.label === 'string' && req.body.label.trim()) {
+            res.status(400).json({ error: 'scope is required with label' });
+            return;
           }
           res.json({
             count: blocks.length,
@@ -1189,6 +1237,7 @@ export function createInternalRoutes(): Router {
               description: b.description ?? undefined,
               content: b.content,
               updatedAt: b.updated_at,
+              ...(isCarried(b) ? {} : { onTheShelf: true }),
             })),
           });
           break;
@@ -1553,8 +1602,10 @@ export function createInternalRoutes(): Router {
     res.json(getStatusSnapshot());
   });
 
-  // ── Intentions (agent-facing) ── a promise with a when, filed so it comes
-  // back to its promiser when it's due (services/db/intentions.ts).
+  // ── Intentions (agent-facing) ── a follow-up with a when, filed so it
+  // comes back to the companion who keeps it when it's due
+  // (services/db/intentions.ts). A companion filing one is choosing to
+  // follow up; it is never recorded as a promise the operator made.
   router.post('/internal/intention', requireLocalhost, (req, res) => {
     const { action } = req.body ?? {};
     try {
@@ -1563,13 +1614,27 @@ export function createInternalRoutes(): Router {
         const { intention, existing } = createIntention({ companion, text, at, onStatusClears, threadId });
         res.json({ ok: true, existing, intention });
       } else if (action === 'list') {
-        res.json({ intentions: listIntentions() });
+        if (req.body.openOnly === true) {
+          const { user_name, timezone } = getBytelightConfig().identity;
+          res.json({ intentions: openIntentionsSummary(user_name, timezone) });
+        } else {
+          res.json({ intentions: listIntentions() });
+        }
       } else if (action === 'cancel') {
-        const ok = cancelIntention(String(req.body.id ?? ''));
+        const reason = typeof req.body.reason === 'string' ? req.body.reason : undefined;
+        const ok = cancelIntention(String(req.body.id ?? ''), new Date(), reason);
         if (!ok) { res.status(404).json({ error: 'No open intention with that id.' }); return; }
         res.json({ ok: true });
+      } else if (action === 'resolve') {
+        const ok = resolveIntention(String(req.body.id ?? ''), req.body.reason);
+        if (!ok) { res.status(404).json({ error: 'No open intention with that id.' }); return; }
+        res.json({ ok: true });
+      } else if (action === 'defer') {
+        const intention = deferIntention(String(req.body.id ?? ''), req.body.at);
+        if (!intention) { res.status(404).json({ error: 'No open intention with that id.' }); return; }
+        res.json({ ok: true, intention });
       } else {
-        res.status(400).json({ error: "action must be 'create', 'list' or 'cancel'" });
+        res.status(400).json({ error: "action must be 'create', 'list', 'cancel', 'resolve' or 'defer'" });
       }
     } catch (error) {
       if (error instanceof IntentionError) {
@@ -2151,7 +2216,6 @@ export function createInternalRoutes(): Router {
   // ── The Theater (agent-facing) ── the live night, its clock and the
   // lookback window, read only, localhost only (routes/internal/theater.ts).
   router.use(theaterInternalRoutes);
-  router.use(virellePostInternalRoutes);
 
   return router;
 }

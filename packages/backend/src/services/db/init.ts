@@ -440,6 +440,82 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/053_allowance_payments.sql', { required: true });
   runMigration(db, 'migrations/054_allowance_jobs.sql', { required: true });
   runMigration(db, 'migrations/057_virelle_post.sql', { required: true });
+  // 049: intentions get a kind (a companion's own follow-up, or a loose end
+  // the owner mentioned) and a note saying why one closed. Same
+  // one-statement-at-a-time shape as 048; "duplicate column" means done.
+  const intentionFollowupsSQL = migrationSql('migrations/049_intentions_followups.sql');
+  if (intentionFollowupsSQL !== null) {
+    const statements = intentionFollowupsSQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((stmt) => stmt.trim())
+      .filter(Boolean);
+    for (const stmt of statements) {
+      try {
+        db.exec(stmt);
+      } catch (err: unknown) {
+        const msg = errMessage(err);
+        if (!msg.includes('duplicate column')) console.warn('Migration warning (049):', msg);
+      }
+    }
+  }
+
+  // 052: reversible history for core-memory blocks — the text a destructive
+  // write would otherwise lose. CREATE IF NOT EXISTS.
+  runMigration(db, 'migrations/052_memory_block_versions.sql', { required: true });
+
+  // 053: memory blocks get a `carry` column ('always' | 'on_demand'). Same
+  // one-statement-at-a-time shape as 051; "duplicate column" means it ran.
+  const blockCarrySQL = migrationSql('migrations/053_memory_block_carry.sql');
+  if (blockCarrySQL !== null) {
+    const statements = blockCarrySQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((stmt) => stmt.trim())
+      .filter(Boolean);
+    for (const stmt of statements) {
+      try {
+        db.exec(stmt);
+      } catch (err: unknown) {
+        const msg = errMessage(err);
+        if (!msg.includes('duplicate column')) console.warn('Migration warning (053):', msg);
+      }
+    }
+  }
+
+
+  const companionParitySQL = migrationSql('migrations/055_companion_schema_parity.sql');
+  if (companionParitySQL !== null) {
+    const parityColumns = [
+      ['effort', 'TEXT'],
+      ['slug', 'TEXT'],
+      ['archetype', 'TEXT'],
+      ['claude_md_path', 'TEXT'],
+      ['mcp_json_path', 'TEXT'],
+      ['model_autonomous', 'TEXT'],
+      ['avatar_url', 'TEXT'],
+      ['is_primary', 'INTEGER DEFAULT 0'],
+      ['updated_at', 'TEXT'],
+    ] as const;
+    const database = db;
+    database.transaction(() => {
+      const columns = new Set(
+        (database.prepare('PRAGMA table_info(companions)').all() as Array<{ name: string }>).map((column) => column.name),
+      );
+      for (const [name, definition] of parityColumns) {
+        if (columns.has(name)) continue;
+        database.exec(`ALTER TABLE companions ADD COLUMN ${name} ${definition}`);
+        columns.add(name);
+      }
+      database.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_companions_slug ON companions(slug)');
+    })();
+  }
+
+
 
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be

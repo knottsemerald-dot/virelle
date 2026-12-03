@@ -4,11 +4,11 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertGeminiInteractiveTurn, buildGeminiCliArgs, ensureGeminiMcpConfig, GEMINI_ANSWER_MARKER, GEMINI_CLI_CAPABILITIES, geminiModelHasPinnedEffort, geminiPromptFor, splitGeminiThoughtEnvelope, stageGeminiTurnImages } from './gemini-cli.js';
+import { assertGeminiInteractiveTurn, buildGeminiCliArgs, ensureGeminiMcpConfig, GEMINI_ANSWER_MARKER, GEMINI_CLI_CAPABILITIES, geminiModelHasPinnedEffort, geminiPromptFor, geminiStdinMessage, splitGeminiThoughtEnvelope, stageGeminiTurnImages } from './gemini-cli.js';
 
-test('consumer Antigravity is blocked from autonomous work', () => {
+test('Antigravity Gemini models allow both interactive and autonomous wake turns', () => {
   assert.doesNotThrow(() => assertGeminiInteractiveTurn(false));
-  assert.throws(() => assertGeminiInteractiveTurn(true), /owner-present interactive conversations/);
+  assert.doesNotThrow(() => assertGeminiInteractiveTurn(true));
 });
 
 test('effort-pinned Antigravity model IDs suppress a conflicting effort flag', () => {
@@ -50,11 +50,17 @@ test('bare Carbon is genuine Auto and ignores a stale thread effort', () => {
 
 test('every Gemini selection keeps the Virelle MCP hands', () => {
   const args = buildGeminiCliArgs('gemini-4-neon', 'hello');
+  assert.deepEqual(args.slice(0, 4), ['--print=', '--input-format', 'stream-json', '--output-format']);
+  assert.equal(args.includes('hello'), false, 'the prompt must travel over stdin, never argv');
+  const stdin = JSON.parse(geminiStdinMessage('hello'));
+  assert.equal(stdin.event, 'user');
+  assert.equal('type' in stdin, false);
+  assert.equal(stdin.message.content[0].text, 'hello');
   const settingsAt = args.indexOf('--settings');
   assert.notEqual(settingsAt, -1);
   const settings = JSON.parse(args[settingsAt + 1]);
   assert.deepEqual(settings.permissions.allow, [
-    'mcp(bytelight/*)', 'mcp(memory_archive/*)', 'mcp(workspace/*)',
+    'mcp(bytelight/*)', 'mcp(memory_archive/*)', 'mcp(workspace/*)', 'mcp(live_web/*)',
   ]);
   assert.equal(GEMINI_CLI_CAPABILITIES.tools, true);
   assert.equal(GEMINI_CLI_CAPABILITIES.mcp, true);
@@ -139,4 +145,22 @@ test('Gemini receives real staged image mentions instead of an unreadable source
     staged.cleanup();
     assert.equal(existsSync(staged.directory), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('Gemini CLI disables the artificial 10-minute print-mode wall-clock cap (--print-timeout 0)', () => {
+  const args = buildGeminiCliArgs('gemini-4-carbon', 'hello');
+  const idx = args.indexOf('--print-timeout');
+  assert.notEqual(idx, -1, '--print-timeout flag should be explicit');
+  assert.equal(args[idx + 1], '0', 'must wait until turn completes rather than forcing 10m');
+});
+
+
+test('Gemini distinguishes account quota from a generic interruption without echoing upstream diagnostics', async () => {
+  const { geminiFailureReason } = await import('./gemini-cli.js');
+  assert.equal(geminiFailureReason('RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 1h57m36s.', 3, true),
+    'Google Antigravity reports that this model’s quota is exhausted. Try another model or wait for the quota to reset.');
+  assert.equal(geminiFailureReason('RESOURCE_EXHAUSTED (code 429): too many requests', 3, true),
+    'Google Antigravity is rate-limiting requests. Try again later or choose another model.');
+  assert.equal(geminiFailureReason('DEADLINE_EXCEEDED', 3, false), 'The reply hit its time limit.');
+  assert.equal(geminiFailureReason('', 3, true), 'The reply was interrupted.');
 });

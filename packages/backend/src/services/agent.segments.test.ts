@@ -34,7 +34,7 @@ writeFileSync(join(tmpRoot, 'config.yaml'), 'agent:\n  cwd: .\n  model: claude-s
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MessageSegment } from '@bytelight/shared';
-import { initDb, createThread, createMessage, getMessage, getMessages } from './db.js';
+import { initDb, createThread, createMessage, getDb, getMessage, getMessages } from './db.js';
 import { buildSegments, shouldDiscardEmptyTurn, isDeliberateSilence, type ThinkingInsertion } from './agent.js';
 import type { ToolInsertion } from './hooks.js';
 import { loadConfig } from '../config.js';
@@ -45,11 +45,13 @@ before(() => {
   // Nonexistent path → pure DEFAULTS (no live bytelight.yaml pickup).
   loadConfig(join(tmpRoot, 'bytelight.yaml'));
   initDb(join(tmpRoot, 'segments.db'));
+  getDb().prepare("INSERT INTO companions (id, display_name, brain) VALUES ('test-resident', 'Test resident', 'test-brain')").run();
   createThread({
     id: THREAD_ID,
     name: 'segments',
     type: 'named',
     createdAt: new Date().toISOString(),
+    companionIds: ['test-resident'],
   });
 });
 
@@ -251,6 +253,19 @@ describe('silent turn persistence', () => {
     assert.equal(shouldDiscardEmptyTurn({ ...quiet, passLeavesNothing: true }), true);
     assert.equal(shouldDiscardEmptyTurn({ ...quiet, passLeavesNothing: false }), false, 'elsewhere the tool cards stay');
     assert.equal(shouldDiscardEmptyTurn({ ...quiet, fullResponse: 'Chloe noticed.', passLeavesNothing: true }), false, 'words are always kept');
+  });
+
+  test('an outright pass ({"silent":true} from the lane) leaves no bubble even after a tool ran', () => {
+    // a quiet bell and a quiet guest beat each left a blank or
+    // '1 tool' bubble. Passing on purpose is a pass, whatever it took to say so.
+    assert.equal(shouldDiscardEmptyTurn({
+      fullResponse: '',
+      stoppedByUser: false,
+      agentTimedOut: false,
+      endedSilently: true,
+      hasDurableArtifacts: true,
+      deliberateSilence: true,
+    }), true);
   });
 
   test('discards a truly empty silent clean stop', () => {

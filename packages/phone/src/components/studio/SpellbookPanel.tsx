@@ -16,10 +16,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft, BookOpen, Copy, ImagePlus, Loader2, Palette, Plus, Repeat, Search, Share2, Shuffle, Sparkles, Trash2, Users, Wand2,
+  Download,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
 import { thumbSrc } from '../../lib/thumb';
+import { prepareSaveToDevice, saveToDevice } from '../../lib/download';
 import type { ThemeColors } from '../../lib/theme';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { copyStudioText } from './gallery-utils';
@@ -128,6 +130,8 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   useEffect(() => { if (active && view === 'wall' && stale) void loadWall(); }, [active, view, stale, loadWall]);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(''), 2400); return () => clearTimeout(t); }, [note]);
   useEffect(() => () => { if (preview.startsWith('blob:')) URL.revokeObjectURL(preview); }, [preview]);
+  useEffect(() => { const u = renders[shown]?.url; if (u) prepareSaveToDevice(u); }, [renders, shown]);
+  useEffect(() => { if (resultUrl) prepareSaveToDevice(resultUrl); }, [resultUrl]);
 
   // The line: renders waiting or running, visible from the wall.
   useEffect(() => {
@@ -432,6 +436,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
           </button>
           <button type="button" onClick={() => copy(promptNamed, 'Prompt')} className={soft}><Copy className="h-4 w-4" /> Copy prompt</button>
           <button type="button" onClick={() => copy(promptNoNames, 'Prompt without names')} className={soft}>Copy, no names</button>
+          <button type="button" disabled={!current} onClick={() => current && void saveToDevice(current.url, current.filename)} className={soft}><Download className="h-4 w-4" /> Save image</button>
           <button type="button" disabled={!current} onClick={() => current && share(current.url, sp.title, promptNoNames, sp.credit)} className={soft}><Share2 className="h-4 w-4" /> Share card</button>
         </div>
 
@@ -577,6 +582,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
                 <button type="button" onClick={() => runSpell(result.spell, result.cast, look || defaultLookId)} className={soft}>Again</button>
                 <button type="button" onClick={() => castRef.current?.scrollIntoView({ behavior: 'smooth' })} className={soft}>Swap cast</button>
                 <button type="button" onClick={() => lookRef.current?.scrollIntoView({ behavior: 'smooth' })} className={soft}>Try a look</button>
+                <button type="button" onClick={() => void saveToDevice(resultUrl, `${result.spell.title || "spell"}.png`)} className={soft}><Download className="h-4 w-4" /> Save image</button>
                 <button type="button" onClick={() => share(resultUrl, result.spell.title, result.promptNoNames, result.spell.credit)} className={soft}><Share2 className="h-4 w-4" /> Share card</button>
               </div>
             )}
@@ -589,3 +595,4 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
     </div>
   );
 }
+

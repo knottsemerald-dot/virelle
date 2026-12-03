@@ -36,9 +36,9 @@ test('stars read as five, filled to the rating', () => {
   assert.equal(starLine(9), '★★★★★');
 });
 
-test('the Observatory opens a permanent Book Club chat and keeps reviews', () => {
+test('the Observatory keeps reviews; Book Club lives in regular chats (moved out 2026-12-03)', () => {
   const library = readFileSync(new URL('../components/LibraryApp.tsx', import.meta.url), 'utf8');
-  assert.match(library, /BookClubRoom/);
+  assert.doesNotMatch(library, /BookClubRoom|book-club\/chat/);
   assert.match(library, /ReadingObservatoryRooms/);
   assert.doesNotMatch(library, /from '\.\/LibraryBookClub'/);
   assert.match(library, /from '\.\/LibraryReview'/);

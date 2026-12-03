@@ -6,12 +6,17 @@
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
 
-// Resolve port: check env, then try bytelight.yaml, fallback to 3002
-function getPort() {
-  if (process.env.RESONANT_PORT) return process.env.RESONANT_PORT;
+// /api/internal has its own loopback port. Resolve it from env, then
+// bytelight.yaml, then the built-in default — and read internal_port
+// specifically, because matching a bare `port:` would find the public one and
+// get a 410.
+function getInternalPort() {
+  if (process.env.PORT) return process.env.PORT;
   try {
     const yaml = readFileSync(join(__dirname, '..', 'bytelight.yaml'), 'utf8');
     const match = yaml.match(/^\s*port:\s*(\d+)/m);
@@ -20,7 +25,7 @@ function getPort() {
   return '3002';
 }
 
-const BASE = `http://localhost:${getPort()}/api/internal`;
+const BASE = `http://127.0.0.1:${getInternalPort()}/api/internal`;
 
 // Image render can run a few minutes on the free Codex lane; the route ACKs
 // immediately (fire-and-forget) so this timeout only guards the initial ACK.
@@ -31,6 +36,41 @@ function getThread() {
     return readFileSync(join(__dirname, '..', '.bytelight-thread'), 'utf8').trim();
   } catch {
     return process.env.RESONANT_THREAD || '';
+  }
+}
+
+function printPostDigest(hours = 24) {
+  const yaml = readFileSync(join(__dirname, '..', 'bytelight.yaml'), 'utf8');
+  const dbPath = yaml.match(/^\s*db_path:\s*["']?([^"'\n]+)["']?\s*$/m)?.[1]?.trim();
+  if (!dbPath) throw new Error('Could not resolve server.db_path from bytelight.yaml');
+  const Database = require('better-sqlite3');
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    const boundedHours = Math.max(1, Math.min(72, Math.floor(hours) || 24));
+    const cutoff = new Date(Date.now() - boundedHours * 60 * 60 * 1000).toISOString();
+    const threads = db.prepare(`
+      SELECT id, name, type
+      FROM threads
+      WHERE archived_at IS NULL
+      ORDER BY COALESCE(last_activity_at, created_at) DESC
+    `).all();
+    const readMessages = db.prepare(`
+      SELECT role, created_at AS createdAt, substr(content, 1, 2400) AS content
+      FROM messages
+      WHERE thread_id = ? AND created_at >= ? AND deleted_at IS NULL
+        AND trim(content) <> '' AND role IN ('user', 'assistant', 'companion')
+      ORDER BY created_at DESC LIMIT 30
+    `);
+    const rooms = threads.map((room) => ({
+      id: room.id,
+      name: room.name,
+      type: room.type,
+      kind: /\b(?:build(?:ing|er)?|dev(?:elopment)?|coding|maintenance|workshop|ops?)\b/i.test(room.name) ? 'maintenance' : 'living',
+      messages: readMessages.all(room.id, cutoff).reverse(),
+    })).filter((room) => room.messages.length > 0);
+    console.log(JSON.stringify({ digest: { generatedAt: new Date().toISOString(), windowHours: boundedHours, rooms } }, null, 2));
+  } finally {
+    db.close();
   }
 }
 
@@ -205,7 +245,8 @@ switch (cmd) {
   case 'post': {
     if (args[0] === 'digest') {
       const hours = Math.max(1, Math.min(72, parseInt(args[1] || '24', 10) || 24));
-      await post('virelle-post', { action: 'digest', hours });
+      try { printPostDigest(hours); }
+      catch (error) { console.error(`Error: ${error.message}`); process.exit(1); }
       break;
     }
     if (args[0] !== 'publish' || !args[1]) {
@@ -480,6 +521,8 @@ switch (cmd) {
     if (sub === 'view') {
       const body = { action: 'view' };
       if (args[1]) body.scope = args[1];
+      // A label after the scope opens just that block (one kept on the shelf).
+      if (args[2]) body.label = args[2];
       await post('memory', body);
     } else if (sub === 'append') {
       if (!args[1] || !args[2] || args[3] === undefined) {
@@ -506,7 +549,7 @@ switch (cmd) {
       if (args[1]) body.threadId = args[1];
       await post('memory', body);
     } else {
-      console.log('Usage: sc memory view [scope] | append <scope> <label> <content> | replace <scope> <label> <old> <new> | rethink <scope> <label> <content> | extract [threadId]');
+      console.log('Usage: sc memory view [scope] [label] | append <scope> <label> <content> | replace <scope> <label> <old> <new> | rethink <scope> <label> <content> | extract [threadId]');
     }
     break;
   }
@@ -640,15 +683,17 @@ switch (cmd) {
   }
 
   case 'intention': {
-    // A promise with a when. It comes back to you when it's due.
+    // A follow-up with a when: your own choice to check back with the operator. It
+    // comes back to you when it's due.
     const sub = args[0];
+    const usage = 'Usage: sc intention create "<the check-in>" --as <slug> [--at <ISO time>] [--when-status-clears] | list [--all] | defer <id> <ISO time> | resolve <id> "<what settles it>" | cancel <id> ["<reason>"]';
     if (sub === 'create') {
       const text = args[1];
       const as = flagValue(args, '--as');
       const at = flagValue(args, '--at');
       const onStatusClears = args.includes('--when-status-clears');
       if (!text || !as || (!at && !onStatusClears)) {
-        console.log('Usage: sc intention create "<what you promised>" --as <slug> [--at <ISO time>] [--when-status-clears]');
+        console.log('Usage: sc intention create "<the check-in>" --as <slug> [--at <ISO time>] [--when-status-clears]');
         break;
       }
       const body = { action: 'create', companion: as, text, threadId: thread || undefined };
@@ -656,12 +701,21 @@ switch (cmd) {
       if (onStatusClears) body.onStatusClears = true;
       await post('intention', body);
     } else if (sub === 'list') {
-      await post('intention', { action: 'list' });
+      // Open ones by default (what list_intentions shows); --all adds the last closed ones.
+      await post('intention', args.includes('--all') ? { action: 'list' } : { action: 'list', openOnly: true });
+    } else if (sub === 'defer') {
+      if (!args[1] || !args[2]) { console.log('Usage: sc intention defer <id> <ISO time>'); break; }
+      await post('intention', { action: 'defer', id: args[1], at: args[2] });
+    } else if (sub === 'resolve') {
+      if (!args[1] || !args[2]) { console.log('Usage: sc intention resolve <id> "<what settles it>"'); break; }
+      await post('intention', { action: 'resolve', id: args[1], reason: args[2] });
     } else if (sub === 'cancel') {
-      if (!args[1]) { console.log('Usage: sc intention cancel <id>'); break; }
-      await post('intention', { action: 'cancel', id: args[1] });
+      if (!args[1]) { console.log('Usage: sc intention cancel <id> ["<reason>"]'); break; }
+      const body = { action: 'cancel', id: args[1] };
+      if (args[2]) body.reason = args[2];
+      await post('intention', body);
     } else {
-      console.log('Usage: sc intention create "<what you promised>" --as <slug> [--at <ISO time>] [--when-status-clears] | list | cancel <id>');
+      console.log(usage);
     }
     break;
   }
@@ -695,7 +749,7 @@ switch (cmd) {
 
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, schedule, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention');
+    console.log('Commands: share, canvas, voice, discord, image, schedule, post, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention');
     break;
 }
 

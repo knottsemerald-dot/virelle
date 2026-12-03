@@ -2,11 +2,13 @@
 
 byte-light runs on your machine. To access it from your phone, tablet, or when you're away from home, you need to expose it to the network. Here are three approaches, from simplest to most powerful.
 
+**Set a password first.** A house with no `auth.password` answers only its own machine: it will not start on an address other machines can reach (`0.0.0.0` or a network address), it refuses anything that arrives through a proxy or tunnel, and it answers only `localhost`/`127.0.0.1` plus any private-network names (home network, tailnet) you list in `cors.origins`. A public name in `cors.origins` is never answered without a password.
+
 ## Option 1: Local Network Only
 
 The easiest option. Access byte-light from any device on your WiFi.
 
-1. Open `resonant.yaml` and change:
+1. Open `bytelight.yaml` and change:
    ```yaml
    server:
      host: "0.0.0.0"    # Was "127.0.0.1"
@@ -139,13 +141,13 @@ Cloudflare Tunnel gives you a proper HTTPS domain name (like `chat.yourdomain.co
    cloudflared tunnel route dns resonant chat.yourdomain.com
    ```
 
-6. **Set a password** in `resonant.yaml` (your site is now public!):
+6. **Set a password** in `bytelight.yaml` (your site is now public!):
    ```yaml
    auth:
      password: "a-strong-password"
    ```
 
-7. **Add the domain to CORS origins** in `resonant.yaml`:
+7. **Add the domain to CORS origins** in `bytelight.yaml`:
    ```yaml
    cors:
      origins:
@@ -187,7 +189,7 @@ It looks and feels like a native app, with push notifications and offline suppor
 
 Regardless of which method you choose:
 
-- [ ] **Set a password** in `resonant.yaml` before exposing to any network
+- [ ] **Set a password** in `bytelight.yaml` before exposing to any network
 - [ ] **Use HTTPS** for any access outside your local network (private mesh VPN encrypts automatically, Cloudflare Tunnel provides HTTPS)
 - [ ] **Don't expose port 3002 directly** to the internet via port forwarding — use a tunnel instead
 - [ ] **Keep Node.js updated** for security patches

@@ -85,6 +85,14 @@ test('a fresh launch names its own session and gets the fresh prompt', () => {
   assert.equal(a.at(-1), 'FRESH');
 });
 
+test('the subscription lane can launch under root without Claude rejecting bypass permissions', () => {
+  const a = args();
+  assert.equal(a.includes('--dangerously-skip-permissions'), false);
+  assert.deepEqual(a.slice(a.indexOf('--permission-mode'), a.indexOf('--permission-mode') + 2), [
+    '--permission-mode', 'auto',
+  ]);
+});
+
 test('a resumed launch hands the id back and gets the resume prompt', () => {
   const a = args({ resuming: true });
   assert.deepEqual(a.slice(0, 2), ['--resume', ID]);

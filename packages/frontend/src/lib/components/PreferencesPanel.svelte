@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localBrainId } from '$lib/stores/companions.svelte';
   import { onMount } from 'svelte';
   import { apiFetch } from '../utils/api.js';
   import { updateSetting, getConfig } from '../stores/settings.svelte';
@@ -52,12 +53,12 @@
   // agent.model / agent.model_autonomous config (now systemFallback only) in
   // the resolver (companion-resolver.ts:127-144). Autonomous resolves at
   // companion scope with threadId forced null (model-resolution.ts), so the
-  // autonomous row drives wakes. The resolver keys on companion_id='companion-a-b'
-  // (model-resolution.ts:59) — sending any other id would silently not match.
+  // autonomous row drives wakes. The resolver keys on the house's own brain id
+  // (local-brain.ts), served by GET /api/companions as localBrainId.
   //
   // Provider→model selection mirrors ModelSelector.svelte (the per-thread pill):
   // same provider list, same lazy catalogs, MODEL_VARIANTS for Claude/claude-cli.
-  const COMPANION_ID = 'companion-a-b';
+  const COMPANION_ID = $derived(localBrainId());
 
   // Provider per tier. The Model dropdown follows the selected provider.
   let provider = $state<ProviderId>('claude');
@@ -110,6 +111,7 @@
   // H2: Codex-CLI (warm daemon) catalog — same lazy-fetch shape as codexModels,
   // sourced from /api/models?provider=codex-cli.
   let codexCliModels = $state<Array<{ id: string; name: string }>>([]);
+  let antigravityModels = $state<{ id: string; name: string }[]>([]);
   type CompatProviderId = 'openrouter' | 'groq' | 'xai' | 'zai';
   const COMPAT_PROVIDERS: readonly CompatProviderId[] = ['openrouter', 'groq', 'xai', 'zai'];
   function isCompatProvider(p: string): p is CompatProviderId {
@@ -127,6 +129,7 @@
     // H2: Codex-CLI is always selectable — subscription/CLI-login, no BYOK key
     // and no availability status object gates it (mirrors ModelSelector).
     if (id === 'codex-cli') return true;
+    if (id === 'antigravity') return true;
     if (!providerStatus) return false;
     if (id === 'openai-codex') return providerStatus['openai-codex']?.available === true;
     if (id === 'zai') return providerStatus.zai.configured;
@@ -150,6 +153,7 @@
     if (p === 'openai') return openaiModels.map((m) => ({ id: m.id, label: m.name }));
     if (p === 'openai-codex') return codexModels.map((m) => ({ id: m.id, label: m.name }));
     if (p === 'codex-cli') return codexCliModels.map((m) => ({ id: m.id, label: m.name }));
+    if (p === 'antigravity') return antigravityModels.map((m) => ({ id: m.id, label: m.name }));
     if (isCompatProvider(p)) return compatModels[p].map((m) => ({ id: m.id, label: m.name }));
     return [];
   }
@@ -221,6 +225,17 @@
       if (res.ok) {
         const data = await res.json();
         codexCliModels = Array.isArray(data)
+          ? data.map((m: { id: string; name?: string }) => ({ id: m.id, name: m.name ?? m.id }))
+          : [];
+      }
+    } catch { /* empty catalog */ }
+  }
+  async function fetchAntigravityModels(): Promise<void> {
+    try {
+      const res = await apiFetch('/api/models?provider=antigravity');
+      if (res.ok) {
+        const data = await res.json();
+        antigravityModels = Array.isArray(data)
           ? data.map((m: { id: string; name?: string }) => ({ id: m.id, name: m.name ?? m.id }))
           : [];
       }
@@ -559,6 +574,7 @@
       fetchOpenaiModels(),
       fetchCodexModels(),
       fetchCodexCliModels(),
+      fetchAntigravityModels(),
       ...COMPAT_PROVIDERS.map((p) => fetchCompatModels(p)),
     ]);
     await loadCompanionDefaults();

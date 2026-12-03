@@ -8,9 +8,9 @@ import { studioRequest, type ImageSettings } from './my-styles';
 import type { GeneratedImage, StudioPanelProps } from './types';
 import { transformationInput, type TransformationKind, type TransformationUpload } from './transformation-input';
 
-export function StudioTransformPanel({ colors, kind, settings, imageModelId, onModelChange, onDownload }: StudioPanelProps & {
+export function StudioTransformPanel({ colors, kind, settings, imageModelId, onModelChange, onDownload, onPrepareDownload }: StudioPanelProps & {
   kind: TransformationKind; settings: ImageSettings | null; imageModelId: string;
-  onModelChange: (id: string) => void; onDownload: (image: GeneratedImage) => void;
+  onModelChange: (id: string) => void; onDownload: (image: GeneratedImage) => Promise<unknown> | void; onPrepareDownload?: (src: string) => void;
 }) {
   const face = kind === 'face-transplant';
   const [slots, setSlots] = useState<Array<TransformationUpload | null>>([null, null, null]);
@@ -18,6 +18,7 @@ export function StudioTransformPanel({ colors, kind, settings, imageModelId, onM
   const [edits, setEdits] = useState(''), [assignments, setAssignments] = useState('');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [jobId, setJobId] = useState('');
   const [status, setStatus] = useState(''), [result, setResult] = useState<GeneratedImage | null>(null);
+  useEffect(() => { if (result?.src) onPrepareDownload?.(result.src); }, [result?.src, onPrepareDownload]);
   const tickets = useRef([0, 0, 0]), previews = useRef(new Set<string>()), mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; for (const p of previews.current) URL.revokeObjectURL(p); previews.current.clear(); }; }, []);
   useEffect(() => {

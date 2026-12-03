@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Nameplate } from './Nameplate';
+import type { Nameplate as NameplateData } from '../lib/nameplate';
 import { motion, useIsPresent } from 'motion/react';
 import { LayoutGrid, Lock } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
@@ -15,6 +17,7 @@ interface HomeScreenProps {
   onOpenApp: (app: AppDef) => void;
   onOpenDrawer: () => void;
   onLock: () => void;
+  nameplate?: NameplateData | null;
   wallpaper?: string;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
@@ -38,6 +41,7 @@ export function HomeScreen({
   onOpenApp,
   onOpenDrawer,
   onLock,
+  nameplate,
   themeConfig,
   themeMode,
   messagesBadge = 0,
@@ -93,6 +97,8 @@ export function HomeScreen({
         className="relative z-10 flex min-h-[64px] w-full items-center justify-end px-6 py-2 gap-3"
         style={{ paddingTop: 'calc(var(--sat) + 1.5rem)' }}
       >
+        {/* Her house nameplate, top left (App Identity). Empty space when off. */}
+        <div className="pointer-events-none absolute left-1/2 top-[calc(var(--sat)+2.7rem)] -translate-x-1/2">{nameplate?.logo && <Nameplate plate={{ logo: nameplate.logo }} />}</div>
         <button
           onClick={onLock}
           className={cn('bytelight-glass-button p-2 rounded-full opacity-80 hover:opacity-100', colors.textMain)}
@@ -100,10 +106,6 @@ export function HomeScreen({
         >
           <Lock size={18} strokeWidth={1.5} />
         </button>
-      </div>
-
-      <div className="home-snow" aria-hidden="true">
-        {Array.from({ length: 30 }, (_, index) => <i key={index} style={{ '--snow': index, left: `${(index * 37 + 7) % 101}%` } as React.CSSProperties}/>) }
       </div>
 
       {/* The daily Post is the Home surface now. The dock remains a phone dock;

@@ -1,6 +1,7 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // DiscordService — Gateway listener that routes Discord messages through AgentService
 
+import { discordPhotoImages } from './photo-sight.js';
 import {
   Client,
   GatewayIntentBits,
@@ -17,7 +18,7 @@ import { MessageDebouncer } from './debouncer.js';
 import { preflight, noteJudgedAnswer, ownerMentionIn } from './preflight.js';
 import { getSecret } from '../secrets.js';
 import { PairingService } from './pairing.js';
-import { getUserRule } from './rules.js';
+import { getUserRule, ruleBlocks, getServerRule, noteSeenAuthor } from './rules.js';
 import { discordTurnAudience } from '../turn-audience.js';
 import { buildRulesContext, gateModeFor, trustGuidance, publicSafetyLine } from './rules.js';
 import {
@@ -40,18 +41,21 @@ import { discordSpeaker } from './speaker.js';
 import { buildOwnerMentionPush, type OwnerMentionReason } from './owner-mention.js';
 import { getPushService } from '../push.js';
 import { DISCORD_CONFIG, getDiscordConfig } from './config.js';
-import { splitResponse, formatChannelHistory, resolveEmoteShorthand } from './utils.js';
+import { splitResponse, formatChannelHistory, resolveEmoteShorthand, stripHouseStickerRefs, mentionsToNames } from './utils.js';
+import { getStickerByRef } from '../stickers.js';
 import { parseAttachmentMarkers } from './attach-markers.js';
 import type { MessageBatch } from './types.js';
 import type { AgentService } from '../agent.js';
 import { isDeliberateSilence } from '../silence.js';
-import { createMessage, resolveRoutingThread, updateThreadActivity, listCompanions } from '../db.js';
+import { createMessage, updateThreadActivity, listCompanions } from '../db.js';
 import { getBytelightConfig } from '../../config.js';
 import type { registry as registryInstance } from '../registry.js';
 import type { VoiceService } from '../voice.js';
 import { errMessage } from '../../util/errors.js';
 import { discordAvatarFor, backfillDiscordAvatars } from './avatars.js';
-import { getDb } from '../db.js';
+import { discordThreadFor } from './routing.js';
+import { getDb, listCompanionMessagesSince, replaceMessageContent } from '../db.js';
+import { isResident, residentIds } from '../residents.js';
 
 type ConnectionRegistry = typeof registryInstance;
 
@@ -223,6 +227,9 @@ export interface CustomEmoji {
 // recentActivity/getDiscordActivity module accessor above.
 let activeDiscordService: DiscordService | null = null;
 
+export interface DiscordDirectoryChannel { id: string; name: string; category: string | null; position: number }
+export interface DiscordDirectoryGuild { id: string; name: string; icon: string | null; channels: DiscordDirectoryChannel[] }
+
 /**
  * Flat list of every custom emoji across the connected guilds. Empty when the
  * gateway isn't started or no guilds are cached — never throws. Read live from
@@ -310,9 +317,28 @@ export class DiscordService {
       // Whoever was typing has said it now, heard by us or not. (Aerie.)
       noteSpoke(message.channelId, message.author.id);
 
+      // Anyone speaking where we listen lands on the Users list by name, so
+      // The owner taps a trust level instead of pasting an id. Unknown bots go on as
+      // Blocked, which is what they already were.
+      if (!message.guildId || DISCORD_CONFIG.allowedGuilds.has(message.guildId) || getServerRule(message.guildId)) {
+        try {
+          noteSeenAuthor(
+            {
+              id: message.author.id,
+              name: message.member?.displayName || message.author.globalName || message.author.username,
+              bot: message.author.bot,
+            },
+            DISCORD_CONFIG.ownerUserId,
+          );
+        } catch (err) {
+          console.warn('[Discord] Could not add a new face to the list:', errMessage(err));
+        }
+      }
+
       // Ignore unknown bots — allow bots with UserRules
       if (message.author.bot) {
         const botRule = getUserRule(message.author.id);
+        if (ruleBlocks(botRule)) return; // blocked: never answered
         if (!botRule) return;
         const hasPayload =
           message.attachments.size > 0 ||
@@ -512,7 +538,16 @@ export class DiscordService {
       // community, DMs. This ensures social interactions and community
       // conversations are visible in the handoff context alongside everything
       // else. (Thornvale port: per-channel threads stop being created.)
-      const routedThread = resolveRoutingThread('discord', this.registry);
+      // Where it lands is the owner's call on the Discord tab (routing.ts): Home as
+      // always, one Discord thread, or each room its own.
+      const roomName = nameOf(lastMessage.channel) ?? nameOf(this.client.channels.cache.get(channelId));
+      const serverName = batch.guildId
+        ? nameOf(lastMessage.guild) ?? nameOf(this.client.guilds.cache.get(batch.guildId))
+        : undefined;
+      const routedThread = discordThreadFor(
+        { channelId, guildId: batch.guildId, channelName: roomName, guildName: serverName, dmName: displayNameOf(firstMessage) },
+        this.registry,
+      );
       const threadId = routedThread.id;
       const threadName = routedThread.name;
       console.log(`[Discord] ${isOwner ? 'Owner' : 'Community'} routed to routing thread: ${threadName} (${threadId})`);
@@ -551,6 +586,9 @@ export class DiscordService {
           ...(discordAvatarFor(firstMessage) ? { discordAvatarUrl: discordAvatarFor(firstMessage) } : {}),
           discordChannelId: channelId,
           discordGuildId: batch.guildId,
+          // The room's names, so the chat can say where talk moved to.
+          ...(roomName ? { discordChannelName: roomName } : {}),
+          ...(serverName ? { discordGuildName: serverName } : {}),
           discordMessageId: lastMessage.id,
           ...(stickers.length > 0 ? { discordStickers: stickers } : {}),
           // A message about the owner rather than to us says so, and where it
@@ -677,10 +715,25 @@ export class DiscordService {
 
     this.stats.messagesProcessed++;
 
+    // Photos in the batch, opened into pictures (stickers and emoji already
+    // travel in combinedContent and become pictures at the front door).
+    const photoAttachments = batch.messages.flatMap((m) => [...m.attachments.values()]);
+    const photos = photoAttachments.length > 0
+      ? await discordPhotoImages(photoAttachments)
+      : { images: [], notes: [] };
+    const photoNote = photos.images.length > 0
+      ? `[${photos.images.length} photo${photos.images.length === 1 ? '' : 's'} from Discord sent to you as pictures with this message.]`
+      : '';
+    const turnContent = [batch.combinedContent, photoNote, ...photos.notes].filter(Boolean).join('\n');
+
+    // When this turn's reply starts being written, so the app's stored copy
+    // can be tidied once Discord has it (tidyStoredReplies).
+    const turnStartIso = new Date().toISOString();
+
     // Process through AgentService
     const response = await this.agentService.processMessage(
       threadId,
-      batch.combinedContent,
+      turnContent,
       { name: threadName, type: 'named' },
       {
         platform: 'discord',
@@ -692,6 +745,7 @@ export class DiscordService {
         // from the owner's. A batch is one speaker (keyed by channel and
         // author), so one audience covers the whole turn (turn-audience.ts).
         audience: discordTurnAudience(isOwner, getUserRule(userId)?.trustLevel),
+        ...(photos.images.length > 0 ? { images: photos.images } : {}),
       },
     );
 
@@ -721,7 +775,12 @@ export class DiscordService {
     // so shorthand the companion wrote renders as the server's actual emoji.
     // Empty index / gateway down → identity (no-op). Done pre-split so a token
     // is never severed across a chunk boundary.
-    const resolved = resolveEmoteShorthand(response, this.listCustomEmojis());
+    // Then drop our own app-sticker refs: Discord can't draw them and would
+    // print the words instead.
+    const resolved = stripHouseStickerRefs(
+      resolveEmoteShorthand(response, this.listCustomEmojis()),
+      getStickerByRef,
+    );
 
     // [discord-attach:<fileId>] markers become real files on the message
     // and are stripped from the words (attach-markers.ts, Aerie): a picture
@@ -762,9 +821,37 @@ export class DiscordService {
     }
 
     console.log(`[Discord] Sent ${chunks.length} chunk(s)${attachments.length > 0 ? ` with ${attachments.length} attachment(s)` : ''} to ${channelId}`);
+    this.tidyStoredReplies(threadId, turnStartIso, batch.guildId ?? null);
     this.lastSpokeAt.set(channelId, Date.now());
     // A beat that answered has spent the bot turn it opened on (see preflight).
     if (turn.kind !== 'answer') noteJudgedAnswer(channelId, firstMessage.author.bot);
+  }
+
+  /**
+   * The app saves our reply before it goes to Discord, so its copy still says
+   * :name: and <@id>. Once Discord has it, give the app the same thing the
+   * room sees: real emoji (the phone draws <a:name:id> tokens) and @names
+   * instead of digits. Never throws; a miss just leaves the old copy.
+   */
+  private tidyStoredReplies(threadId: string, sinceIso: string, guildId: string | null): void {
+    try {
+      const emojis = this.listCustomEmojis();
+      const guild = guildId ? this.client.guilds.cache.get(guildId) : undefined;
+      const nameOf = (id: string): string | null => {
+        const member = guild?.members.cache.get(id);
+        if (member) return member.displayName;
+        const user = this.client.users.cache.get(id);
+        return user ? (user.globalName ?? user.username) : null;
+      };
+      for (const row of listCompanionMessagesSince(threadId, sinceIso)) {
+        const tidy = mentionsToNames(resolveEmoteShorthand(row.content, emojis), nameOf);
+        if (tidy === row.content) continue;
+        replaceMessageContent(row.id, tidy);
+        this.registry.broadcast({ type: 'message_edited', messageId: row.id, newContent: tidy, editedAt: '' }); // '' = not a user edit, no 'edited' label
+      }
+    } catch (err) {
+      console.warn('[Discord] Could not tidy the stored reply:', (err as Error).message);
+    }
   }
 
   /**
@@ -1025,7 +1112,7 @@ export class DiscordService {
       const id = cleanId(channelId, 'channelId');
       await this.textChannel(id);
       const spoken = cleanText(text, 'text', 20000);
-      if (voice !== undefined && voice !== 'companion-a' && voice !== 'companion-b') throw new Error('voice must be companion-a or companion-b');
+      if (voice !== undefined && !isResident(voice)) throw new Error(`voice must be one of: ${residentIds().join(', ') || '(no residents)'}`);
       if (!voiceService.canTTS) throw new Error('Voice service is not configured');
       const audio = await voiceService.generateTTS(spoken, voice as string | undefined);
       const metadata = await discordVoiceMetadata(audio);
@@ -1158,6 +1245,26 @@ export class DiscordService {
    * cache live (kept current by the Guilds intent), so no snapshot to go stale.
    * Returns [] if the gateway isn't ready — never throws.
    */
+  /**
+   * Every server we are in and its text rooms, by name, read live from the
+   * discord.js cache, so the Discord tab can offer names to tap instead of ids.
+   */
+  listDirectory(): DiscordDirectoryGuild[] {
+    if (!this.client.isReady()) return [];
+    const out: DiscordDirectoryGuild[] = [];
+    for (const guild of this.client.guilds.cache.values()) {
+      const channels: DiscordDirectoryChannel[] = [];
+      for (const ch of guild.channels.cache.values()) {
+        if (!ch.isTextBased() || ch.isThread() || ch.isVoiceBased()) continue;
+        const parent = 'parent' in ch && ch.parent ? ch.parent.name : null;
+        channels.push({ id: ch.id, name: ch.name, category: parent, position: 'rawPosition' in ch ? ch.rawPosition : 0 });
+      }
+      channels.sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '') || a.position - b.position);
+      out.push({ id: guild.id, name: guild.name, icon: guild.iconURL({ size: 64 }) ?? null, channels });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   listCustomEmojis(): CustomEmoji[] {
     if (!this.client.isReady()) return [];
     const out: CustomEmoji[] = [];

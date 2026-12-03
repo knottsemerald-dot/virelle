@@ -104,11 +104,12 @@ router.get('/usage/codex', authMiddleware, async (_req, res) => {
   }
 });
 
-router.get('/usage/gemini', authMiddleware, async (_req, res) => {
+router.get('/usage/gemini', authMiddleware, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
-    res.json(await getGeminiUsage());
-  } catch (error) {
-    res.status(502).json({ error: error instanceof Error ? error.message : 'Gemini usage unavailable' });
+    res.json(await getGeminiUsage(req.query.refresh === '1'));
+  } catch {
+    res.status(502).json({ error: 'Could not check Antigravity allowance right now. Try again.' });
   }
 });
 

@@ -140,7 +140,7 @@ export function buildCodexCliCatalogEntries(): ModelInfo[] {
 export function buildGeminiCliCatalogEntries(): ModelInfo[] {
   return SHARED_MODELS.filter((m) => m.provider === 'gemini-cli').map((entry) => ({
     id: entry.id, name: entry.label, provider: 'gemini-cli', runtime: 'gemini-cli',
-    tier: 'included', supports_tools: false, ref: entry.ref,
+    tier: 'included', supports_tools: entry.capabilities.tools, ref: entry.ref,
   }));
 }
 
@@ -151,8 +151,24 @@ export function buildZaiCatalogEntries(): ModelInfo[] {
   }));
 }
 
+export function buildAntigravityCatalogEntries(): ModelInfo[] {
+  return SHARED_MODELS.filter((m) => m.provider === 'antigravity').map((entry) => ({
+    id: entry.id,
+    name: entry.label,
+    provider: 'antigravity',
+    runtime: 'antigravity-cli',
+    tier: 'included',
+    supports_tools: entry.capabilities.tools,
+    ref: entry.ref,
+    featured: entry.id === 'gemini-4-neon-xhigh',
+    sortPriority: entry.id.endsWith('xhigh') ? 1 : entry.id.endsWith('high') ? 2 : entry.id.endsWith('medium') ? 3 : 4,
+    badge: entry.id.endsWith('xhigh') ? 'flagship' : undefined,
+  }));
+}
+
 // Claude models — always available via SDK (matches model-manifest entries).
 const CLAUDE_MODELS: ModelInfo[] = [
+  { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-fable-5-2' },
   { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-fable-5-1' },
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-opus-5-5' },
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-sonnet-5-5' },
@@ -423,6 +439,10 @@ router.get('/models', async (req: Request, res: Response) => {
   }
   if (!providerFilter || providerFilter === 'zai') {
     models.push(...buildZaiCatalogEntries());
+  }
+
+  if (!providerFilter || providerFilter === 'antigravity') {
+    models.push(...buildAntigravityCatalogEntries());
   }
 
   if ((!providerFilter || providerFilter === 'huggingface') && providers.huggingface?.api_key && cfg.agent.routing !== 'sdk') {

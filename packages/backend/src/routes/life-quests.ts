@@ -13,5 +13,6 @@ router.get('/', handle((_req: any, res: any) => res.json(store().state())));
 router.post('/forge', handle(async (req: any, res: any) => { if (forging) throw new QuestError('The Forge is already shaping a brain dump.', 409); forging = true; try { res.json({ quests: await draftLifeQuests(getDb(), req.body?.dump) }); } finally { forging = false; } }));
 router.post('/', handle((req: any, res: any) => res.status(201).json(store().add(req.body?.quests))));
 router.patch('/:id', handle((req: any, res: any) => res.json(store().change(String(req.params.id), req.body?.action, req.body))));
+router.put('/rooms', handle((req: any, res: any) => res.json(store().setRooms(req.body))));
 router.post('/rewards/:id/choose', handle((req: any, res: any) => res.json(store().chooseReward(String(req.params.id), req.body?.choiceId))));
 export default router;

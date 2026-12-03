@@ -18,6 +18,18 @@ const orchestratorMod = await import('./orchestrator.js');
 const { DEFAULT_TASKS, getDefaultWakePrompts } = orchestratorMod;
 
 describe('weekly maintenance wake registration', () => {
+  it('registers the daily Virelle Post press with a real publishing contract', () => {
+    const task = DEFAULT_TASKS.find((candidate) => candidate.wakeType === 'virelle_post');
+    assert.ok(task, 'virelle_post missing from DEFAULT_TASKS');
+    assert.equal(task.cronExpr, '15 7 * * *');
+    assert.equal(task.category, 'routine');
+    const prompt = getDefaultWakePrompts('TestUser')['virelle_post'];
+    assert.match(prompt, /sc\.mjs post digest/i);
+    assert.match(prompt, /sc\.mjs post publish/i);
+    assert.match(prompt, /sourced/i);
+    assert.match(prompt, /engraving/i);
+    assert.match(prompt, /archive/i);
+  });
   it('turns light_scan into an every-other-night App Night Watch with bounded repair rules', () => {
     const task = DEFAULT_TASKS.find((candidate) => candidate.wakeType === 'light_scan');
     assert.ok(task, 'light_scan missing from DEFAULT_TASKS');

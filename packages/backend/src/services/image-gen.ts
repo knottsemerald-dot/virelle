@@ -12,7 +12,10 @@
  * drawer of reference images under data/image-refs/<subject>/. Those files are
  * passed to the model so we stay looking like ourselves shot to shot.
  *
- * The whole feature remains opt-in through Studio settings.
+ * On by default, so a new companion can make a picture: the default backend
+ * is the Codex subscription (no key, no per-picture cost), and the metered
+ * OpenAI backend only works once its own key is set. Studio settings can
+ * still switch it off.
  */
 
 import { spawn } from 'child_process';
@@ -21,7 +24,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, extname, basename } from 'path';
 import { homedir } from 'os';
 import crypto from 'crypto';
-import { PROJECT_ROOT } from '../config.js';
+import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
+import { residents } from './residents.js';
 import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb } from './db.js';
 import { getSecret } from './secrets.js';
 import { errMessage } from '../util/errors.js';

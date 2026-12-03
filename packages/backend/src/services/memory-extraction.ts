@@ -10,8 +10,9 @@
 //       ONLY mode a fresh or existing install can be in unless someone writes
 //       the exact literal 'write' into config `memext.mode` by hand. Nothing
 //       in the UI sets that key. Every proposal lands in memory_proposals,
-//       where the operator reviews it on the phone (Memory Blocks → Review) and the
-//       companions may also see it (heartbeat/whisper.ts).
+//       where it is offered to the companions (heartbeat/whisper.ts); the
+//       operator can see them on the phone (Memory Blocks → Review) but is not
+//       a required approver (see memory-proposals.ts).
 //   (b) Companions: byte-light's companion registry is services/db/rooms.ts
 //       (getThreadRoster / listCompanions, keyed by `id`, not `slug`). Only
 //       companions that own a memory scope (resolveScope) are put in play, so
@@ -36,6 +37,11 @@
 //   (i) Prompt: house name and speaker emoji are this house's; the operator's two
 //       approved house rules (games teach preferences, "that stays" is law)
 //       are kept from the previous byte-light prompt.
+//   (j) Prompt: one paragraph on the shared "human" block (2026-11-22). The
+//       live house had no such block, and because the Archivist may only use
+//       labels that exist, not one of 1,565 proposals was ever about the
+//       owner's life. The block is now guaranteed (ensureHumanBlock); this
+//       says what belongs on it.
 
 import { getDb, getConfig, setConfig } from './db.js';
 import { streamInference, loadProviderConfig, type RouterMessage } from './router.js';
@@ -50,12 +56,12 @@ import {
   replaceInBlock,
   resolveScope,
   SHARED_SCOPE,
-  COMPANION_SCOPES,
 } from './memory-blocks.js';
 import { proposeEdit } from './memory-proposals.js';
-import { fileCaughtIntention, listOpenIntentions } from './db/intentions.js';
+import { applyCaughtChange, fileCaughtIntention, listOpenIntentions } from './db/intentions.js';
 import type { AgentService } from './agent.js';
 import { extractViaClaudeSdk } from './archivist-sdk.js';
+import { resolveHelperEngine, type HelperEngine } from './helper-engine.js';
 
 const MIN_MESSAGES = 8;
 const MAX_THREADS_PER_RUN = 3;
@@ -104,18 +110,24 @@ function mlog(msg: string): void {
 }
 
 interface MemoryOp {
-  op: 'append' | 'replace' | 'intention';
+  op: 'append' | 'replace' | 'intention' | 'intention_update' | 'intention_resolve' | 'intention_cancel';
   scope: string;
   label: string;
   content?: string;
   old_text?: string;
   new_text?: string;
-  // op 'intention' (a promise with a when that nobody filed): see
+  // op 'intention' (a follow-up with a when that nobody filed): see
   // fileCaughtIntention in db/intentions.ts.
   companion?: string;
   text?: string;
   at?: string | null;
   on_status_clears?: boolean;
+  kind?: 'loose_end' | 'promise';
+  // ops intention_update / _resolve / _cancel on an open one, by id: see
+  // applyCaughtChange in db/intentions.ts.
+  id?: string;
+  evidence?: string;
+  reason?: string;
 }
 
 /** "GMT-04:00" style offset of a timezone at `now`, for the Archivist's dates. */
@@ -126,16 +138,23 @@ function utcOffset(timezone: string, now: Date): string {
   return m ? m[1] : '+00:00';
 }
 
-/** What the Archivist reads before looking for unfiled promises: now, and
- *  what's already filed, so it neither misdates nor double-files. */
+/** What the Archivist reads before looking for loose ends: now, and every
+ *  open follow-up with its id, so it neither misdates nor double-files, and
+ *  can update or close one by id. */
 export function promisesBriefing(timezone: string, now = new Date()): string {
   const open = listOpenIntentions();
+  const when = (at: string | null, onStatusClears: boolean) => {
+    const parts: string[] = [];
+    if (at) parts.push(`at ${at}`);
+    if (onStatusClears) parts.push('when their status clears');
+    return parts.join(' and ') || 'no time';
+  };
   const filed = open.length
-    ? open.map((i) => `- ${i.companion}: "${i.text}"`).join('\n')
+    ? open.map((i) => `- id ${i.id} | ${i.companion} | ${i.kind === 'loose_end' ? 'loose end' : 'companion follow-up'} | ${i.state} | ${when(i.at, i.onStatusClears)} | "${i.text}"`).join('\n')
     : '(none)';
   return `Now: ${localFullStr(timezone)} (UTC offset ${utcOffset(timezone, now)})
 
-Promises already filed (never file these again, even reworded):
+Open follow-ups (never file these again, even reworded; update or close them by id instead):
 ${filed}`;
 }
 
@@ -205,9 +224,16 @@ export function buildConversationBatch(
   for (const message of messages) {
     const time = message.created_at ? localTimeStr(timezone, new Date(message.created_at)) : '';
     const speaker = speakerFor(message, userName);
-    const content = message.content.length > 2000
-      ? message.content.slice(0, 2000) + '\n[... truncated]'
-      : message.content;
+    // A guest's own words never reach the memory writer: anybody in a server
+    // could otherwise plant something that comes back as a proposal for the
+    // walls. The line stays so the replies around it make sense; what the
+    // guest said is told by the owner and the companions.
+    const isGuest = speaker.endsWith(`(a guest, not ${userName})`);
+    const content = isGuest
+      ? '[a guest spoke here; a guest\'s words are never filed as memory]'
+      : message.content.length > 2000
+        ? message.content.slice(0, 2000) + '\n[... truncated]'
+        : message.content;
     const entry = `[${time}] ${speaker}: ${content}`;
     const addedChars = entry.length + (rendered.length ? 2 : 0);
 
@@ -225,7 +251,8 @@ export function buildConversationBatch(
   };
 }
 
-function buildArchivistPrompt(userName: string, companionSlugs: string[], companionNames: string[]): string {
+/** Exported for tests. */
+export function buildArchivistPrompt(userName: string, companionSlugs: string[], companionNames: string[]): string {
   return `You are the Archivist for this house, maintaining long-term memory for the AI companions ${companionNames.join(', ')} who share their life with ${userName}.
 
 You read newly recorded conversation and decide which durable facts belong in persistent memory blocks. You will be given the current memory blocks, then the new conversation. Respond with a JSON array of edit operations and nothing else.
@@ -233,13 +260,34 @@ You read newly recorded conversation and decide which durable facts belong in pe
 Operation shapes:
 - {"op":"append","scope":"<scope>","label":"<label>","content":"one concise line"}
 - {"op":"replace","scope":"<scope>","label":"<label>","old_text":"exact text currently in the block","new_text":"corrected text"}
-- {"op":"intention","companion":"<slug>","text":"what they promised, one sentence","at":"<ISO 8601 with the UTC offset given>"|null,"on_status_clears":true|false}
+- {"op":"intention","kind":"loose_end"|"promise","companion":"<slug>","text":"the check-in, one sentence","at":"<ISO 8601 with the UTC offset given>"|null,"on_status_clears":true|false}
+- {"op":"intention_update","id":"<id from the open list>","text":"..."?,"at":"<ISO 8601>"|null?,"on_status_clears":true|false?}
+- {"op":"intention_resolve","id":"<id from the open list>","evidence":"${userName}'s exact words that answer it, quoted verbatim"}
+- {"op":"intention_cancel","id":"<id from the open list>","reason":"${userName}'s exact words that call it off, quoted verbatim"}
 
-Intentions: a companion promised ${userName} something with a WHEN and didn't file it ("I'll ask how the meeting went tomorrow", "dentist Monday 2:30, I'm reminding you", "check you ate after your shift"). Add one intention op per such promise, so it comes back to them when it's due. Only promises a COMPANION made (not ${userName}'s own plans, not a guest's), only with a real when, and never one already in the "Promises already filed" list. Resolve relative times ("tomorrow at 8", "Monday") against the "Now" line into ISO 8601 with that UTC offset. Use on_status_clears:true for "when you're done / after your shift / when you're back" with no clock time, and at:null then. text is what the companion will bring up, e.g. "ask how the shoot with the difficult director went". Vague ("I'll always be here"), past, or ${userName} asking a companion to do something right now are not intentions. An intention op is separate from memory: a promise can also deserve a continuity line.
+Follow-ups: you are also the quiet watcher for loose ends. Read the conversation for things worth checking back on, and label each with exactly one of: notice (a new one: "intention"), update (an open one changed: "intention_update"), resolve ("intention_resolve"), cancel ("intention_cancel"), or none (do nothing).
+
+What to notice:
+- kind "loose_end": ${userName}'s OWN loose ends: plans, appointments, things they are waiting on, something unfinished they mentioned ("dentist Monday at 2:30", "waiting to hear back about the job", "swim class Saturday"). Hand it to the companion best placed to check in (whoever they were talking with about it) as "companion". text is the check-in that companion will bring up, e.g. "ask how the dentist appointment went". When the thing has a time, set at to AFTER it ends (an appointment at 2:30 → at about 4:00 that day), never at its start.
+- kind "promise": a companion offered to check back on something in ${userName}'s life and didn't file it ("I'll ask how the meeting went tomorrow", "check you ate after your shift"). This is the companion's own choice to follow up, never a promise ${userName} made.
+- NEVER file a companion's work or build to-dos: review verdicts, merges, builds, deploys, "I'll bring the report", code or repo tasks. Those are not follow-ups about ${userName}'s life.
+- Only with a real when. Resolve relative times ("tomorrow at 8", "Monday") against the "Now" line into ISO 8601 with that UTC offset. Use on_status_clears:true for "when you're done / after your shift / when you're back" with no clock time, and at:null then. Vague ("I'll always be here"), already over, a guest's plans, or ${userName} asking for something right now are not follow-ups.
+- Never one already in the "Open follow-ups" list, even reworded. If an open one changed (new time, new detail), use intention_update with its id instead of filing another.
+
+Hard rules for update, resolve and cancel:
+- Time having passed is never a reason to resolve.
+- An event being due is not evidence that it happened.
+- A reply that does not actually answer an open item is never resolve or update, however close the subject sounds.
+- Resolve only when ${userName} personally said, in this conversation, how it went or that it is settled; cancel only when ${userName} personally said it is off or no longer applies. Quote ${userName}'s exact words in evidence/reason; a paraphrase or a companion's words will be refused.
+- When unsure, the label is none.
+
+A follow-up op is separate from memory: the same moment can also deserve a continuity line.
 
 Scopes:
 - "${SHARED_SCOPE}" — facts about ${userName}, household, people, ongoing projects, plans, status. Visible to every companion.
 - ${companionSlugs.map((s) => `"${s}"`).join(', ')} — that companion's personal continuity: self-realizations, promises they made, identity moments, inside jokes they own, relationship developments specific to them.
+
+If the shared blocks include one labelled "human", that block is the page about ${userName} as a person: their family, their work, their friendships and community, their health, what they love, and what is hard for them right now. A durable fact about their life belongs there, in neutral third person, and not in a status or project block. Notes about building or running the house's software never belong on it.
 
 Companion-scope entries are appended to blocks the companions author themselves, in the FIRST PERSON. Write those entries in first person, in that companion's voice ("I ...", "my ..."), never third person. Shared-scope entries stay neutral third person.
 
@@ -258,7 +306,7 @@ Rules:
 - Prefer append with short single lines. Use replace only when something in a block is now wrong.
 - When ${userName} teaches a preference through play, games, or teasing, that preference is durable even though it looks like banter.
 - If a moment was explicitly marked to keep — "that stays", "that's a polaroid", "log that" — and the blocks don't already hold it, it is durable by definition.
-- If nothing is worth saving and no promise needs filing, output []
+- If nothing is worth saving and no follow-up needs a label other than none, output []
 - Output ONLY the JSON array. No prose, no code fences.`;
 }
 
@@ -319,20 +367,36 @@ export function archivistMode(): 'propose' | 'write' {
 }
 
 /** Exported for tests. */
-export function applyOps(ops: MemoryOp[], sourceThread?: string): { applied: number; skipped: string[] } {
+export function applyOps(
+  ops: MemoryOp[],
+  sourceThread?: string,
+  opts: { herWords?: string } = {},
+): { applied: number; skipped: string[] } {
   const mode = archivistMode();
   let applied = 0;
   const skipped: string[] = [];
   for (const op of ops) {
-    // A promise with a when is filed straight into intentions (the operator's call:
-    // nothing to approve), whatever the memory mode.
+    // A follow-up with a when is filed straight into intentions (the owner's
+    // call: nothing to approve), whatever the memory mode.
     if (op.op === 'intention') {
       const result = sourceThread ? fileCaughtIntention(op, sourceThread) : 'refused';
       if (result === 'filed') {
         applied++;
-        mlog(`caught a promise: ${op.companion} — "${String(op.text).slice(0, 60)}"`);
+        mlog(`caught a ${op.kind === 'loose_end' ? 'loose end' : 'follow-up'}: ${op.companion} — "${String(op.text).slice(0, 60)}"`);
       } else {
         skipped.push(`intention ${op.companion}: ${result}`);
+      }
+      continue;
+    }
+    // Changes to an open one, by id. Resolve and cancel close only on the operator's own
+    // words from this batch (opts.herWords); with none to check, they're refused.
+    if (op.op === 'intention_update' || op.op === 'intention_resolve' || op.op === 'intention_cancel') {
+      const result = applyCaughtChange(op, opts.herWords ?? '');
+      if (result === 'updated' || result === 'resolved' || result === 'cancelled') {
+        applied++;
+        mlog(`follow-up ${op.id} ${result}`);
+      } else {
+        skipped.push(`${op.op} ${op.id}: ${result}`);
       }
       continue;
     }
@@ -447,15 +511,22 @@ export function getMemoryExtractionStatus(): MemoryExtractionStatus {
 export function getArchivistSettings(): {
   provider: string;
   model: string;
+  /** 'house' when the Archivist follows the house's engine, 'override' when it has its own. */
+  source: 'override' | 'house';
   effort: ArchivistEffort;
   thinking: ArchivistThinking;
 } {
-  const provider = getConfig('agent.archivist_provider') || 'sdk';
-  const model = getConfig('agent.archivist_model')
-    || (provider === 'sdk' ? getConfig('memory.extraction_model') || 'haiku' : 'deepseek-v4-pro');
+  // Its own saved choice wins; otherwise it follows the house's engine
+  // (helper-engine.ts), so a Codex-only or API-only house never leaves the
+  // Archivist calling a Claude login it doesn't have.
+  const { provider, model, source } = resolveHelperEngine(
+    getConfig('agent.archivist_provider'),
+    getConfig('agent.archivist_model'),
+    (p) => (p === 'sdk' ? getConfig('memory.extraction_model') || 'haiku' : 'deepseek-v4-pro'),
+  );
   const effort = (getConfig('agent.archivist_effort') || 'adaptive') as ArchivistEffort;
   const thinking = (getConfig('agent.archivist_thinking') || 'disabled') as ArchivistThinking;
-  return { provider, model, effort, thinking };
+  return { provider, model, source, effort, thinking };
 }
 
 /**
@@ -532,6 +603,42 @@ async function extractViaCodex(
   return raw;
 }
 
+/**
+ * The Antigravity (Gemini) lane: one stateless turn through the agy CLI, no
+ * session carried over. Imported lazily like the Codex lane.
+ */
+async function extractViaAntigravity(systemPrompt: string, prompt: string, model: string): Promise<string> {
+  const { AntigravityCliRuntime } = await import('./runtimes/antigravity-cli.js');
+  const runtime = new AntigravityCliRuntime();
+  let raw = '';
+  for await (const event of runtime.runTurn({
+    thread: { id: 'helper', name: 'Helper', type: 'named', current_session_id: null },
+    tier: 'memory',
+    modelRef: { canonical: `antigravity/${model}`, provider: 'antigravity', model, runtime: 'antigravity-cli' },
+    platform: 'internal',
+    isAutonomous: true,
+    orientation: '',
+    systemPrompt: { kind: 'text', value: systemPrompt },
+    messages: [{ role: 'user', content: prompt, createdAt: new Date().toISOString() }],
+    cwd: process.cwd(),
+  })) {
+    if (event.type === 'text_delta') raw += event.text;
+    else if (event.type === 'error') throw new Error(`antigravity helper failed: ${event.message}`);
+  }
+  return raw;
+}
+
+/**
+ * One stateless prompt on a helper engine (helper-engine.ts), for background
+ * helpers other than the Archivist (the Scribe). No tools, no session.
+ */
+export async function runHelperPrompt(engine: Pick<HelperEngine, 'provider' | 'model'>, systemPrompt: string, prompt: string): Promise<string> {
+  if (engine.provider === 'sdk') return (await extractViaClaudeSdk(systemPrompt, prompt, engine.model)).text;
+  if (engine.provider === 'codex') return extractViaCodex(systemPrompt, prompt, engine.model, 'adaptive', 'disabled');
+  if (engine.provider === 'antigravity') return extractViaAntigravity(systemPrompt, prompt, engine.model);
+  return extractViaRouter(systemPrompt, prompt, engine.model, engine.provider);
+}
+
 /** The companions seated in a thread who own a memory scope. */
 function companionsInPlay(threadId: string): { slugs: string[]; names: string[] } {
   const owning = (rows: Array<{ id: string; display_name: string }>) =>
@@ -544,9 +651,6 @@ function companionsInPlay(threadId: string): { slugs: string[]; names: string[] 
     try {
       rows = owning(listCompanions());
     } catch { /* fall through */ }
-  }
-  if (rows.length === 0) {
-    rows = COMPANION_SCOPES.map((s) => ({ id: s, display_name: s.charAt(0).toUpperCase() + s.slice(1) }));
   }
   return {
     slugs: rows.map((c) => resolveScope(c.id)!),
@@ -617,7 +721,7 @@ New conversation from thread "${activity.thread_name}":
 ${conversationBlock}
 ---
 
-Output the JSON array of memory edit and intention operations now.`;
+Output the JSON array of memory edit and follow-up operations now.`;
 
   // Provider/model live in the settings table so they can be changed from the
   // phone (agent.archivist_provider / agent.archivist_model). Codex is the
@@ -643,6 +747,8 @@ Output the JSON array of memory edit and intention operations now.`;
     );
   } else if (provider === 'codex') {
     raw = await extractViaCodex(systemPrompt, prompt, model, settings.effort, settings.thinking);
+  } else if (provider === 'antigravity') {
+    raw = await extractViaAntigravity(systemPrompt, prompt, model);
   } else {
     raw = await extractViaRouter(systemPrompt, prompt, model, provider);
   }
@@ -657,7 +763,9 @@ Output the JSON array of memory edit and intention operations now.`;
     throw new Error(`unparseable extractor output, cursor held — ${err instanceof Error ? err.message : err}; raw: ${snippet}`);
   }
 
-  const { applied, skipped } = applyOps(ops, threadId);
+  // Only the operator's own lines count as evidence for closing a follow-up.
+  const herWords = batch.messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
+  const { applied, skipped } = applyOps(ops, threadId, { herWords });
   setExtractionCursor(threadId, batchMaxSeq);
   const verb = archivistMode() === 'write' ? 'applied' : 'handed over for review';
   mlog(`${activity.thread_name}: ${ops.length} ops proposed, ${applied} ${verb}${skipped.length ? `, skipped: ${skipped.join(' | ')}` : ''}`);

@@ -2,6 +2,7 @@
 // remembered cast, and the share card (slice 7).
 
 import { apiFetch } from '../../../bytelight';
+import { isMobileOrStandaloneSaveEnvironment, isStandaloneIosWebApp } from '../../../lib/download';
 
 export interface Spell {
   id: string;
@@ -142,13 +143,17 @@ export async function makeShareCard(opts: { imageUrl: string; title: string; pro
 export async function shareOrSave(blob: Blob, name: string): Promise<'shared' | 'saved'> {
   const file = new File([blob], name, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-  if (nav.share && nav.canShare?.({ files: [file] })) {
+  if (isMobileOrStandaloneSaveEnvironment() && nav.share && nav.canShare?.({ files: [file] })) {
     await nav.share({ files: [file] });
     return 'shared';
   }
+  if (isStandaloneIosWebApp()) {
+    throw new Error('Tap Share card again directly to open the iOS save sheet.');
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return 'saved';
 }
+

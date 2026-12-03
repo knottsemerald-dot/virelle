@@ -888,9 +888,9 @@ export class InteractiveCliRuntime implements AgentRuntime {
       yield {
         type: 'error',
         message:
-          'Claude CLI heartbeat runtime is not enabled. Set ' +
-          `${FEATURE_FLAG_ENV}=true to opt in. This lane is registered ` +
-          'but unreachable by default in H1 — no UI routes to it yet.',
+          'The Claude CLI lane is switched off in this house. Add ' +
+          `${FEATURE_FLAG_ENV}=true to the .env file (or run npm run setup ` +
+          'again), then restart the house.',
         recoverable: false,
       };
       return;
@@ -919,6 +919,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
     session.turnActive = true;
     session.turnStartedAt = Date.now();
     session.turnThreadId = input.thread.id;
+    session.turnAudience = input.audience ?? null;
     try {
       if (state.idleDelivery) {
         try { await state.idleDelivery; } catch { /* watcher logs its own failures */ }
@@ -958,6 +959,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
       session.turnActive = false;
       session.turnStartedAt = 0;
       session.turnThreadId = null;
+      session.turnAudience = null;
       // Mark where this lane's sight ends. Written to disk as well, because the
       // map it lives in is empty after every restart and a reopened room has
       // no other way to date itself. The room that wrote it goes beside it.
@@ -1270,7 +1272,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
     // A guest's turn gets no recall at all: the guest's own words would choose
     // which memories surfaced, into a room the guest reads.
     if (!guestTurn) try {
-      const recall = await ambientRecall(userContent, key, fresh);
+      // Old windows (imported chats) only on the person's own live turns, never a wake.
+      const recall = await ambientRecall(userContent, key, fresh, { oldWindows: !input.isAutonomous });
       whisperBlock = recall.block;
       recallSurfaced = recall.surfaced;
     } catch { /* never delay a turn */ }
@@ -1646,7 +1649,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
             state.consumedOffset = offset;
             state.silentTimeouts = 0;
             session.clearBusy();
-            yield { type: 'done', finishReason: 'stop' };
+            yield { type: 'done', finishReason: 'stop', silent: true };
             return;
           }
           const content = typeof parsed.content === 'string' ? parsed.content : null;

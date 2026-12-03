@@ -11,7 +11,7 @@ interface Props {
   onChange: (id: string | undefined) => void;
   assets: ThemeAsset[];
   onAssetsChange: React.Dispatch<React.SetStateAction<ThemeAsset[]>>;
-  colors: ThemeColors;
+  colors: Pick<ThemeColors, 'panelBorder' | 'textMain' | 'textMuted'>;
   label?: string;
   protectedIds?: readonly string[];
 }
@@ -90,6 +90,7 @@ export function ThemeAssetPicker({ kind, value, onChange, assets, onAssetsChange
 
   return (
     <div className="space-y-2">
+      {kind === 'font' && <style>{choices.filter(a => /^ThemeFont_[A-Za-z0-9_]+$/.test(a.fontFamily || '') && /^\/api\/theme-assets\/[A-Za-z0-9_-]+\/file$/.test(a.url)).map(a => `@font-face{font-family:"${a.fontFamily}";src:url("${a.url}");font-display:swap}`).join('')}</style>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className={cn('text-xs font-medium', colors.textMain)}>{label || (kind === 'font' ? 'Uploaded font' : 'Image layer')}</span>
         <div className="flex gap-2">

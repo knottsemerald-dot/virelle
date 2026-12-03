@@ -5,12 +5,12 @@ import type { VoiceCompanion } from '../lib/voices';
 import { THEMES, withAccentOverride } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { buildAppearanceCss } from '../lib/appearance-css';
-import { BubblePaintLayers } from './AppearanceRuntime';
+import { BubblePaintLayers, IconTexture } from './AppearanceRuntime';
 
 /** The existing Settings preview, now using the same role markers and paint
  * planes as real messages. No second theme resolver or saved preview state. */
-export function AppearancePreview({ theme, companions, section, userAvatar, userRing }: {
-  theme: AppTheme; companions: VoiceCompanion[]; section: string; userAvatar?: string; userRing?: string;
+export function AppearancePreview({ theme, companions, section, userAvatar, userRing, onNavigate }: {
+  theme: AppTheme; companions: VoiceCompanion[]; section: string; userAvatar?: string; userRing?: string; onNavigate?: (groupId: string) => void;
 }) {
   const palette = withAccentOverride(THEMES[theme.id] || THEMES.monochrome, theme.accentOverride, theme.accentPalette);
   const colors = palette[theme.mode];
@@ -18,7 +18,7 @@ export function AppearancePreview({ theme, companions, section, userAvatar, user
   const roles = companions.length ? companions : [{ slug: 'fallback', display_name: 'Companion', emoji: '✦', avatar_url: null, color: null }];
   const bubble = (speaker: string, name: string, text: string, avatar?: string | null, emoji?: string | null, ring?: string | null) => {
     const user = speaker === 'user';
-    return <div key={speaker} data-appearance-message="" data-speaker={speaker}
+    return <button type="button" key={speaker} data-appearance-message="" data-speaker={speaker} aria-label={`Edit ${name} bubbles`} onClick={() => onNavigate?.('bubbles')}
       className={cn('flex items-start gap-2', user && 'flex-row-reverse')}>
       {avatar ? <img data-appearance-avatar="" src={avatar} alt="" className="h-9 w-9 shrink-0 rounded-full border-2 object-cover" style={{ borderColor: ring || 'transparent' }} />
         : <span data-appearance-avatar="" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 bg-white/10 text-sm" style={{ borderColor: ring || 'transparent' }}>{emoji || (user ? 'You' : '✦')}</span>}
@@ -31,26 +31,26 @@ export function AppearancePreview({ theme, companions, section, userAvatar, user
         </div>
         <span data-appearance-timestamp="" className={cn('mt-1 text-[9px] opacity-60', colors.textMuted)}>12:34</span>
       </div>
-    </div>;
+    </button>;
   };
   return <section data-appearance-preview="" className={cn('space-y-3 rounded-2xl border p-4 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
-    {css && <style>{css}</style>}
-    <div className="flex items-center justify-between gap-2"><h3 className={cn('micro-label', colors.accentText)}>Live Preview</h3><span className={cn('ml-auto text-[10px]', colors.textMuted)}>{section === 'settings' ? 'Settings' : section}</span><button type="button" className={cn('rounded-lg border px-2 py-1 text-[10px]', colors.panelBorder, colors.textMain)} onClick={() => document.querySelector('[data-theme-editor]')?.scrollIntoView({ block: 'start' })}>Controls ↓</button></div>
-    <div data-appearance-card="" className={cn('rounded-2xl border p-3', colors.panelBg, colors.panelBorder)}>
+    {css && <style>{css.replaceAll('#appearance-icon-texture', '#preview-icon-texture')}</style>}<IconTexture appearance={theme.appearance} id="preview-icon-texture" />
+    <div className="flex items-center justify-between gap-2"><button type="button" onClick={() => onNavigate?.('fonts')} className={cn('micro-label text-left', colors.accentText)}>Live Preview</button><span className={cn('ml-auto text-[10px]', colors.textMuted)}>Tap a piece to edit</span></div>
+    <button type="button" data-appearance-card="" aria-label="Edit cards and glass" onClick={() => onNavigate?.('surfaces')} className={cn('w-full rounded-2xl border p-3 text-left', colors.panelBg, colors.panelBorder)}>
       <h4 className={cn('text-sm font-semibold', colors.textMain)}>Your card layers</h4>
       <p className={cn('mt-1 text-xs', colors.textMuted)}>Texture, border and glow stay behind readable text.</p>
-    </div>
+    </button>
     <div className="space-y-2">
       {roles.map((role, index) => bubble(role.slug, role.display_name, index ? 'My bubbles get their own look.' : 'How’s the vibe looking?', role.avatar_url, role.emoji, role.color))}
       {bubble('user', 'You', 'Entirely mine. ✨', userAvatar, null, userRing)}
     </div>
-    <div className="flex flex-wrap items-center gap-2 pt-1">
+    <div className="space-y-2 pt-1"><button type="button" onClick={() => onNavigate?.('small-details')} className={cn('text-[10px] font-semibold', colors.textMuted)}>Edit icons & controls ↓</button><div className="flex flex-wrap items-center gap-2">
       <button type="button" className="bytelight-on-accent rounded-full px-4 py-1.5 text-xs font-bold" style={{ background: 'var(--bytelight-accent)' }}>Primary</button>
       <button type="button" className={cn('rounded-full border px-4 py-1.5 text-xs font-bold', colors.panelBorder, colors.textMain)}>Ghost</button>
       <button type="button" role="tab" aria-selected="true" data-appearance-tab="" className={cn('rounded-full border px-3 py-1.5 text-xs', colors.panelBorder, colors.textMain)} style={{ background: 'var(--bytelight-accent)', color: 'var(--bytelight-on-accent)' }}>Selected</button>
       <button type="button" disabled className={cn('rounded-full border px-3 py-1.5 text-xs opacity-40', colors.panelBorder, colors.textMain)}>Disabled</button>
       <span data-unread="true" className="appearance-unread rounded-full bg-rose-500 px-2 py-0.5 text-[10px] text-white">2</span>
       <Loader2 size={15} className="animate-spin" aria-label="Loading preview" />
-    </div>
+    </div></div>
   </section>;
 }

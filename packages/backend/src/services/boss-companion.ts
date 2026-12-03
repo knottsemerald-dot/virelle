@@ -79,8 +79,8 @@ export async function runNativeDraft(source: NativeBossSource, prompt: string, s
   const cfg = getBytelightConfig();
   const identityPath = join(cfg.agent.cwd, 'CLAUDE.md');
   const identity = existsSync(identityPath) ? readFileSync(identityPath, 'utf8') : '';
-  const { formatBlocksForPrompt, SHARED_SCOPE, COMPANION_SCOPES } = await import('./memory-blocks.js');
-  const memory = formatBlocksForPrompt([SHARED_SCOPE, ...COMPANION_SCOPES]);
+  const { formatBlocksForPrompt, SHARED_SCOPE, companionScopes } = await import('./memory-blocks.js');
+  const memory = formatBlocksForPrompt([SHARED_SCOPE, ...companionScopes()]);
   const system = `${identity}\n\n${memory}\n\nYou are ${source.companion}. Return a single JSON Questing card. Tools and memory writes are unavailable in this private draft.`;
   if (source.modelRef.runtime === 'claude-sdk' || source.modelRef.runtime === 'claude-cli') {
     // The native extraction helper disables built-in tools, MCP and settings

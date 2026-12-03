@@ -1,16 +1,19 @@
 import { compressedAssets } from './middleware/compressed-assets.js';
-import 'dotenv/config';
+import './load-env.js';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import { residents } from './services/residents.js';
+import { seedResidentsFromConfig } from './services/resident-seed.js';
+import { getLocalBrainId } from './services/local-brain.js';
 import express from 'express';
 import helmet from 'helmet';
 import { createServer } from 'http';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, mkdirSync, statSync } from 'fs';
-import { loadConfig, PROJECT_ROOT } from './config.js';
+import { loadConfig, getBytelightConfig, PROJECT_ROOT } from './config.js';
 import { initDb, deleteExpiredSessions, migrateWebSessionTokens } from './services/db.js';
-import { seedDefaultBlocks, ensureCompanionBlocks } from './services/memory-blocks.js';
+import { seedDefaultBlocks, ensureCompanionBlocks, ensureHumanBlock } from './services/memory-blocks.js';
 import { getSecret, migrateSecrets } from './services/secrets.js';
 import { startAllowanceJobs } from './services/allowance-jobs.js';
 import { migrateLegacyCredentialStores } from './services/credential-migration.js';
@@ -40,7 +43,12 @@ import mcpBeltRouter, { closeBeltMcpSessions } from './routes/mcp-belt.js';
 import { closeMcpJsonClients } from './services/mcp-json-bridge.js';
 import clientErrorRoutes from './routes/client-errors.js';
 import appShellRoutes from './routes/app.js';
-import { requireLocalhost } from './middleware/localhost.js';
+import { requireDirectLocal, directLocalCheck } from './middleware/internal-guard.js';
+import { collapseDuplicateSlashes } from './middleware/normalize-path.js';
+import { createInternalRoutes } from './routes/internal-routes.js';
+import ccMcpRoutes from './routes/cc-mcp.js';
+import { isLoopbackBind, allowedHostsFrom, openHouseGuard } from './middleware/open-house.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { armTheaterMouth, stopTheaterMouth } from './services/theater-mouth.js';
 import { verifyMaintenanceStartup } from './services/maintenance-ledger.js';
 
@@ -52,6 +60,8 @@ const __dirname = dirname(__filename);
 
 const PORT = config.server.port;
 const HOST = config.server.host;
+// The internal surface gets its own loopback port. Nothing fronts it, so being
+// able to open the socket is what proves a caller is on the box.
 const DB_PATH = config.server.db_path;
 
 // Ensure data directory exists
@@ -76,6 +86,7 @@ migrateSecrets();
 migrateLegacyCredentialStores(config);
 migrateWebSessionTokens();
 deleteExpiredSessions();
+// Native vault migration above preserves the existing encryption format.
 loadVectorCache();
 // Self-knowledge semantic index (Wave 2, Slice 3) — embed any entries added
 // while the process was down so manual semantic search is ready. Non-fatal on
@@ -89,21 +100,32 @@ startMemoryRounds();
 startCompactionShelf();
 console.log('Database initialized');
 
+// The companions named at setup (identity.residents in bytelight.yaml) move in
+// on the house's own brain. Insert-only: existing rows are never touched.
+try {
+  const added = seedResidentsFromConfig(db, config.identity.residents, getLocalBrainId());
+  if (added) console.log(`Residents: ${added} moved in from bytelight.yaml`);
+} catch (err) {
+  console.warn('Resident seed skipped:', err instanceof Error ? err.message : err);
+}
+
 // Seed core-memory blocks (Slice 3, ported from reference implementation). The 013 migration
 // (run inside initDb) creates the table; this fills in the starter blocks so
 // the companions have something to see + edit from turn one. byte-light has no
 // listCompanions module (single house, two-in-one-brain), so the companion set
-// is the static [companion-a, companion-b]. seedDefaultBlocks is seed-if-empty (no-ops once
+// was static; it is now read from the registry. seedDefaultBlocks is seed-if-empty (no-ops once
 // any block exists) and ensureCompanionBlocks is per-companion idempotent — so
 // both are safe on every boot. user_name comes from config (the operator in the live
 // house). Wrapped in try/catch like reference implementation so a seed hiccup never blocks boot.
-const memoryCompanions = [
-  { slug: 'companion-a', display_name: 'Companion A' },
-  { slug: 'companion-b', display_name: 'Companion B' },
-];
+// Phase 1.3: the residents come from the companions registry, so an empty
+// house seeds only the shared blocks and a solo house seeds one persona.
+const memoryCompanions = residents().map((r) => ({ slug: r.id, display_name: r.name }));
 try {
   seedDefaultBlocks(config.identity.user_name, memoryCompanions);
   ensureCompanionBlocks(memoryCompanions);
+  if (ensureHumanBlock(config.identity.user_name)) {
+    console.log('[MemoryBlocks] Created the shared "human" block (it was missing)');
+  }
 } catch (err) {
   console.warn('[MemoryBlocks] Companion seeding skipped:', err instanceof Error ? err.message : err);
 }
@@ -111,8 +133,19 @@ try {
 // Create Express app
 const app = express();
 
-// Trust proxy headers (e.g. Cloudflare tunnel, nginx)
-app.set('trust proxy', 1);
+// A house with no password answers only this machine's address (see
+// middleware/open-house.ts), and refuses to start on one other machines reach.
+if (!config.auth.password && !isLoopbackBind(HOST)) {
+  console.error(`Refusing to start: server.host is ${HOST} and no password is set, so every route would be open to the network. Set auth.password in bytelight.yaml, or bind to 127.0.0.1.`);
+  process.exit(1);
+}
+app.use(openHouseGuard(() => !!getBytelightConfig().auth.password, allowedHostsFrom(config.cors.origins)));
+
+// Trust proxy headers (Cloudflare tunnel, tailscale serve, nginx) only from a
+// proxy on this machine. Reached directly over the network, X-Forwarded-For is
+// whatever the caller typed, and the login limiter would count that instead of
+// the caller's real address.
+app.set('trust proxy', 'loopback');
 
 // Memory-burst tripwire breadcrumb: method + path only (no query strings, no
 // bodies) so an RSS spike snapshot can name what the process was serving.
@@ -178,6 +211,17 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
+// Collapse duplicate slashes in the request PATH before routing, so a doubled
+// slash cannot slip a request past a prefix-mounted gate. See normalize-path.ts.
+app.use((req, _res, next) => {
+  req.url = collapseDuplicateSlashes(req.url);
+  next();
+});
+
+// Cross-site requests are refused (Sec-Fetch-Site, Origin as the fallback):
+// after body parsing, before any route. See middleware/csrf.ts.
+app.use('/api', csrfProtection);
+
 // Vendor assets for artifact viewer — completely public, no CSRF/auth (loaded by iframe)
 // Mounted at /vendor (NOT /api/vendor) to avoid auth middleware interference
 // (ported from Aerie server.ts). The phone's Artifacts app fetches
@@ -210,16 +254,11 @@ app.use('/api/client-errors', clientErrorRoutes);
 // database). Ported from Aerie.
 app.use('/api/app', appShellRoutes);
 
-// All API routes — auth middleware is applied selectively inside the router
+// Native runtime retains its localhost-only tool surface on the configured app port.
+app.use('/api/internal', requireDirectLocal);
+app.use('/api', createInternalRoutes());
 app.use('/api', apiRoutes);
-
-// Command Center MCP endpoint — localhost only. Its one caller is .mcp.json
-// (localhost:3002); with trust proxy on, tunnel traffic carries the outside
-// client's IP and is refused, same as /api/internal/*. It was open to the
-// internet with no auth until 2026-11-09.
-if (config.command_center.enabled) {
-  import('./routes/cc-mcp.js').then(m => app.use('/mcp/cc', requireLocalhost, m.default));
-}
+if (config.command_center.enabled) app.use('/mcp/cc', requireDirectLocal, ccMcpRoutes);
 
 // House tool-belt MCP endpoint. Mount synchronously before listen() so the
 // owned Codex app-server can never race route registration during startup.
@@ -369,7 +408,9 @@ console.log('WebSocket server initialized');
 startMemoryProfiler();
 startMemoryMonitor();
 
-// Start server
+// Start server — hand the internal app the same live services the public
+// app carries, or its routes answer "not configured" for healthy services.
+
 server.listen(PORT, HOST, () => {
   startAllowanceJobs();
   console.log(`Server running at http://${HOST}:${PORT}`);
@@ -437,6 +478,9 @@ async function gracefulShutdown(signal: string): Promise<void> {
   // 3. Stop gateway services
   if (discordService) await discordService.stop().catch(() => {});
   if (telegramService) await telegramService.stop().catch(() => {});
+
+  // 3b. Close the internal (loopback) listener
+
 
   // 4. Close WebSocket connections
   wss.clients.forEach(ws => ws.close());

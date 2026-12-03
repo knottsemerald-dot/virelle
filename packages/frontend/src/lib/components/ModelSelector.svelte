@@ -24,19 +24,21 @@
   import { getActiveThreadId } from '$lib/stores/websocket.svelte';
   import { MODEL_VARIANTS, getVariant, type ProviderId, type ThinkingEffort } from '@bytelight/shared';
   import { getProfile } from '$lib/stores/profiles.svelte';
+  import { localBrainId, residentCompanions } from '$lib/stores/companions.svelte';
 
   // The shared brain the two residents run on (migrations/014_companions.sql).
   // A pick can be for the brain as a whole or for one companion alone; a
   // companion with no pick of its own follows the brain's (the resolver falls
   // through companion → brain at every scope), and a brain-wide thread pick
   // still beats any one companion's default.
-  const COMPANION_ID = 'companion-a-b';
-  const MEMBERS = ['companion-a', 'companion-b'] as const;
+  // Phase 1.4: the brain and its members come from the companions registry.
+  const COMPANION_ID = $derived(localBrainId());
+  const MEMBERS = $derived(residentCompanions().map((c) => c.id));
   const TIER = 'interactive' as const;
 
   const memberName = (id: string) => getProfile(id).name || id.charAt(0).toUpperCase() + id.slice(1);
   let brainName = $derived(MEMBERS.map(memberName).join(' & '));
-  let target = $state<string>(COMPANION_ID);
+  let target = $state<string>(localBrainId());
   let targetIsMember = $derived(target !== COMPANION_ID);
 
   // ---------- Effort options ----------
@@ -76,6 +78,7 @@
     // selectable like claude-cli (no availability status object gates it).
     { id: 'codex-cli',    label: 'Codex (CLI · subscription)', placeholder: false },
     { id: 'zai',          label: 'Z.ai · GLM Coding Plan', placeholder: false },
+    { id: 'antigravity',  label: 'Gemini Neon (Antigravity)', placeholder: false },
     { id: 'huggingface',  label: 'HuggingFace', placeholder: true },
   ];
 
@@ -160,6 +163,11 @@
   let codexCliLoaded = $state(false);
   let codexCliLoading = $state(false);
   let codexCliFetchError = $state<string | null>(null);
+
+  let antigravityModels = $state<Array<{ id: string; name: string }>>([]);
+  let antigravityLoaded = $state(false);
+  let antigravityLoading = $state(false);
+  let antigravityFetchError = $state<string | null>(null);
 
   // H3b-1: generic OpenAI-compat discovery catalogs (OpenRouter / Groq / xAI).
   // Same lazy-fetch pattern as Ollama, keyed by provider id. These providers
@@ -268,6 +276,9 @@
     if (provider === 'codex-cli') {
       return codexCliModels.find((m) => m.id === modelId)?.name ?? modelId;
     }
+    if (provider === 'antigravity') {
+      return antigravityModels.find((m) => m.id === modelId)?.name ?? modelId;
+    }
     if (isCompatProvider(provider)) {
       return compatModels[provider].find((m) => m.id === modelId)?.name ?? modelId;
     }
@@ -290,6 +301,7 @@
     openai: '',
     'openai-codex': 'CX ',
     'codex-cli': 'CX-CLI ',
+    antigravity: 'N ',
     ollama: 'OL ',
     openrouter: 'OR ',
     groq: 'GQ ',
@@ -354,6 +366,7 @@
     // server-side, the runtime surfaces a clear in-thread error on send rather
     // than the pick being blocked here.
     if (row.id === 'codex-cli') return true;
+    if (row.id === 'antigravity') return true;
     if (row.id === 'ollama') {
       if (!providerStatus) return false;
       if (routingIsSdk) return false;
@@ -572,6 +585,30 @@
     }
   }
 
+  async function fetchAntigravityModels(opts: { force?: boolean } = {}): Promise<void> {
+    if ((!opts.force && antigravityLoaded) || antigravityLoading) return;
+    antigravityLoading = true;
+    antigravityFetchError = null;
+    try {
+      const res = await apiFetch('/api/models?provider=antigravity');
+      if (res.ok) {
+        const data = await res.json();
+        antigravityModels = Array.isArray(data)
+          ? data.map((m: { id: string; name?: string }) => ({ id: m.id, name: m.name ?? m.id }))
+          : [];
+      } else {
+        antigravityFetchError = `Couldn't load Gemini Neon models (${res.status})`;
+      }
+    } catch (err) {
+      antigravityFetchError = err instanceof Error
+        ? `Couldn't load Gemini Neon models — ${err.message}`
+        : "Couldn't load Gemini Neon models — network error";
+    } finally {
+      antigravityLoading = false;
+      antigravityLoaded = true;
+    }
+  }
+
   // H3b-1: lazy-fetch an OpenAI-compat provider's catalog (OpenRouter/Groq/xAI).
   // Fires on provider selection / open when that provider is the active draft,
   // mirroring the Ollama lazy-fetch. Empty result → "no models" row; the
@@ -608,6 +645,7 @@
       void fetchOpenaiModels();
       void fetchCodexModels();
       void fetchCodexCliModels();
+      void fetchAntigravityModels();
       if (isCompatProvider(draftProvider)) void fetchCompatModels(draftProvider);
       lastError = null;
     }
@@ -647,6 +685,9 @@
       // model list populates on selection.
       draftModel = codexCliModels[0]?.id ?? '';
       void fetchCodexCliModels();
+    } else if (p === 'antigravity') {
+      draftModel = antigravityModels[0]?.id ?? '';
+      void fetchAntigravityModels();
     } else if (isCompatProvider(p)) {
       // H3b-1: OpenAI-compat discovery provider. Seed from cache if present,
       // then lazy-fetch the catalog so the model list populates on selection.
@@ -932,6 +973,23 @@
                 class:active={draftModel === m.id}
                 onclick={() => selectModel(m.id)}
               >
+                {m.name}
+              </button>
+            {/each}
+          {/if}
+        {:else if draftProvider === 'antigravity'}
+          {#if antigravityLoading}
+            <div class="row disabled">Loading…</div>
+          {:else if antigravityFetchError}
+            <div class="row catalog-error">
+              <span>{antigravityFetchError}</span>
+              <button type="button" class="retry-btn" onclick={() => void fetchAntigravityModels({ force: true })}>Retry</button>
+            </div>
+          {:else if antigravityModels.length === 0}
+            <div class="row disabled">No Gemini Neon models found</div>
+          {:else}
+            {#each antigravityModels as m}
+              <button class="row" class:active={draftModel === m.id} onclick={() => selectModel(m.id)}>
                 {m.name}
               </button>
             {/each}

@@ -156,9 +156,18 @@ export function parseGeminiUsage(raw: unknown, capturedAt = new Date().toISOStri
 
 let geminiCache: { at: number; data: GeminiUsage } | null = null;
 
-export async function getGeminiUsage(): Promise<GeminiUsage> {
-  if (geminiCache && Date.now() - geminiCache.at < USAGE_CACHE_MS) return geminiCache.data;
+let geminiInFlight: Promise<GeminiUsage> | null = null;
+
+export async function getGeminiUsage(refresh = false): Promise<GeminiUsage> {
+  if (geminiInFlight) return geminiInFlight;
+  if (!refresh && geminiCache && Date.now() - geminiCache.at < USAGE_CACHE_MS) return geminiCache.data;
+  geminiInFlight = readGeminiUsage().finally(() => { geminiInFlight = null; });
+  return geminiInFlight;
+}
+
+async function readGeminiUsage(): Promise<GeminiUsage> {
   const { stdout } = await execFileAsync(ANTIGRAVITY_BIN, ['--print', '/usage', '--output-format', 'json', '--print-timeout', '1m'], {
+    cwd: process.env.GEMINI_CLI_WORK || path.join(ANTIGRAVITY_ROOT, 'antigravity-work'),
     env: { ...process.env, HOME: ANTIGRAVITY_HOME }, timeout: 75_000, maxBuffer: 2 * 1024 * 1024,
   });
   const capturedAt = new Date().toISOString();

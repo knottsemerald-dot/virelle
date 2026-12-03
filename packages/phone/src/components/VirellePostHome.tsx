@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Newspaper, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Newspaper, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../bytelight';
 import './VirellePostHome.css';
 
@@ -38,7 +38,10 @@ const FALLBACK_EDITION: VirellePostEdition = {
     { label: 'Design', headline: 'Enchanted newsprint catches the light', summary: 'A subtle foil layer shifts with the reader while the article text stays readable.' },
     { label: 'Workshop', headline: 'Engraving department accepts assignments', summary: 'The private publisher can generate a fresh monochrome illustration for each lead story.' },
   ],
-  beyond: [{ label: 'Outside Desk', headline: 'Verified stories belong here', summary: 'Daily editions may include current stories when each item carries a direct HTTPS source link.' }],
+  beyond: [
+    { label: 'Outside Desk', headline: 'Verified stories belong here', summary: 'Daily editions may include current stories when each item carries a direct HTTPS source link.' },
+    { label: 'Gossip · Preview', headline: 'The powder room is open for business', summary: 'Any outside story whose label begins with “Gossip” is printed in this card.', primary: 'The first desk only listens for professional reasons.', secondary: 'The second desk is taking notes.' },
+  ],
   primaryColumn: { title: 'From the First Desk', body: 'Give the primary companion a real editorial voice here—or rename this desk entirely for your own household.' },
   secondaryColumn: { title: 'From the Second Desk', body: 'The second desk can disagree, investigate, heckle, or become something stranger.', redaction: 'The public template supplies structure, never a borrowed personality.' },
   useful: [{ label: 'Next edition', value: 'Published by your configured daily press' }],
@@ -48,6 +51,33 @@ const FALLBACK_EDITION: VirellePostEdition = {
 function dayLabel(iso: string) {
   const date = new Date(`${iso}T12:00:00`);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+const isGossip = (story: PostStory) => /^\s*gossip/i.test(story.label || '');
+
+function Twinkle({ className = '' }: { className?: string }) {
+  return <svg className={`vp-twinkle ${className}`} viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 0C12.9 7.6 16.4 11.1 24 12C16.4 12.9 12.9 16.4 12 24C11.1 16.4 7.6 12.9 0 12C7.6 11.1 11.1 7.6 12 0Z"/>
+  </svg>;
+}
+
+function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
+  return <svg className={`vp-corner vp-corner-${at}`} viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M4 60V20Q4 4 20 4H60" />
+    <path d="M10 60V24Q10 10 24 10H60" className="thin" />
+    <path d="M16 16Q24 30 38 22Q30 36 44 40" className="vine" />
+    <ellipse cx="26" cy="27" rx="4.2" ry="2" transform="rotate(-35 26 27)" className="leaf" />
+    <ellipse cx="37" cy="33" rx="4.2" ry="2" transform="rotate(25 37 33)" className="leaf" />
+    <circle cx="16" cy="16" r="2.4" className="pearl" />
+  </svg>;
+}
+
+function Flourish({ title }: { title: string }) {
+  return <h2 className="vp-flourish">
+    <svg viewBox="0 0 120 16" aria-hidden="true" className="vp-flourish-l"><path d="M120 8H62Q48 8 40 2Q46 10 30 10Q16 10 4 8" /><circle cx="4" cy="8" r="2"/></svg>
+    <span>{title}</span>
+    <svg viewBox="0 0 120 16" aria-hidden="true" className="vp-flourish-r"><path d="M120 8H62Q48 8 40 2Q46 10 30 10Q16 10 4 8" /><circle cx="4" cy="8" r="2"/></svg>
+  </h2>;
 }
 
 function Story({ story }: { story: PostStory }) {
@@ -91,6 +121,8 @@ export function VirellePostHome({ onOpenAppId }: { onOpenAppId: (id: string) => 
       .then(payload => { if (Array.isArray(payload?.editions)) setHistory(payload.editions); }).catch(() => {});
   }, []);
 
+  const gossip = useMemo(() => edition.beyond.filter(isGossip), [edition.beyond]);
+  const outside = useMemo(() => edition.beyond.filter(story => !isGossip(story)), [edition.beyond]);
   const currentIndex = useMemo(() => history.findIndex(item => item.id === edition.id), [history, edition.id]);
   const browse = (direction: -1 | 1) => {
     const next = currentIndex < 0 ? (direction > 0 ? history.length - 1 : 0) : currentIndex + direction;
@@ -105,10 +137,12 @@ export function VirellePostHome({ onOpenAppId }: { onOpenAppId: (id: string) => 
   return <div className="vp-stage" aria-label="The Virelle Post">
     <main ref={paper} className="vp-paper is-open" onPointerMove={shimmer} data-edition={edition.editionType}>
       <div className="vp-foil" aria-hidden="true" />
+      <div className="vp-frame" aria-hidden="true"><Corner at="tl"/><Corner at="tr"/><Corner at="bl"/><Corner at="br"/></div>
       <header className="vp-masthead">
         <div className="vp-est">EST. 2026 · VIRELLE, SOMEWHERE BEAUTIFUL</div>
         <div className="vp-name"><span>The</span> Virelle Post</div>
-        <div className="vp-rule"><Sparkles size={13}/><span /></div>
+        <div className="vp-rule"><span /><img className="vp-foil-star" src="/virelle-post/gold-foil-star.png" alt="" aria-hidden="true"/><span /></div>
+        <div className="vp-motto">Printed by moonlight on the house press</div>
         <div className="vp-dateline">
           <button type="button" onClick={() => browse(1)} disabled={history.length === 0 || currentIndex >= history.length - 1} aria-label="Older edition"><ChevronLeft size={17}/></button>
           <div><strong>{dayLabel(edition.editionDate)}</strong><span>{edition.worldLine} · No. {edition.editionNumber}{edition.editionType === 'late' ? ' · LATE EDITION' : ''}</span></div>
@@ -117,27 +151,35 @@ export function VirellePostHome({ onOpenAppId }: { onOpenAppId: (id: string) => 
       </header>
 
       <section className="vp-lead">
-        <div className="vp-kicker">THE HOUSE LEAD</div>
+        <div className="vp-kicker"><Twinkle/> THE HOUSE LEAD <Twinkle/></div>
         <h1>{edition.lead.headline}</h1>
         <p className="vp-deck">{edition.lead.deck}</p>
         {edition.lead.imageUrl && <figure className="vp-lead-image">
           <img src={edition.lead.imageUrl} alt={edition.lead.imageAlt || ''}/>
           {edition.lead.imageCaption && <figcaption>{edition.lead.imageCaption}</figcaption>}
         </figure>}
-        <div className="vp-byline">BY {edition.lead.byline.toUpperCase()}</div>
+        <div className="vp-byline">BY {edition.lead.byline.replace(/^by\s+/i, '').toUpperCase()}</div>
         <p className="vp-dropcap">{edition.lead.body}</p>
         {edition.lead.pullQuote && <blockquote>“{edition.lead.pullQuote}”</blockquote>}
       </section>
 
-      <section className="vp-section">
-        <h2><span>From Around the House</span></h2>
+      <section className="vp-section vp-house">
+        <Flourish title="From Around the House"/>
         <div className="vp-brief-grid">{edition.briefs.map((story, index) => <Story story={story} key={`${story.headline}-${index}`}/>)}</div>
       </section>
 
-      <section className="vp-section vp-beyond">
-        <h2><span>From Beyond the Veil</span></h2>
-        {edition.beyond.map((story, index) => <Story story={story} key={`${story.headline}-${index}`}/>)}
-      </section>
+      {outside.length > 0 && <section className="vp-section vp-beyond">
+        <Flourish title="From Beyond the Veil"/>
+        {outside.map((story, index) => <Story story={story} key={`${story.headline}-${index}`}/>)}
+      </section>}
+
+      {gossip.length > 0 && <section className="vp-section vp-gossip">
+        <Twinkle className="vp-gossip-twinkle"/>
+        <div className="vp-gossip-kiss" aria-hidden="true">💋</div>
+        <Flourish title="The Powder Room"/>
+        <p className="vp-gossip-intro">Whispers heard behind the fan, sourced on our honor.</p>
+        {gossip.map((story, index) => <Story story={{ ...story, label: story.label?.replace(/^\s*gossip\s*[·:\-–—]?\s*/i, '') || undefined }} key={`${story.headline}-${index}`}/>)}
+      </section>}
 
       <section className="vp-columns">
         <article className="vp-column vp-primary">
@@ -160,6 +202,7 @@ export function VirellePostHome({ onOpenAppId }: { onOpenAppId: (id: string) => 
       </section>}
 
       <footer className="vp-footer">
+        <div className="vp-seal" aria-hidden="true"><span>V</span></div>
         <Newspaper size={16}/><p>{edition.footer}</p>
         <button type="button" onClick={() => void load()} className={loading ? 'is-loading' : ''} aria-label="Refresh edition"><RefreshCw size={15}/></button>
       </footer>

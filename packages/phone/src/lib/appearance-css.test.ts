@@ -56,7 +56,7 @@ test('title header and body sizes override fixed utility sizes across the whole 
 test('user timestamp preferences do not change companion split-message footers', () => {
   const user = buildAppearanceCss({ chat: { user: { avatar: { showTimestamp: false } } } });
   assert.doesNotMatch(user, /appearance-shared-time/);
-  const companion = buildAppearanceCss({ chat: { companions: { companion-a: { avatar: { showTimestamp: false } } } } });
+  const companion = buildAppearanceCss({ chat: { companions: { 'companion-a': { avatar: { showTimestamp: false } } } } });
   assert.match(companion, /appearance-shared-time/);
 });
 
@@ -96,7 +96,7 @@ test('native border styles are not covered by a continuous border texture', () =
 test('separate bubble speakers inherit chat only, not panel colors or blur', () => {
   const css = buildAppearanceCss({ cards: { fill: { color: '#fff' }, blur: 20 }, chat: {
     defaults: { border: { width: 1 } }, user: { fill: { color: '#f00' } },
-    companions: { companion-a: { fill: { color: '#0f0' } }, companion-b: { fill: { color: '#00f' } } },
+    companions: { 'companion-a': { fill: { color: '#0f0' } }, 'companion-b': { fill: { color: '#00f' } } },
   } });
   const blocks = css.split('}');
   const role = (name: string) => blocks.filter(block => block.startsWith(`body [data-appearance-bubble][data-speaker="${name}"]`)).join('}');

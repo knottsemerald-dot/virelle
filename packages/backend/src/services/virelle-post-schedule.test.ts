@@ -11,5 +11,7 @@ describe('daily newspaper press', () => {
     assert.match(prompt, /post publish/);
     assert.match(prompt, /HTTPS source link/);
     assert.match(prompt, /engraving/);
+    assert.match(prompt, /post digest 24/);
+    assert.match(prompt, /GOSSIP/);
   });
 });

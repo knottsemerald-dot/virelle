@@ -76,6 +76,13 @@ test('unsupported file sharing downloads a blob with the real MIME extension', a
   h.saver.clear();
 });
 
+test('standalone iOS web app refuses anchor fallback when file sharing is unavailable so it never traps the screen', async () => {
+  const h = harness({ canShare: () => false, isStandaloneIos: () => true } as Partial<StudioSaveDependencies>);
+  await assert.rejects(h.saver.save('/image.png', 'studio-0003.png'), /Home Screen web app/i);
+  assert.equal(h.shared.length + h.downloads.length, 0);
+  h.saver.clear();
+});
+
 test('native shells use file sharing, never browser anchors', async () => {
   const files: File[] = [];
   const h = harness({ nativeShare: async file => { files.push(file); } });

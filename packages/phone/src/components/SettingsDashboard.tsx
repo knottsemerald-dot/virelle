@@ -1,3 +1,9 @@
+import { makeLogo } from "../lib/nameplate";
+import { SettingsGroup } from "./SettingsGroup";
+import { ClosetCard } from "./ClosetCard";
+import { GlassCard } from "./GlassCard";
+import { TypeCard } from "./TypeCard";
+import { MovingWallpaperRow } from "./MovingWallpaperRow";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   X,
@@ -23,7 +29,7 @@ import Cropper from "react-easy-crop";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { Capacitor } from "@capacitor/core";
 import { AppTheme, ThemeId, ThemeMode, AppSettings, type AppThemePreset, type AppearanceSaveResult } from "../types";
-import { THEMES, themeRadiusPx, withAccentOverride, ACCENT_PALETTES, TYPOGRAPHY_PRESETS, fontStack } from "../lib/theme";
+import { THEMES, themeRadiusPx, activeThemeFor, withAccentOverride, ACCENT_PALETTES, TYPOGRAPHY_PRESETS, fontStack } from "../lib/theme";
 import { APPS, migrateAppIds } from "../lib/apps";
 import { noteColorsForAccent } from '../lib/note-colors';
 import { LockPreview } from "./LockClock";
@@ -44,7 +50,9 @@ import { apiFetch } from "../bytelight";
 import { getProfiles, loadProfiles, saveProfiles } from '../bytelight/profiles';
 import type { VoiceCompanion } from '../lib/voices';
 import { AppearancePreview } from './AppearancePreview';
-import { AppearanceStudio } from './AppearanceStudio';
+import { AssetCloset } from './AssetCloset';
+import { AppearanceDetails } from './AppearanceDetails';
+import { EarlierLooks } from './EarlierLooks';
 import { PushNotificationsPanel } from './PushNotificationsPanel';
 import { subscribeWebPush, unsubscribeWebPush, sendTestPush, webPushSupported } from "../bytelight/push";
 
@@ -68,6 +76,7 @@ interface SettingsDashboardProps {
   theme: AppTheme;
   previewTheme?: AppTheme;
   onPreviewChange: (theme: AppTheme | undefined) => void;
+  onDraftThemeReplace: (theme: AppTheme) => void;
   onThemeReplace: (theme: AppTheme) => Promise<AppearanceSaveResult>;
   onPresetsSave: (presets: AppThemePreset[]) => Promise<void>;
   validatePresets: (presets: AppThemePreset[]) => void;
@@ -82,6 +91,7 @@ interface SettingsDashboardProps {
     settings: Partial<Omit<AppSettings, "theme" | "contacts">>,
   ) => void;
   onClose: () => void;
+  onApply?: () => void;
 }
 
 export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
@@ -89,6 +99,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   previewTheme,
   onPreviewChange,
   onThemeReplace,
+  onDraftThemeReplace,
   onPresetsSave,
   validatePresets,
   syncError,
@@ -100,11 +111,12 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   onThemeChange,
   onSettingsChange,
   onClose,
+  onApply,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const displayTheme = previewTheme ?? theme;
-  const activeTheme = withAccentOverride(THEMES[displayTheme.id] || THEMES["monochrome"], displayTheme.accentOverride, displayTheme.accentPalette);
+  const activeTheme = activeThemeFor(displayTheme);
   const colors = activeTheme[displayTheme.mode];
   const [previewSection, setPreviewSection] = useState('settings');
   const [avatarError, setAvatarError] = useState('');
@@ -136,6 +148,11 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     ? (theme.customColors?.[theme.mode]?.accent || "#888888")
     : colors.accent;
   const [activeTab, setActiveTab] = useState<"appearance" | "profiles" | "data">("appearance");
+  const openAppearanceGroup = useCallback((id: string) => {
+    window.dispatchEvent(new CustomEvent("bytelight-open-settings-group", { detail: id }));
+  }, []);
+  const hasKeys = (value: unknown) => Boolean(value && typeof value === 'object' && Object.keys(value as object).length);
+  const appearance = theme.appearance;
 
   // Cropper state
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
@@ -582,11 +599,42 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
           </div>}
           {activeTab === "appearance" && (
             <>
-              <AppearancePreview theme={displayTheme} companions={companions} section={previewSection} userAvatar={shownAvatar} userRing={appSettings.userAvatarColor} />
-              <AppearanceStudio theme={theme} appSettings={appSettings} companions={companions} colors={colors}
-                onApplyTheme={onThemeReplace} onPresetsSave={onPresetsSave} validatePresets={validatePresets} syncError={syncError} settingsSaving={settingsSaving} onRetrySync={onRetrySync}
-                onPreviewChange={onPreviewChange} onPreviewSectionChange={setPreviewSection} />
+              <div className="flex justify-end" data-theme-editor="">
+                <button type="button" className={cn('rounded-xl border px-3 py-2 text-xs',colors.panelBorder,colors.textMain)} onClick={()=>{
+                  if (!window.confirm('Reset appearance to factory defaults? Fonts, images, saved looks, chats and account settings stay safe. Use Apply Settings to save or Discard to undo.')) return;
+                  onDraftThemeReplace({mode:'dark',id:'cobalt'});
+                  onSettingsChange({fontFamily:'font-sans',fontSize:'medium'});
+                }}>Reset appearance</button>
+              </div>
+              <AppearancePreview theme={displayTheme} companions={companions} section={previewSection} userAvatar={shownAvatar} userRing={appSettings.userAvatarColor} onNavigate={openAppearanceGroup} />
+              <SettingsGroup id="saved-looks" title="Saved looks" summary="Choose or save a look" colors={colors}>
+                <ClosetCard theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} allowImport={!!appSettings.allowLookImport} onAllowImport={(allowLookImport) => onSettingsChange({allowLookImport})} />
+                <AssetCloset colors={colors} />
+                <details><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Earlier saved looks & theme files</summary>
+                  <EarlierLooks theme={theme} presets={appSettings.themePresets || []} onPresetsChange={onPresetsSave} validatePresets={validatePresets} onLoad={onDraftThemeReplace} colors={colors} />
+                </details>
+              </SettingsGroup>
+              <SettingsGroup id="fonts" title="Fonts & text" summary="Typefaces, sizing and text details" customized={hasKeys(theme.type) || hasKeys(appearance?.typography) || Boolean(theme.textOverride)} colors={colors}>
+                <TypeCard theme={theme} legacySystemFont={appSettings.fontFamily} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} />
+                <details><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Text styling</summary><div className="pt-4"><AppearanceDetails category="type" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} /></div></details>
+              </SettingsGroup>
+              <SettingsGroup id="surfaces" title="Cards & glass" summary="Transparency, layers and controls" customized={hasKeys(theme.glass) || hasKeys(appearance?.cards) || hasKeys(appearance?.sectionOverrides)} colors={colors}>
+                <GlassCard theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} roundness={themeRadiusPx(activeTheme.radius)} />
+                <AppearanceDetails category="surfaces" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
+              </SettingsGroup>
+              <SettingsGroup id="bubbles" title="Chat bubbles" summary="Your messages and each companion’s" customized={hasKeys(appearance?.chat)} colors={colors}>
+                <AppearanceDetails category="bubbles" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
+              </SettingsGroup>
+              <SettingsGroup id="wallpaper-details" title="Wallpaper & motion" summary="Moving backgrounds, image styling and animations" customized={Boolean(theme.wallpaper || theme.wallpapers?.length || theme.movingWallpaper) || hasKeys(appearance?.wallpaper) || hasKeys(appearance?.motion)} colors={colors}>
+                <MovingWallpaperRow theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} />
+                <AppearanceDetails category="wallpaper" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
+                <details><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Motion & accessibility</summary><div className="pt-4"><AppearanceDetails category="motion" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} /></div></details>
+              </SettingsGroup>
+              <SettingsGroup id="small-details" title="Icons & details" summary="Icons, dividers and highlights" customized={hasKeys(appearance?.controls) || hasKeys(appearance?.details)} colors={colors}>
+                <AppearanceDetails category="details" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
+              </SettingsGroup>
 
+              <SettingsGroup id="foundation" title="Theme foundation" summary="Light or dark, palette, accent and atmosphere" customized={theme.id !== "cobalt" || theme.mode !== "dark" || Boolean(theme.skin && theme.skin !== "none") || Boolean(theme.accentOverride || theme.accentPalette || theme.fx)} colors={colors}>
               {/* Appearance Mode */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <div className="grid grid-cols-2 gap-4">
@@ -719,66 +767,12 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                 </div>
               </section>
 
-              {/* Typography — BL's five presets, each label wearing its
-                  own heading face */}
-              <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                <h3 className={cn("micro-label", colors.accentText)}>Typography</h3>
-                <div className="flex flex-wrap gap-2">
-                  {TYPOGRAPHY_PRESETS.map((t) => {
-                    const active = theme.typography === t.name;
-                    return (
-                      <button
-                        key={t.name}
-                        onClick={() => onThemeChange({ typography: active ? null : t.name })}
-                        className={cn(
-                          "rounded-xl border px-3 py-2 text-[12px] transition-all",
-                          colors.panelBorder,
-                          active ? cn(colors.textMain, "shadow-md") : cn(colors.textMuted, "opacity-80 hover:opacity-100"),
-                        )}
-                        style={{
-                          fontFamily: fontStack(t.heading),
-                          background: active ? resolvedAccent + "22" : undefined,
-                          borderColor: active ? resolvedAccent : undefined,
-                        }}
-                        title={`${t.heading} / ${t.body} / ${t.mono}`}
-                      >
-                        {t.name}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className={cn("text-[10px]", colors.textMuted)}>
-                  Tap again to hand fonts back to the skin.
-                </p>
-              </section>
-
-              {/* Layout — BL: Roundness */}
-              <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                <h3 className={cn("micro-label", colors.accentText)}>Layout</h3>
-                <div className="flex items-center justify-between">
-                  <span className={cn("text-[12px] font-semibold", colors.textMain)}>Roundness</span>
-                  <span className={cn("text-[11px]", colors.textMuted)}>
-                    {(theme.shapeRadius ?? themeRadiusPx(activeTheme.radius)) <= 6 ? "Sharp" : (theme.shapeRadius ?? themeRadiusPx(activeTheme.radius)) >= 18 ? "Round" : "Soft"}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  step={2}
-                  value={theme.shapeRadius ?? themeRadiusPx(activeTheme.radius)}
-                  onChange={(e) => onThemeChange({ shapeRadius: Number(e.target.value) })}
-                  className="w-full cursor-pointer"
-                  style={{ accentColor: resolvedAccent }}
-                />
-              </section>
-
               {/* Effects — BL: Aura & Glow shape the Cosmos skin; Motion
                   scales its transitions. 100% = default. */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <h3 className={cn("micro-label", colors.accentText)}>Effects</h3>
                 <p className={cn("text-[11px]", colors.textMuted)}>
-                  Aura &amp; Glow are Cosmos-only. Motion works with every skin. Advanced appearance adds individual glow and texture on any skin. Explicit advanced overrides take priority; choose Inherit to follow the base controls again.
+                  Aura &amp; Glow are Cosmos-only. For individual layers, open Cards &amp; glass or Chat bubbles.
                 </p>
                 {theme.skin !== 'cosmos' && <button type="button" onClick={() => onThemeChange({ skin: 'cosmos' })}
                   className={cn('rounded-xl border px-3 py-2 text-xs', colors.panelBorder, colors.textMain)}>Enable Cosmos atmosphere</button>}
@@ -815,6 +809,9 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
               </section>
 
 
+              </SettingsGroup>
+
+              <SettingsGroup id="personal" title="Personal colors & avatar" summary="Your avatar, palette builder and note colors" customized={Boolean(shownAvatar || appSettings.userAvatarColor || theme.customColors || theme.stickyNoteColors)} colors={colors}>
               {/* Your Avatar — the owner's bubble face + ring color, the
                   user-side counterpart of the companion voice avatars */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
@@ -1035,16 +1032,6 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                       >
                         Reset
                       </button>
-                      <button
-                        onClick={onClose}
-                        className="text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-full transition-colors"
-                        style={{
-                          backgroundColor: 'var(--bytelight-text)',
-                          color: 'var(--bytelight-page)',
-                        }}
-                      >
-                        Save
-                      </button>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1180,142 +1167,122 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                 </div>
               </section>
 
+              </SettingsGroup>
+
+              <SettingsGroup id="branding" title="App identity" summary="Logo, names and send button" customized={Boolean(appSettings.appLogo || appSettings.osName || appSettings.groupChatName || appSettings.sendIconId)} colors={colors}>
               {/* App Identity */}
-              <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                <h3 className={cn("micro-label", colors.accentText)}>
-                  App Identity
-                </h3>
-                <div className="flex flex-col gap-6">
-                  <div className="flex items-center gap-4 sm:gap-6">
-                    <div
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-[20px] sm:rounded-[24px] flex items-center justify-center transition-all duration-500 shrink-0"
-                      style={{ backgroundColor: colors.accent }}
-                    >
-                      <Smartphone
-                        className="bytelight-on-accent w-8 h-8 sm:w-10 sm:h-10"
-                        strokeWidth={1.5}
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <input
-                        type="text"
-                        value={appSettings.osName ?? ""}
-                        onChange={(e) =>
-                          onSettingsChange({ osName: e.target.value })
-                        }
-                        className={cn(
-                          "bytelight-field w-full rounded-xl px-3 py-2 focus:outline-none text-lg italic tracking-tight mb-1",
-                          colors.textMain,
-                        )}
-                        placeholder="e.g. Bytelight OS"
-                      />
-                      <p
-                        className={cn(
-                          "text-[10px] sm:text-[11px] leading-relaxed font-medium break-words whitespace-normal text-left",
-                          colors.textMuted,
-                        )}
-                      >
-                        Your personal OS name.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="pt-4">
-                    <h3 className={cn("micro-label mb-3", colors.accentText)}>
-                      Group Chat Name
+                  <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+                    <h3 className={cn("micro-label", colors.accentText)}>
+                      App Identity
                     </h3>
-                    <input
-                      type="text"
-                      value={appSettings.groupChatName ?? ""}
-                      onChange={(e) =>
-                        onSettingsChange({ groupChatName: e.target.value })
-                      }
-                      className={cn(
-                        "bytelight-field w-full rounded-xl px-3 py-2 focus:outline-none text-sm",
-                        colors.textMain,
-                      )}
-                      placeholder="Bytelight"
-                    />
-                    <p
-                      className={cn(
-                        "text-[10px] sm:text-[11px] leading-relaxed font-medium mt-1",
-                        colors.textMuted,
-                      )}
-                    >
-                      Appears at the top of your chat interface.
-                    </p>
-                  </div>
+                    <div className="flex flex-col gap-6">
+                      <div className="flex items-center gap-4 sm:gap-6">
+                        {/* App Identity: tap the square to upload her logo
+                            (centre-cropped, 512px). House setting, not a look. */}
+                        <label
+                          className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-[20px] sm:rounded-[24px] flex items-center justify-center overflow-hidden transition-all duration-500 shrink-0 cursor-pointer"
+                          style={{ backgroundColor: appSettings.appLogo ? "transparent" : colors.accent }}
+                          title={appSettings.appLogo ? "Replace your logo" : "Upload your logo"}
+                        >
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!f) return;
+                              const r = new FileReader();
+                              r.onload = () => {
+                                void makeLogo(typeof r.result === "string" ? r.result : "").then((logo) => {
+                                  if (logo) onSettingsChange({ appLogo: logo });
+                                });
+                              };
+                              r.readAsDataURL(f);
+                            }}
+                          />
+                          {appSettings.appLogo ? (
+                            <img src={appSettings.appLogo} alt="Your logo" className="h-full w-full object-cover" />
+                          ) : (
+                            <Smartphone
+                              className="bytelight-on-accent w-8 h-8 sm:w-10 sm:h-10"
+                              strokeWidth={1.5}
+                            />
+                          )}
+                        </label>
+                        <div className="flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={appSettings.osName ?? ""}
+                            onChange={(e) =>
+                              onSettingsChange({ osName: e.target.value })
+                            }
+                            className={cn(
+                              "bytelight-field w-full rounded-xl px-3 py-2 focus:outline-none text-lg italic tracking-tight mb-1",
+                              colors.textMain,
+                            )}
+                            placeholder="e.g. Bytelight OS"
+                          />
+                          <p
+                            className={cn(
+                              "text-[10px] sm:text-[11px] leading-relaxed font-medium break-words whitespace-normal text-left",
+                              colors.textMuted,
+                            )}
+                          >
+                            Your personal OS name.
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="pt-4">
-                    <h3 className={cn("micro-label mb-4", colors.accentText)}>
-                      System Font
-                    </h3>
-                    <div className="grid grid-cols-3 gap-3">
-                      <button
-                        onClick={() =>
-                          onSettingsChange({ fontFamily: "font-sans" })
-                        }
-                        className={cn(
-                          "flex items-center justify-center p-4 rounded-[24px] border transition-all duration-500 font-sans",
-                          appSettings.fontFamily === "font-sans" ||
-                            !appSettings.fontFamily
-                            ? "bytelight-on-accent border-transparent scale-105"
-                            : `${colors.panelBg} ${colors.panelBorder} ${colors.textMuted} hover:opacity-80`,
+                      {/* Nameplate on Home (top left) and under the lock-screen clock. */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className={cn("text-[12px] font-semibold", colors.textMain)}>Show logo</span>
+                          <Toggle on={appSettings.nameplateLogo !== false} onClick={() => onSettingsChange({ nameplateLogo: appSettings.nameplateLogo === false })} colors={colors} ariaLabel="Show logo on Home and lock screen" />
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className={cn("text-[12px] font-semibold", colors.textMain)}>Show name</span>
+                          <Toggle on={appSettings.nameplateName === true} onClick={() => onSettingsChange({ nameplateName: appSettings.nameplateName !== true })} colors={colors} ariaLabel="Show name on Home and lock screen" />
+                        </div>
+                        <p className={cn("text-[11px]", colors.textMuted)}>
+                          {appSettings.appLogo ? "Tap your logo to replace it. " : "Tap the square to upload your logo. "}
+                          Shows on Home (top left) and under the lock screen clock.
+                        </p>
+                        {appSettings.appLogo && (
+                          <button type="button" onClick={() => onSettingsChange({ appLogo: undefined })} className={cn("rounded-full border px-3 py-1 text-[11px] font-semibold", colors.panelBorder, colors.textMain)}>
+                            Remove logo
+                          </button>
                         )}
-                        style={
-                          appSettings.fontFamily === "font-sans" || !appSettings.fontFamily
-                            ? { background: colors.accent, color: 'var(--bytelight-on-accent)' }
-                            : undefined
-                        }
-                      >
-                        <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                          Sans
-                        </span>
-                      </button>
-                      <button
-                        onClick={() =>
-                          onSettingsChange({ fontFamily: "font-serif" })
-                        }
-                        className={cn(
-                          "flex items-center justify-center p-4 rounded-[24px] border transition-all duration-500 font-serif",
-                          appSettings.fontFamily === "font-serif"
-                            ? "bytelight-on-accent border-transparent scale-105"
-                            : `${colors.panelBg} ${colors.panelBorder} ${colors.textMuted} hover:opacity-80`,
-                        )}
-                        style={
-                          appSettings.fontFamily === "font-serif"
-                            ? { background: colors.accent, color: 'var(--bytelight-on-accent)' }
-                            : undefined
-                        }
-                      >
-                        <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                          Serif
-                        </span>
-                      </button>
-                      <button
-                        onClick={() =>
-                          onSettingsChange({ fontFamily: "font-mono" })
-                        }
-                        className={cn(
-                          "flex items-center justify-center p-4 rounded-[24px] border transition-all duration-500 font-mono",
-                          appSettings.fontFamily === "font-mono"
-                            ? "bytelight-on-accent border-transparent scale-105"
-                            : `${colors.panelBg} ${colors.panelBorder} ${colors.textMuted} hover:opacity-80`,
-                        )}
-                        style={
-                          appSettings.fontFamily === "font-mono"
-                            ? { background: colors.accent, color: 'var(--bytelight-on-accent)' }
-                            : undefined
-                        }
-                      >
-                        <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                          Mono
-                        </span>
-                      </button>
+                      </div>
+
+                      <div className="pt-4">
+                        <h3 className={cn("micro-label mb-3", colors.accentText)}>
+                          Group Chat Name
+                        </h3>
+                        <input
+                          type="text"
+                          value={appSettings.groupChatName ?? ""}
+                          onChange={(e) =>
+                            onSettingsChange({ groupChatName: e.target.value })
+                          }
+                          className={cn(
+                            "bytelight-field w-full rounded-xl px-3 py-2 focus:outline-none text-sm",
+                            colors.textMain,
+                          )}
+                          placeholder="Bytelight"
+                        />
+                        <p
+                          className={cn(
+                            "text-[10px] sm:text-[11px] leading-relaxed font-medium mt-1",
+                            colors.textMuted,
+                          )}
+                        >
+                          Appears at the top of your chat interface.
+                        </p>
+                      </div>
+
                     </div>
-                  </div>
-                </div>
-              </section>
+                  </section>
 
               {/* Send button icon */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
@@ -1367,6 +1334,9 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                 </div>
               </section>
 
+              </SettingsGroup>
+
+              <SettingsGroup id="screens" title="Wallpaper, lock & Home" summary="Atmosphere, lock screen, widgets and dock" customized={Boolean(theme.wallpaper || theme.wallpapers?.length || theme.lockScreenWallpaper || theme.homeWidgets || appSettings.dockAppIds)} colors={colors}>
               {/* Wallpaper */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <div className="flex items-center justify-between">
@@ -1853,10 +1823,14 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                   })}
                 </div>
 
-                {/* Apply Settings + Version */}
-                <div className="pt-4 flex flex-col items-center gap-3">
+              </section>
+              </SettingsGroup>
+
+              {/* Apply Settings stays outside every collapsed group. */}
+              <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+                <div className="flex flex-col items-center gap-3">
                   <button
-                    onClick={onClose}
+                    onClick={onApply ?? onClose}
                     className="w-full py-3 rounded-2xl font-bold text-sm transition-all duration-500 hover:scale-[1.02] active:scale-[0.98]"
                     style={{
                       backgroundColor: colors.accent,

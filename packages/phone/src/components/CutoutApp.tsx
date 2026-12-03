@@ -11,7 +11,7 @@ import { Brush, Check, Crop, Download, Eraser, Eye, EyeOff, ImageUp, Loader2, Pi
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
-import { saveHref } from '../lib/download';
+import { prepareSaveToDevice, saveToDevice } from '../lib/download';
 
 interface CutoutAppProps {
   themeConfig: ThemeConfig;
@@ -1191,14 +1191,14 @@ export function CutoutApp({ themeConfig, themeMode, active = true }: CutoutAppPr
                   {/* Downloading is its own target now that tapping opens the picture —
                       a tap that could mean two things would have to guess which. */}
                   {item.cut && (
-                    <a
-                      href={saveHref(item.url)}
-                      download={item.name.replace(/\.[^.]+$/, '') + '-cutout.png'}
-                      onClick={(e) => e.stopPropagation()}
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); void saveToDevice(item.url, item.name.replace(/\.[^.]+$/, '') + '-cutout.png'); }}
                       className="absolute bottom-1 right-1 rounded-full bg-black/55 p-1 text-white backdrop-blur"
+                      aria-label="Save cutout"
                     >
                       <Download size={11} />
-                    </a>
+                    </button>
                   )}
                   {item.error && (
                     <span className="absolute inset-x-1 bottom-1 rounded bg-red-950/85 px-1 py-0.5 text-[9px] text-red-100">{item.error}</span>
@@ -1449,11 +1449,11 @@ export function CutoutApp({ themeConfig, themeMode, active = true }: CutoutAppPr
                receipt — a filename and some numbers with nothing saying it
                could be tapped. Arrow first, then the words, so the row says
                what it is before it says what it made. */
-            <a
-              href={saveHref(result.url)}
-              download={result.filename}
+            <button
+              type="button"
+              onClick={() => void saveToDevice(result.url, result.filename)}
               className={cn(
-                'mt-2 flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs active:scale-[0.99]',
+                'mt-2 flex w-full text-left items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs active:scale-[0.99]',
                 colors.panelBorder,
                 colors.textMain,
               )}
@@ -1466,7 +1466,7 @@ export function CutoutApp({ themeConfig, themeMode, active = true }: CutoutAppPr
                   {result.colors ? ` · ${result.colors} colours` : ''}
                 </span>
               </span>
-            </a>
+            </button>
           )}
           {result && result.withinBudget === false && (
             <div className={cn('mt-1 text-[11px]', colors.textMuted)}>

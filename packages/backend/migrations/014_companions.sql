@@ -36,9 +36,6 @@ CREATE TABLE IF NOT EXISTS companions (
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Per-thread roster (which companions are seated in a thread). Composite PK so
--- a companion can be seated in a thread at most once; both FKs cascade so a
--- deleted thread or companion drops its roster rows cleanly.
 CREATE TABLE IF NOT EXISTS thread_companions (
   thread_id     TEXT NOT NULL,
   companion_id  TEXT NOT NULL,
@@ -50,14 +47,8 @@ CREATE TABLE IF NOT EXISTS thread_companions (
 CREATE INDEX IF NOT EXISTS idx_thread_companions_companion
   ON thread_companions (companion_id);
 
--- Per-thread default companion (nullable — most threads inherit no default).
--- SQLite has no `ADD COLUMN IF NOT EXISTS`; the db.ts loader wraps this file in
--- a duplicate-column-tolerant try/catch (mirrors the 010/012 idiom).
 ALTER TABLE threads ADD COLUMN default_companion_id TEXT;
 
--- Per-message speaking companion (nullable). NESTstack's per-message `author`,
--- normalised. Additive nullable ADD COLUMN is metadata-only in SQLite (no table
--- rewrite) even though `messages` is byte-light's largest table.
 ALTER TABLE messages ADD COLUMN companion_id TEXT;
 
 -- Idempotently seed the core resident pair on every startup.

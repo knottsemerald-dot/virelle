@@ -255,7 +255,7 @@ export function splitInterleaved<T extends { type: string; content?: string }>(
   return out;
 }
 
-export const AVATAR: Record<SpeakerId | 'user', string> = {
+export const AVATAR: Record<string, string> = {
   'companion-a': '🔷',
   'companion-b': '🔶',
   fallback: '✨',

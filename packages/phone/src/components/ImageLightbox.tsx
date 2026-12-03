@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ZoomIn, ZoomOut, RotateCcw, ChevronLeft, ChevronRight, Download } from 'lucide-react';
-import { saveToDevice } from '../lib/download';
+import { X, ZoomIn, ZoomOut, RotateCcw, ChevronLeft, ChevronRight, Download, Check, Loader2 } from 'lucide-react';
+import { prepareSaveToDevice, saveToDevice } from '../lib/download';
 
 interface ImageLightboxProps {
   src?: string;
@@ -27,6 +27,40 @@ export function ImageLightbox({ src, images, startIndex = 0, alt, onClose }: Ima
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'ready'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const currentSrc = allImages[currentIndex] || '';
+
+  // Pre-warm the displayed image into memory as soon as the viewer opens or swipes
+  // so iOS can open its native Save Image sheet synchronously on the first tap.
+  useEffect(() => {
+    setSaveState('idle');
+    setSaveError(null);
+    if (currentSrc) prepareSaveToDevice(currentSrc);
+  }, [currentSrc]);
+
+  const handleSave = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentSrc || saveState === 'saving') return;
+    setSaveState('saving');
+    setSaveError(null);
+    try {
+      const result = await saveToDevice(currentSrc, undefined, { suppressBanner: true });
+      if (result === 'ready') {
+        setSaveState('ready');
+        return;
+      }
+      if (result === 'shared' || result === 'downloaded') {
+        setSaveState('saved');
+        setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 1800);
+        return;
+      }
+      setSaveState('idle');
+    } catch (err) {
+      setSaveState('idle');
+      setSaveError(err instanceof Error ? err.message : 'Could not save image.');
+    }
+  };
 
   /**
    * Keep the picture under her finger.
@@ -200,12 +234,19 @@ export function ImageLightbox({ src, images, startIndex = 0, alt, onClose }: Ima
             one wired at all. The viewer is where the picture is already big
             and being looked at, so the save says so out loud, in a button. */}
         <button
-          onClick={(e) => { e.stopPropagation(); saveToDevice(allImages[currentIndex]); }}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60"
+          onClick={(e) => { void handleSave(e); }}
+          disabled={saveState === 'saving'}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60 disabled:opacity-60"
           aria-label="Save image"
           title="Save image"
         >
-          <Download size={18} />
+          {saveState === 'saving' ? (
+            <Loader2 size={18} className="animate-spin" />
+          ) : saveState === 'saved' ? (
+            <Check size={18} />
+          ) : (
+            <Download size={18} />
+          )}
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onClose(); }}
@@ -215,6 +256,31 @@ export function ImageLightbox({ src, images, startIndex = 0, alt, onClose }: Ima
           <X size={20} />
         </button>
       </div>
+
+      {saveState === 'ready' && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/20 bg-black/90 px-4 py-2 text-xs text-white shadow-2xl backdrop-blur-md"
+        >
+          <span>Image ready</span>
+          <button
+            type="button"
+            onClick={(e) => { void handleSave(e); }}
+            className="rounded-full bg-white px-3 py-1 font-semibold text-black"
+          >
+            Save to phone
+          </button>
+        </div>
+      )}
+      {saveError && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-red-400/30 bg-black/90 px-4 py-2 text-xs text-red-200 shadow-2xl backdrop-blur-md"
+        >
+          <span className="truncate">{saveError}</span>
+          <button type="button" onClick={() => setSaveError(null)} className="text-white/70">✕</button>
+        </div>
+      )}
 
       {/* Navigation arrows for multiple images */}
       {hasMultiple && currentIndex > 0 && (

@@ -19,7 +19,7 @@ type Tab = 'mind' | 'blocks' | 'selfknowledge' | 'receipts' | 'compactions';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mind', label: 'Mind' },
   { id: 'blocks', label: 'Blocks' },
-  { id: 'selfknowledge', label: 'Self-Knowledge' },
+  { id: 'selfknowledge', label: 'Becoming' },
   { id: 'receipts', label: 'Receipts' },
   { id: 'compactions', label: 'Compactions' },
 ];

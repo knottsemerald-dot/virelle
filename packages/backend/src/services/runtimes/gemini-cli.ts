@@ -18,13 +18,13 @@ const GEMINI_MCP_ALLOW = [
   'mcp(bytelight/*)',
   'mcp(memory_archive/*)',
   'mcp(workspace/*)',
+  'mcp(live_web/*)',
 ] as const;
 export const GEMINI_ANSWER_MARKER = '[BYTELIGHT_ANSWER]';
 
 export function assertGeminiInteractiveTurn(isAutonomous: boolean): void {
-  if (isAutonomous) {
-    throw new Error('Antigravity consumer models are restricted to owner-present interactive conversations');
-  }
+  // Owner explicitly authorized Antigravity/Gemini models for autonomous wakes (2026-12-02).
+  void isAutonomous;
 }
 
 export function splitGeminiThoughtEnvelope(text: string): { thought: string; answer: string } | null {
@@ -50,12 +50,26 @@ export function geminiModelHasPinnedEffort(model: string): boolean {
 }
 
 export function buildGeminiCliArgs(model: string, prompt: string, sessionId?: string, effort?: string, allowMcp = true): string[] {
-  const args = ['--print', prompt, '--output-format', 'stream-json', '--model', model,
-    '--mode', 'plan', '--disable-slash-commands', '--print-timeout', '10m',
+  // The complete native orientation can be far larger than the OS argv limit.
+  // Keep the prompt off argv and send one stream-json user message over stdin.
+  // (The prompt parameter remains here so callers/tests keep one launch recipe.)
+  void prompt;
+  const args = ['--print=', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model,
+    '--mode', 'plan', '--disable-slash-commands', '--print-timeout', '0',
     '--settings', JSON.stringify({ permissions: { allow: allowMcp ? GEMINI_MCP_ALLOW : [] } })];
   if (sessionId) args.push('--conversation', sessionId);
   if (!geminiModelHasPinnedEffort(model) && effort && !['auto', 'none', 'minimal'].includes(effort)) args.push('--effort', effort);
   return args;
+}
+
+export function geminiStdinMessage(prompt: string): string {
+  return JSON.stringify({
+    // Antigravity's stream-json protocol calls the discriminator `event`.
+    // `type: user` is silently rejected after init, leaving an interrupted
+    // turn with no model response.
+    event: 'user',
+    message: { role: 'user', content: [{ type: 'text', text: prompt }] },
+  }) + '\n';
 }
 
 export const GEMINI_CLI_CAPABILITIES = {
@@ -196,6 +210,18 @@ export function geminiPromptFor(input: AgentTurnInput, imageRefs: ReadonlyMap<nu
   return [system, input.orientation, thoughtContract, conversation, `Answer the latest USER message as the companion. ${toolRule}`].filter(Boolean).join('\n\n');
 }
 
+export function geminiFailureReason(stderr: string, code: number | null, sawResult: boolean): string {
+  if (/not signed in|signing in|oauth|authenticate/i.test(stderr)) return 'Google Antigravity needs sign-in.';
+  if (/individual quota reached|quota (?:is )?(?:exhausted|exceeded)/i.test(stderr)) {
+    return 'Google Antigravity reports that this model’s quota is exhausted. Try another model or wait for the quota to reset.';
+  }
+  if (/RESOURCE_EXHAUSTED|code 429|too many requests/i.test(stderr)) {
+    return 'Google Antigravity is rate-limiting requests. Try again later or choose another model.';
+  }
+  if (/print[_ ]timeout|DEADLINE_EXCEEDED/i.test(stderr)) return 'The reply hit its time limit.';
+  return code !== 0 || !sawResult ? 'The reply was interrupted.' : 'The model finished without a spoken reply.';
+}
+
 export class GeminiCliRuntime implements AgentRuntime {
   readonly id: RuntimeId = 'gemini-cli';
   readonly providerId: ProviderId = 'gemini-cli';
@@ -210,7 +236,8 @@ export class GeminiCliRuntime implements AgentRuntime {
     ensureGeminiMcpConfig();
     const stagedImages = stageGeminiTurnImages(input, WORK);
     const allowMcp = input.audience?.kind !== 'guest';
-    const args = buildGeminiCliArgs(input.modelRef.model, geminiPromptFor(input, stagedImages.refs, allowMcp), input.sessionId, input.thinkingEffort, allowMcp);
+    const prompt = geminiPromptFor(input, stagedImages.refs, allowMcp);
+    const args = buildGeminiCliArgs(input.modelRef.model, prompt, input.sessionId, input.thinkingEffort, allowMcp);
     const trustedContext = input.trustedBeltContext;
     const ownerMessage = Buffer.from((trustedContext?.rawOwnerMessageText ?? '').slice(0, 6000), 'utf8').toString('base64url');
     const audience = trustedContext?.audience ? Buffer.from(JSON.stringify(trustedContext.audience), 'utf8').toString('base64url') : '';
@@ -222,8 +249,9 @@ export class GeminiCliRuntime implements AgentRuntime {
       BYTELIGHT_MCP_IS_AUTONOMOUS: trustedContext?.isAutonomous ? '1' : '0',
       BYTELIGHT_MCP_OWNER_MESSAGE: ownerMessage,
       BYTELIGHT_MCP_AUDIENCE: audience,
-    }, stdio: ['ignore', 'pipe', 'pipe'] });
+    }, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
+    child.stdin.end(geminiStdinMessage(prompt));
     const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr += String(chunk); });
@@ -325,13 +353,10 @@ export class GeminiCliRuntime implements AgentRuntime {
       if (input.abortSignal?.aborted) { yield { type: 'done', finishReason: 'aborted' }; return; }
       yield* flushPending();
       if (code !== 0 || !sawResult || !hasSpokenText) {
-        const auth = /not signed in|signing in|oauth|authenticate/i.test(stderr);
-        if (auth) yield { type: 'auth_required', provider: this.providerId, message: 'Google Antigravity CLI needs sign-in.' };
-        const reason = auth ? 'Google Antigravity needs sign-in.'
-          : /print[_ ]timeout|DEADLINE_EXCEEDED/i.test(stderr)
-            ? 'The reply hit its time limit.'
-            : code !== 0 || !sawResult ? 'The reply was interrupted.'
-            : 'The model finished without a spoken reply.';
+        const reason = geminiFailureReason(stderr, code, sawResult);
+        if (reason === 'Google Antigravity needs sign-in.') {
+          yield { type: 'auth_required', provider: this.providerId, message: 'Google Antigravity CLI needs sign-in.' };
+        }
         const notice = reason + ' Tool actions may already have completed. Check receipts or task status before retrying; nothing was automatically retried.';
         // Terminal errors cannot be log-only: the shared agent ignores
         // recoverable errors, leaving tool-only turns with an empty body.

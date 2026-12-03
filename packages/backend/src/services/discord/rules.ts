@@ -53,8 +53,13 @@ export interface UserRule {
   context?: string;
   allowedServers?: string[];
   blockedServers?: string[];
-  trustLevel: 'full' | 'standard' | 'limited';
+  // 'blocked' is never answered, anywhere; a blocked bot is turned away at the gateway.
+  trustLevel: 'full' | 'standard' | 'limited' | 'blocked';
   relationship?: string;
+  /** Added by the house the first time they spoke near us, not by the owner. */
+  auto?: boolean;
+  /** When the house first saw them (ISO). */
+  seenAt?: string;
 }
 
 export interface RulesData {
@@ -229,12 +234,18 @@ export function requiresMention(channelId: string, guildId: string | null, defau
   return gateModeFor(channelId, guildId, defaultRequirement, parentChannelId, ['ignore', 'read-only']) === 'tag-only';
 }
 
-/** No rule = Limited (the operator's call). */
-export type TrustLevel = UserRule['trustLevel'];
+/** No rule = Limited (the operator's call). The levels a person can be answered at. */
+export type TrustLevel = Exclude<UserRule['trustLevel'], 'blocked'>;
 
 export function effectiveTrustLevel(rule: Pick<UserRule, 'trustLevel'> | undefined): TrustLevel {
   const level = rule?.trustLevel;
+  // A blocked rule never gets this far (ruleBlocks); if it did, it reads as the narrowest.
   return level === 'full' || level === 'standard' || level === 'limited' ? level : 'limited';
+}
+
+/** Whether a rule says never to answer this person or bot, anywhere. */
+export function ruleBlocks(rule: Pick<UserRule, 'trustLevel'> | undefined): boolean {
+  return rule?.trustLevel === 'blocked';
 }
 
 /**
@@ -323,4 +334,39 @@ export function reloadRules(data?: RulesData): void {
   for (const [k, v] of Object.entries(d.channels)) channelRules.set(k, v);
   for (const [k, v] of Object.entries(d.users)) userRules.set(k, v);
   console.log(`[Discord Rules] Reloaded: ${serverRules.size} server, ${channelRules.size} channel, ${userRules.size} user rules`);
+}
+
+// --- People who appear on their own ---
+
+/**
+ * The rule the house writes for someone it hears for the first time, or null
+ * when it writes none. It changes nothing about who is answered: a person
+ * with no rule is already treated as Limited, and a bot with no rule is
+ * already turned away, which is what Blocked does. They simply become a name
+ * in the Users list that the owner can raise with one tap.
+ */
+export function autoRuleFor(
+  author: { id: string; name: string; bot: boolean },
+  opts: { ownerUserId: string; existing: UserRule | undefined; now: string },
+): UserRule | null {
+  if (!author.id || opts.existing) return null;
+  if (opts.ownerUserId && author.id === opts.ownerUserId) return null;
+  return {
+    id: author.id,
+    name: author.name || author.id,
+    trustLevel: author.bot ? 'blocked' : 'limited',
+    auto: true,
+    seenAt: opts.now,
+  };
+}
+
+/** Write the auto rule for a first-time speaker. True when one was added. */
+export function noteSeenAuthor(author: { id: string; name: string; bot: boolean }, ownerUserId: string): boolean {
+  ensureRulesLoaded();
+  const rule = autoRuleFor(author, { ownerUserId, existing: userRules.get(author.id), now: new Date().toISOString() });
+  if (!rule) return false;
+  userRules.set(rule.id, rule);
+  setConfig('discord.rules', JSON.stringify(getRulesData()));
+  console.log(`[Discord Rules] New ${author.bot ? 'bot' : 'person'} on the list: ${rule.name} (${rule.trustLevel})`);
+  return true;
 }

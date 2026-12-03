@@ -30,8 +30,10 @@ const day = (value = new Date()) => new Intl.DateTimeFormat('en-CA', {
 }).format(value);
 
 export interface QuestRow { id: string; title: string; task: string; category: LifeCategory; xp: number; bucket: QuestBucket; status: string; scheduledDate: string; createdAt: number; completedAt: number | null; }
+export interface RoomADay { enabled: boolean; rooms: string[]; next: string | null; }
 export interface LifeQuestState {
-  quests: Array<QuestRow & { carried: boolean }>;
+  quests: Array<QuestRow & { carried: boolean; roomADay: boolean }>;
+  roomADay: RoomADay;
   categories: Array<{ id: LifeCategory; points: number; level: number; current: number; needed: number }>;
   totalXp: number;
   pendingRewards: PendingReward[];
@@ -42,7 +44,13 @@ export interface LifeQuestStore {
   add(drafts: unknown[]): LifeQuestState;
   change(id: string, action: unknown, patch: unknown): LifeQuestState;
   chooseReward(id: string, choiceId: unknown): LifeQuestState;
+  setRooms(body: unknown): LifeQuestState;
 }
+
+/** One Room a Day: one room per day reset to livable, as a 20 XP Dominion main
+ *  quest. An unfinished room simply carries; a new room never piles on top of
+ *  it, and skipping one costs nothing. */
+const ROOM_TASK = 'Reset to livable: floors, trash, dishes, main surfaces. Music, bribes and doing it badly all count.';
 
 const DIGITAL_REWARDS: Record<LifeCategory, Array<[string,string]>> = {
   artistry: [['The Rose-Ink Sigil','A collectible Artistry sigil for your Reward Vault.'],['Maker of Impossible Things','A title earned for creating when nothing demanded it.'],['Example Spark','A permanent extra shimmer attached to Artistry in your collection.']],
@@ -80,21 +88,49 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
     questId TEXT PRIMARY KEY, category TEXT NOT NULL, points INTEGER NOT NULL,
     createdAt INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS life_room_a_day (
+    id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL DEFAULT 0,
+    rooms TEXT NOT NULL DEFAULT '[]', idx INTEGER NOT NULL DEFAULT 0,
+    lastDate TEXT, questId TEXT
+  );
   CREATE TABLE IF NOT EXISTS life_quest_rewards (
     id TEXT PRIMARY KEY, category TEXT NOT NULL, level INTEGER NOT NULL,
     choices TEXT NOT NULL, chosen TEXT, createdAt INTEGER NOT NULL, chosenAt INTEGER,
     UNIQUE(category, level)
   );`);
-  const present = (q: QuestRow) => ({ ...q, carried: q.status === 'active' && q.scheduledDate < day() });
+  type RoomRow = { enabled: number; rooms: string; idx: number; lastDate: string | null; questId: string | null };
+  const roomRow = () => (db.prepare('SELECT enabled, rooms, idx, lastDate, questId FROM life_room_a_day WHERE id=1').get() as RoomRow | undefined)
+    ?? { enabled: 0, rooms: '[]', idx: 0, lastDate: null, questId: null };
+  const roomList = (r: RoomRow) => { try { const v = JSON.parse(r.rooms); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
+  const ensureRoom = () => {
+    const r = roomRow();
+    const rooms = roomList(r);
+    const today = day();
+    if (!r.enabled || rooms.length === 0 || r.lastDate === today) return;
+    if (r.questId) {
+      const open = db.prepare("SELECT 1 FROM life_quests WHERE id=? AND status='active'").get(r.questId);
+      if (open) return; // yesterday's room is still waiting; it just carries
+    }
+    const room = rooms[r.idx % rooms.length];
+    const id = randomUUID();
+    db.prepare("INSERT INTO life_quests(id,title,task,category,xp,bucket,status,scheduledDate,createdAt) VALUES (?,?,?,'dominion',20,'main','active',?,?)")
+      .run(id, `Room of the Day: ${room}`, ROOM_TASK, today, Date.now());
+    db.prepare('UPDATE life_room_a_day SET idx=?, lastDate=?, questId=? WHERE id=1').run((r.idx + 1) % rooms.length, today, id);
+  };
+  const present = (q: QuestRow, roomId: string | null) => ({ ...q, carried: q.status === 'active' && q.scheduledDate < day(), roomADay: q.id === roomId });
   const state = () => {
-    const quests = (db.prepare("SELECT * FROM life_quests WHERE status='active' AND scheduledDate<=? ORDER BY CASE bucket WHEN 'main' THEN 0 ELSE 1 END, createdAt, rowid").all(day()) as QuestRow[]).map(present);
+    ensureRoom();
+    const rr = roomRow();
+    const roomRooms = roomList(rr);
+    const quests = (db.prepare("SELECT * FROM life_quests WHERE status='active' AND scheduledDate<=? ORDER BY CASE bucket WHEN 'main' THEN 0 ELSE 1 END, createdAt, rowid").all(day()) as QuestRow[]).map((q) => present(q, rr.questId));
     const rows = db.prepare('SELECT category, COALESCE(SUM(points),0) points FROM life_quest_xp GROUP BY category').all() as { category: LifeCategory; points: number }[];
     const by = new Map(rows.map(r => [r.category, r.points]));
     const categories = LIFE_CATEGORIES.map(id => { const points = by.get(id) ?? 0; return { id, points, ...categoryLevel(points) }; });
     const rewardRows = db.prepare('SELECT * FROM life_quest_rewards ORDER BY createdAt DESC').all() as Array<{id:string;category:LifeCategory;level:number;choices:string;chosen:string|null;chosenAt:number|null}>;
     const pendingRewards: PendingReward[] = rewardRows.filter(r=>!r.chosen).map(r=>({id:r.id,category:r.category,level:r.level,choices:(JSON.parse(r.choices) as RewardChoice[]).map((c,i)=>({id:c.id,mark:['✦','☾','❧'][i]}))}));
     const collection: EarnedReward[] = rewardRows.filter(r=>r.chosen).map(r=>{const choices=JSON.parse(r.choices) as RewardChoice[];const choice=choices.find(c=>c.id===r.chosen)!;return {...choice,vaultId:r.id,category:r.category,level:r.level,chosenAt:r.chosenAt!};});
-    return { quests, categories, totalXp: categories.reduce((n, c) => n + c.points, 0), pendingRewards, collection };
+    const roomADay: RoomADay = { enabled: !!rr.enabled, rooms: roomRooms, next: roomRooms.length ? roomRooms[rr.idx % roomRooms.length] : null };
+    return { quests, categories, totalXp: categories.reduce((n, c) => n + c.points, 0), pendingRewards, collection, roomADay };
   };
   const get = (id: string) => {
     const row = db.prepare('SELECT * FROM life_quests WHERE id=?').get(id) as QuestRow | undefined;
@@ -111,6 +147,8 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
     }),
     change: db.transaction((id: string, action: unknown, patch: any) => {
       const q = get(id);
+      // Clearing or skipping today's room ends rooms for today.
+      if ((action === 'complete' || action === 'delete') && roomRow().questId === id) db.prepare('UPDATE life_room_a_day SET lastDate=? WHERE id=1').run(day());
       if (action === 'complete') {
         if (q.status !== 'active') return state();
         const before = db.prepare('SELECT COALESCE(SUM(points),0) points FROM life_quest_xp WHERE category=?').get(q.category) as {points:number};
@@ -126,6 +164,19 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
         const next = validDraft({ title: patch?.title ?? q.title, task: patch?.task ?? q.task, category: patch?.category ?? q.category, xp: patch?.xp ?? q.xp });
         db.prepare('UPDATE life_quests SET title=?, task=?, category=?, xp=? WHERE id=?').run(next.title, next.task, next.category, next.xp, id);
       } else throw new QuestError('Unknown quest action.');
+      return state();
+    }),
+    setRooms: db.transaction((body: unknown) => {
+      const b = (body ?? {}) as { enabled?: unknown; rooms?: unknown };
+      const cur = roomRow();
+      let rooms = roomList(cur);
+      if (b.rooms !== undefined) {
+        if (!Array.isArray(b.rooms) || b.rooms.length < 1 || b.rooms.length > 20) throw new QuestError('List between 1 and 20 rooms.');
+        rooms = b.rooms.map((x) => clean(x, 40, 'a room name'));
+      }
+      const enabled = b.enabled === undefined ? !!cur.enabled : !!b.enabled;
+      db.prepare(`INSERT INTO life_room_a_day(id,enabled,rooms,idx,lastDate,questId) VALUES (1,?,?,0,NULL,NULL)
+        ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, rooms=excluded.rooms`).run(enabled ? 1 : 0, JSON.stringify(rooms));
       return state();
     }),
     chooseReward: db.transaction((id: string, choiceId: unknown) => {

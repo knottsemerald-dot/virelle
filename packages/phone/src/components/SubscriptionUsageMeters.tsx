@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
+import { geminiAllowanceStatus } from './gemini-allowance-status';
 
 interface ClaudeLimitRow {
   kind: string;
@@ -142,6 +143,8 @@ export function SubscriptionUsageMeters({ themeConfig, themeMode }: Subscription
   const [codex, setCodex] = useState<CodexUsage | null>(null);
   const [codexError, setCodexError] = useState<string | null>(null);
   const [gemini, setGemini] = useState<GeminiUsage | null>(null);
+  const [geminiChecks, setGeminiChecks] = useState(0);
+  const [geminiChecking, setGeminiChecking] = useState(true);
   const [geminiError, setGeminiError] = useState<string | null>(null);
   const [zai, setZai] = useState<ZaiUsage | null>(null);
   const [zaiError, setZaiError] = useState<string | null>(null);
@@ -242,20 +245,6 @@ export function SubscriptionUsageMeters({ themeConfig, themeMode }: Subscription
     })();
     (async () => {
       try {
-        const res = await apiFetch('/api/usage/gemini');
-        const data = await res.json().catch(() => null) as (Partial<GeminiUsage> & { error?: unknown }) | null;
-        if (cancelled) return;
-        if (!res.ok) throw new Error(typeof data?.error === 'string' && data.error ? data.error : `load failed (${res.status})`);
-        if (!Array.isArray(data?.groups)) { setGeminiError(WAITING_NOTE); return; }
-        const groups = data.groups.filter((group) => group && typeof group.name === 'string' && Array.isArray(group.buckets));
-        setGemini({ groups, capturedAt: typeof data.capturedAt === 'string' ? data.capturedAt : new Date().toISOString() });
-        setGeminiError(null);
-      } catch (err) {
-        if (!cancelled) setGeminiError(err instanceof Error ? err.message : 'Gemini usage unavailable.');
-      }
-    })();
-    (async () => {
-      try {
         const res = await apiFetch('/api/usage/codex');
         const data = await res.json().catch(() => null) as (Partial<CodexUsage> & { hasCredits?: unknown; creditsBalance?: unknown; creditsUnlimited?: unknown; error?: unknown }) | null;
         if (cancelled) return;
@@ -290,6 +279,29 @@ export function SubscriptionUsageMeters({ themeConfig, themeMode }: Subscription
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setGeminiChecking(true);
+    setGeminiError(null);
+    (async () => {
+      try {
+        const url = geminiChecks ? '/api/usage/gemini?refresh=1' : '/api/usage/gemini';
+        const res = await apiFetch(url, { cache: 'no-store', signal: controller.signal });
+        const data = await res.json() as Partial<GeminiUsage>;
+        if (!res.ok || !Array.isArray(data?.groups) || !data.groups.length
+          || typeof data.capturedAt !== 'string' || !Number.isFinite(Date.parse(data.capturedAt))) {
+          throw new Error('No quota reading');
+        }
+        if (!controller.signal.aborted) setGemini({ groups: data.groups, capturedAt: data.capturedAt });
+      } catch {
+        if (!controller.signal.aborted) setGeminiError('Could not check Gemini allowance. Try again.');
+      } finally {
+        if (!controller.signal.aborted) setGeminiChecking(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [geminiChecks]);
+
   const extraOn = claude ? (claude.extraUsage ? claude.extraUsage.enabled : claude.extraUsageEnabled) : false;
 
   return (
@@ -319,11 +331,29 @@ export function SubscriptionUsageMeters({ themeConfig, themeMode }: Subscription
         <div className={cn('text-[11px] font-bold uppercase tracking-[0.12em] mb-2', colors.textMuted)}>
           Gemini · Antigravity usage
         </div>
+        <button type="button" disabled={geminiChecking}
+          onClick={() => { setGeminiChecking(true); setGeminiChecks((n) => n + 1); }}
+          className={cn('mb-2 min-h-11 rounded-xl border px-3 text-sm font-semibold disabled:opacity-60', colors.panelBorder, colors.textMain)}>
+          {geminiChecking ? 'Checking Gemini allowance…' : 'Check Gemini allowance'}
+        </button>
+        <div role="status" className={cn('text-[11px] mb-2', colors.textMuted)}>
+          {geminiError ? `${geminiError}${gemini ? ' Showing the last reading.' : ''}` : null}
+        </div>
         {gemini ? (
           <div className="space-y-3">
-            {gemini.groups.map((group) => (
+            {gemini.groups.map((group) => {
+              const isGemini = group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
+              const status = geminiAllowanceStatus(group.buckets);
+              return (
               <div key={group.name}>
                 <div className={cn('text-xs font-semibold mb-1.5', colors.textMain)}>{group.name}</div>
+                {isGemini && !geminiError && !geminiChecking && status.state !== 'unknown' ? (
+                  <div role="status" className={cn('text-sm font-semibold mb-2', colors.textMain)}>
+                    {status.state === 'available' ? 'Gemini allowance available'
+                      : status.resetsAt ? `Allowance used up · estimated reset ${formatReset(status.resetsAt)}`
+                        : 'Allowance used up at last check'}
+                  </div>
+                ) : null}
                 <div className="space-y-2">
                   {group.buckets.map((bucket) => (
                     <div key={bucket.id}>
@@ -332,16 +362,19 @@ export function SubscriptionUsageMeters({ themeConfig, themeMode }: Subscription
                       </div>
                       <div className={cn('text-[11px]', colors.textMain)}>
                         {bucket.label} · {Math.round(bucket.remainingPercent)}% remaining
-                        {bucket.resetsAt ? <span className={cn('ml-1', colors.textMuted)}>· resets {formatReset(bucket.resetsAt)}</span> : null}
+                        {bucket.resetsAt && Date.parse(bucket.resetsAt) > 0 ? <span className={cn('ml-1', colors.textMuted)}>· resets {formatReset(bucket.resetsAt)}</span> : null}
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
-            ))}
-            <div className={cn('text-[10px]', colors.textMuted)}>Subscription quota · zero tokens used to refresh</div>
+              );
+            })}
+            <div className={cn('text-[10px]', colors.textMuted)}>
+              Last checked {formatReset(gemini.capturedAt)} · No chat message sent
+            </div>
           </div>
-        ) : <p className={cn('text-[10px] italic', colors.textMuted)}>{geminiError || 'Loading…'}</p>}
+        ) : null}
       </div>
       <div data-appearance-card="" className={cn('rounded-2xl border p-3 mb-3', colors.panelBg, colors.panelBorder)}>
         <div className={cn('text-[11px] font-bold uppercase tracking-[0.12em] mb-2', colors.textMuted)}>

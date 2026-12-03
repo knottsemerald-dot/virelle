@@ -4,8 +4,10 @@ import { DiscordService } from '../services/discord/index.js';
 import type { AgentService } from '../services/agent.js';
 import { getDiscordConfig, getAllowedUsers, getAllowedGuilds, getActiveChannels } from '../services/discord/config.js';
 import { getRulesData, saveRules } from '../services/discord/rules.js';
+import { getDiscordRouting, setDiscordRouting, getOwnThreadChannels, setOwnThreadChannels, DISCORD_ROUTINGS, type DiscordRouting } from '../services/discord/routing.js';
 import type { ServerRule, ChannelRule, UserRule, RulesData } from '../services/discord/rules.js';
 import { registry } from '../services/registry.js';
+import { shareWithInternal } from '../internal-server.js';
 
 export function createDiscordRoutes(): Router {
   const router = Router();
@@ -28,6 +30,18 @@ export function createDiscordRoutes(): Router {
     }
   });
 
+  // Servers and their rooms by name, for the tab's pickers. Empty while the
+  // gateway is off: the tab falls back to showing ids.
+  router.get('/discord/directory', (req, res) => {
+    try {
+      const discordService = req.app.locals.discordService as DiscordService | null;
+      res.json({ guilds: discordService?.listDirectory() ?? [] });
+    } catch (error) {
+      console.error('Error reading the Discord directory:', error);
+      res.status(500).json({ error: 'Failed to read the Discord directory' });
+    }
+  });
+
   router.post('/discord/toggle', async (req, res) => {
     try {
       const { enabled } = req.body as { enabled: boolean };
@@ -46,6 +60,7 @@ export function createDiscordRoutes(): Router {
         const service = new DiscordService(agentService, registry);
         await service.start();
         req.app.locals.discordService = service;
+        shareWithInternal('discordService', service);
         setConfig('discord.enabled', 'true');
         console.log('[Discord] Gateway enabled via settings toggle');
         res.json({ success: true, message: 'Discord gateway started' });
@@ -55,6 +70,7 @@ export function createDiscordRoutes(): Router {
         if (service) {
           await service.stop();
           req.app.locals.discordService = null;
+          shareWithInternal('discordService', null);
         }
         setConfig('discord.enabled', 'false');
         console.log('[Discord] Gateway disabled via settings toggle');
@@ -131,6 +147,8 @@ export function createDiscordRoutes(): Router {
         allowedUsers: [...getAllowedUsers()],
         allowedGuilds: [...getAllowedGuilds()],
         activeChannels: [...getActiveChannels()],
+        routing: getDiscordRouting(),
+        ownThreadChannels: getOwnThreadChannels(),
       });
     } catch (error) {
       console.error('Error fetching Discord settings:', error);
@@ -182,6 +200,15 @@ export function createDiscordRoutes(): Router {
         }
       }
 
+      if (typeof body.routing === 'string' && DISCORD_ROUTINGS.includes(body.routing as DiscordRouting)) {
+        setDiscordRouting(body.routing as DiscordRouting);
+        updated++;
+      }
+      if (Array.isArray(body.ownThreadChannels)) {
+        setOwnThreadChannels(body.ownThreadChannels.filter((v): v is string => typeof v === 'string'));
+        updated++;
+      }
+
       // Return current state after update
       const config = getDiscordConfig();
       res.json({
@@ -191,6 +218,8 @@ export function createDiscordRoutes(): Router {
         allowedUsers: [...getAllowedUsers()],
         allowedGuilds: [...getAllowedGuilds()],
         activeChannels: [...getActiveChannels()],
+        routing: getDiscordRouting(),
+        ownThreadChannels: getOwnThreadChannels(),
       });
     } catch (error) {
       console.error('Error updating Discord settings:', error);

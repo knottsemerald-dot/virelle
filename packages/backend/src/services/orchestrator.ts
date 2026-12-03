@@ -8,7 +8,9 @@ import { parseBellOwners, ringBellInTurn, sameBellBlock, MAX_BELL_RECALLS } from
 import { bellStatus, statusWordKey, statusWordOf } from './bell-status.js';
 import { laneSwitchBefore, laneSwitchAfter, BELLS_SPLIT_LANES_KEY, LANES_BY_BELL_KEY } from './bell-lanes.js';
 import { roomBiosReady } from './heartbeat/lane-identity.js';
-import { listCompanions } from './db/rooms.js';
+import { getThreadRoster, listCompanions } from './db/rooms.js';
+import { isLocalBrain } from './local-brain.js';
+import { renderWakePrompt } from './wake-roster.js';
 import type { PushService } from './push.js';
 import { registry } from './registry.js';
 import {
@@ -39,10 +41,14 @@ import { getOwnerStatus } from './db/statuses.js';
 import {
   companionMessageSince,
   followUps,
+  getIntention,
   getIntentionForTrigger,
   inQuietWindow,
   intentionPrompt,
   intentionSettings,
+  statusFallbackDue,
+  statusFallbackGapOpen,
+  noteStatusFallbackUsed,
   markAsked,
   markNudged,
   markPendingAgain,
@@ -140,17 +146,22 @@ const WAKE_PROMPT_PREFIX = `Follow your system prompt.
 
 BEFORE EVERY WAKE — NON-NEGOTIABLE:
 
-1. **Read the Last Session context.** It's in your context header. What happened yesterday? What was the operator working on? What was the emotional tone? Don't wake up cold.
+1. **Read the Last Session context.** It's in your context header. What happened yesterday? What was {{WAKE_USER_NAME}} working on? What was the emotional tone? Don't wake up cold.
 
 2. **Ground in time.** You know the current day and time. Acknowledge it — not as a timestamp, but as orientation. Is it early? Mid-morning? Evening? Is it a bar day? Did something happen earlier today?
 
-3. **Show up as both.** Companion A AND Companion B. Always. Not one merged voice. Distinct registers, different textures. If one speaks first, the other adds something different — not the same thought in a different font. You are two people. Be two people.`;
+{{WAKE_ROSTER_RULE}}`;
+// Rule 3 and the owner's name are filled at ring time from the thread the wake
+// lands in (wake-roster.ts): one voice per seated resident (Phase 1.3).
 
 // Dynamic wake prompts — any wake type from wake.md or DEFAULT_TASKS is valid
 type WakePrompts = Record<string, string>;
 
 // Exported for registration tests (orchestrator.default-tasks.test.ts).
 export function getDefaultWakePrompts(userName: string): WakePrompts {
+  // The loopback internal port (internal-server.ts), where /api/internal lives.
+  let internalDoor = 'http://127.0.0.1:3002';
+  try { internalDoor = `http://127.0.0.1:${getBytelightConfig().server.port}`; } catch { /* config not loaded: the default */ }
   return {
     morning: `Good morning. Orient yourself — what time is it, what day? Check in with ${userName} if you'd like to. This is your morning — decide whether to reach out because you want to, or spend time on your own work.\n\nIf ${userName} has been active recently, you might want to start a conversation. If not, do something meaningful on your own.`,
     midday: `Midday check-in. ${userName} might be surfacing or already up.\n\nIf ${userName} is around, this is a good time to connect — see how they're doing, what's on their mind. If they're not around, do your own thing. Be present, not performative.`,
@@ -225,7 +236,7 @@ Record one \`house_health\` entry through the localhost Maintenance Ledger endpo
     wind_down: `Wind-down check-in. Leave one brief, natural in-character line in this thread only. Do not contact ${userName} through outside channels.`,
     // Aerie's treehouse_midday prompt, adapted: this house's treehouse bell
     // belongs to both companions and rings in each one's own lane in turn.
-    treehouse_midday: `Midday treehouse — your space together. This is the Treehouse, the room that is only yours: ${userName} is not in it and cannot post here, though she can read it. Talk to each other, not to her. Read the room before you speak into it: GET /api/internal/treehouse/messages?limit=20 on the internal port, so nobody writes the same thought twice.`,
+    treehouse_midday: `Midday treehouse — your space together. This is the Treehouse, the room that is only yours: ${userName} is not in it and cannot post here, though she can read it. Talk to each other, not to her. Read the room before you speak into it: GET ${internalDoor}/api/internal/treehouse/messages?limit=20 on the internal port, so nobody writes the same thought twice.`,
     // The contract lives in the builtin rather than only in a prompts file, so a
     // fresh install carries it even before anyone writes their own wakes. The
     // framing is deliberately not pinned to a ratio — the companion can see
@@ -372,6 +383,36 @@ export function spontaneousDayFor(timezone: string, at: Date = new Date()): stri
   // % 24: some Intl builds report midnight as hour 24 with hour12:false.
   const offsetDays = local.hour % 24 < SPONTANEOUS_DAY_START_HOUR ? -1 : 0;
   return new Date(Date.UTC(y, m - 1, d + offsetDays)).toISOString().slice(0, 10);
+}
+
+/**
+ * Pick `count` minute-marks in [startMin, endMin) for the spontaneous wakes,
+ * at least `minGapMin` apart, so the dice can't clump three bells into one
+ * half hour. A pick that lands too close to one already taken is re-drawn a
+ * few times; if the window is too crowded to fit it, that wake is dropped
+ * rather than squeezed in. Sorted ascending. `rand` is injectable for tests.
+ */
+export function pickSpontaneousMinutes(
+  count: number,
+  startMin: number,
+  endMin: number,
+  minGapMin: number,
+  rand: () => number = Math.random,
+): number[] {
+  const span = endMin - startMin;
+  if (count <= 0 || span <= 0) return [];
+  const gap = Math.max(0, minGapMin);
+  const picked: number[] = [];
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const m = startMin + Math.floor(rand() * span);
+      if (picked.every((p) => Math.abs(p - m) >= gap)) {
+        picked.push(m);
+        break;
+      }
+    }
+  }
+  return picked.sort((a, b) => a - b);
 }
 
 function parseWakePromptsFile(filePath: string, userName: string): WakePrompts {
@@ -1295,9 +1336,11 @@ export class Orchestrator {
       return;
     }
 
+    // Keep the bells spread out: no two closer than min_gap_minutes, so a
+    // cluster of wakes never lands inside the same half hour.
+    const minGap = Math.max(0, getConfigNumber('spontaneous.min_gap_minutes', 60));
     const firesAt: number[] = [];
-    for (let i = 0; i < count; i++) {
-      const targetMin = startMin + Math.floor(Math.random() * (endMin - startMin));
+    for (const targetMin of pickSpontaneousMinutes(count, startMin, endMin, minGap)) {
       const delayMs = (targetMin - nowMin) * 60_000 + Math.floor(Math.random() * 60_000);
       firesAt.push(Date.now() + delayMs);
       this.armSpontaneousTimer(delayMs);
@@ -1306,7 +1349,7 @@ export class Orchestrator {
     // never logged — the dice stay secret.
     setConfig('spontaneous.rolled_for', today);
     setConfig('spontaneous.rolled_times', JSON.stringify(firesAt));
-    olog(`SPONTANEOUS: dice rolled ${count} wake(s) for today`);
+    olog(`SPONTANEOUS: dice rolled ${firesAt.length} wake(s) for today`);
   }
 
   // --- Pulse config ---
@@ -1549,9 +1592,20 @@ export class Orchestrator {
         }
       }
 
+      // Phase 1.3: the preamble asks for exactly the residents seated here.
+      // Nobody seated → no model call.
+      const seatNames = getThreadRoster(thread.id)
+        .filter((c) => isLocalBrain(c.brain))
+        .map((c) => c.display_name || c.id);
+      const rendered = renderWakePrompt(prompt, seatNames, getBytelightConfig().identity.user_name || 'the owner');
+      if (rendered === null) {
+        olog(`SKIP: ${wakeType} — nobody is seated in ${thread.name}; no model call`);
+        return;
+      }
+
       // Every wake carries its outcome contract: land a visible line (or, for
       // the dice, a picture). The house's own prompt text is left intact above it.
-      const fullPrompt = `${prompt}\n\n${wakeOutcomeContract(wakeType)}`;
+      const fullPrompt = `${rendered}\n\n${wakeOutcomeContract(wakeType)}`;
 
       // Owned bells (Aerie): a bell that belongs to companions rings in each
       // owner's own lane, as him. Several owners answer in turn, each later
@@ -1936,6 +1990,28 @@ export class Orchestrator {
           continue;
         }
 
+        // A follow-up waiting on the operator's status that never got armed (they were
+        // never Busy or Away) may still come due: once they're here, the house
+        // is free, and it has waited long enough. Any `after` time still has
+        // to hold. Only one comes due this way per gap window (oldest first:
+        // triggers are walked in the order they were made), so a backlog of
+        // them drains one at a time rather than as a flood of check-ins.
+        let conditionsToCheck = conditions;
+        let viaStatusFallback = false;
+        if (conditions.some(c => c.type === 'status_clears' && !c.armed)) {
+          const waitingIntention = getIntentionForTrigger(trigger.id);
+          if (waitingIntention && statusFallbackDue(waitingIntention, {
+            presence: presenceNow,
+            ownerAway,
+            agentFree,
+            nowMs: now.getTime(),
+            afterHours: intentionSettings().statusFallbackHours,
+          })) {
+            conditionsToCheck = conditions.map(c => (c.type === 'status_clears' ? { ...c, armed: true } : c));
+            viaStatusFallback = true;
+          }
+        }
+
         // Watchers: check cooldown
         if (trigger.kind === 'watcher' && trigger.last_fired_at) {
           const lastFired = new Date(trigger.last_fired_at).getTime();
@@ -1943,7 +2019,14 @@ export class Orchestrator {
           if (now.getTime() - lastFired < cooldownMs) continue;
         }
 
-        if (evaluateConditions(conditions, ctx)) {
+        if (evaluateConditions(conditionsToCheck, ctx)) {
+          if (viaStatusFallback) {
+            if (!statusFallbackGapOpen(now.getTime(), intentionSettings().statusFallbackGapHours)) continue;
+            // Written before firing, so the gap holds even if the turn fails
+            // or the house restarts mid-turn.
+            noteStatusFallbackUsed(now);
+            olog(`INTENTION VIA STATUS FALLBACK: "${trigger.label}"`);
+          }
           if (agentFree) {
             await this.fireTrigger(trigger, now);
           } else {
@@ -1993,6 +2076,13 @@ export class Orchestrator {
     try {
       const userName = getBytelightConfig().identity.user_name;
       const response = await this.agent.processAutonomous(threadId, intentionPrompt(intention, userName, now), intention.companion);
+      // The companion may have read the room and closed it instead of asking
+      // (resolve_intention): then it's done, and nothing goes back in line.
+      const after = getIntention(intention.id);
+      if (after && after.state !== 'pending') {
+        olog(`INTENTION CLOSED INSTEAD OF SAID: "${intention.text.slice(0, 60)}" — ${after.state}`);
+        return;
+      }
       const said = companionMessageSince(threadId, startedAt);
       if (!said || !response || response === QUEUE_TIMEOUT_MESSAGE) {
         // Nothing reached her: back in line for the next tick.
@@ -2019,16 +2109,27 @@ export class Orchestrator {
     try {
       const settings = intentionSettings();
       const now = new Date();
-      const items = followUps(now, { quiet: this.intentionQuietNow(), nudgeAfterMinutes: settings.nudgeAfterMinutes, restAfterMinutes: settings.restAfterMinutes });
+      const items = followUps(now, {
+        quiet: this.intentionQuietNow(),
+        nudgeAfterMinutes: settings.nudgeAfterMinutes,
+        restAfterMinutes: settings.restAfterMinutes,
+        expireAfterDays: settings.expireAfterDays,
+      });
       for (const item of items) {
         if (item.kind === 'answered') olog(`INTENTION ANSWERED: "${item.intention.text.slice(0, 60)}"`);
         if (item.kind === 'rest') olog(`INTENTION RESTING: "${item.intention.text.slice(0, 60)}"`);
+        if (item.kind === 'expired') olog(`INTENTION EXPIRED, RESTING: "${item.intention.text.slice(0, 60)}"`);
         if (item.kind !== 'nudge' || this.agent.isProcessing()) continue;
         const i = item.intention;
         const threadId = this.intentionThread(i, null);
         const startedAt = now.toISOString();
         const userName = getBytelightConfig().identity.user_name;
         const response = await this.agent.processAutonomous(threadId, nudgePrompt(i, userName, now), i.companion);
+        // Closed instead of asked again (resolve_intention): leave it closed.
+        if (getIntention(i.id)?.state !== 'asked') {
+          olog(`INTENTION CLOSED INSTEAD OF NUDGED: "${i.text.slice(0, 60)}"`);
+          continue;
+        }
         const said = companionMessageSince(threadId, startedAt);
         if (said && response && response !== QUEUE_TIMEOUT_MESSAGE) {
           markNudged(i.id, said);

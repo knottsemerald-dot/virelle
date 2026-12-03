@@ -6,8 +6,8 @@ import { SpeakerBubbles, SpeakerSegmentStack, type RosterFace } from '../compone
 import type { ThemeColors, ThemeConfig } from './theme';
 
 const roster: RosterFace[] = [
-  { slug: 'companion-a', display_name: 'Companion A', avatar_url: '/companion-a.png', color: '#123456', emoji: '🦇' },
-  { slug: 'companion-b', display_name: 'Companion B', avatar_url: '/companion-b.png', color: '#654321', emoji: '🦆' },
+  { slug: 'companion-a', display_name: 'Ivy', avatar_url: '/ivy.png', color: '#123456', emoji: '🦇' },
+  { slug: 'companion-b', display_name: 'Rook', avatar_url: '/rook.png', color: '#654321', emoji: '🦆' },
   { slug: 'custom-id', display_name: 'Third Companion', avatar_url: null, color: null, emoji: '🌟' },
 ];
 const base = { roster, colors: {} as ThemeColors, textColorClass: '', isLightText: false };
@@ -16,12 +16,12 @@ test('mixed speaker bubbles render actual roster names and accessible portrait l
   const html = renderToStaticMarkup(React.createElement(SpeakerBubbles, {
     ...base, rows: [{ speaker: 'companion-a', text: 'First line.' }, { speaker: 'companion-b', text: 'Second line.' }],
   }));
-  assert.match(html, /title="Companion A"/);
-  assert.match(html, /alt="Companion A"/);
-  assert.match(html, /title="Companion B"/);
-  assert.match(html, /alt="Companion B"/);
-  assert.match(html, />Companion A<\/div>/);
-  assert.match(html, />Companion B<\/div>/);
+  assert.match(html, /title="Ivy"/);
+  assert.match(html, /alt="Ivy"/);
+  assert.match(html, /title="Rook"/);
+  assert.match(html, /alt="Rook"/);
+  assert.match(html, />Ivy<\/div>/);
+  assert.match(html, />Rook<\/div>/);
   assert.doesNotMatch(html, /Companion [AB]/);
   assert.match(html, /data-speaker="companion-a"/);
   assert.match(html, /data-speaker="companion-b"/);
@@ -37,10 +37,10 @@ test('arbitrary companion names and IDs are not replaced with resident names', (
 
 test('legacy name-tagged rows match their roster identity case-insensitively', () => {
   const html = renderToStaticMarkup(React.createElement(SpeakerBubbles, {
-    ...base, rows: [{ speaker: 'COMPANION A', text: 'A name-tagged message.' }],
+    ...base, rows: [{ speaker: 'IVY', text: 'A name-tagged message.' }],
   }));
-  assert.match(html, /alt="Companion A"/);
-  assert.doesNotMatch(html, />COMPANION A<\/div>/);
+  assert.match(html, /alt="Ivy"/);
+  assert.doesNotMatch(html, />IVY<\/div>/);
 });
 
 test('template names are only a fallback before the roster is available', () => {
@@ -56,7 +56,7 @@ test('neutral narration stays unlabelled even when a roster is present', () => {
     ...base, rows: [{ speaker: 'fallback', text: 'Room description.' }],
   }));
   assert.match(html, /Room description/);
-  assert.doesNotMatch(html, /title=|>Companion A<|>Companion B<|>fallback</);
+  assert.doesNotMatch(html, /title=|>Ivy<|>Rook<|>fallback</);
 });
 
 test('interleaved stored/streamed text rows use the same roster-backed labels', () => {
@@ -64,6 +64,6 @@ test('interleaved stored/streamed text rows use the same roster-backed labels', 
     ...base, rows: [{ kind: 'text', speaker: 'companion-a', text: 'After a tool call.' }],
     themeConfig: {} as ThemeConfig, themeMode: 'dark',
   }));
-  assert.match(html, />Companion A<\/div>/);
+  assert.match(html, />Ivy<\/div>/);
   assert.doesNotMatch(html, /Companion A/);
 });

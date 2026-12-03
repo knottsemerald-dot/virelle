@@ -18,7 +18,7 @@ export function builderOwner(ctx?: BeltContext): BuilderOwner {
 export function builderConfig(env = process.env): BuilderConfig {
   if (env.BYTELIGHT_BUILDER_ENABLED !== 'true') throw new Error('Builder is disabled');
   const id = identity('BYTELIGHT_CODEX');
-  const root = resolve(env.BYTELIGHT_BUILDER_ROOT || '/var/lib/bytelight-builder/jobs');
+  const root = resolve(env.BYTELIGHT_BUILDER_ROOT || '/var/lib/virelle-builder/jobs');
   const workRoot = resolve(env.BYTELIGHT_BUILDER_WORK_ROOT || '/srv/bytelight-builder-jobs');
   const source = env.BYTELIGHT_BUILDER_SOURCE;
   const home = env.BYTELIGHT_CODEX_HOME;

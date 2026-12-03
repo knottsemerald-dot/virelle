@@ -172,6 +172,7 @@ export function getEffortOptionsForProvider(
     case 'codex-cli':    return CODEX_EFFORT_OPTIONS; // warm-daemon CLI lane runs Codex models — same effort vocabulary
     case 'gemini-cli':   return GENERIC_EFFORT_OPTIONS;
     case 'zai':          return ZAI_EFFORT_OPTIONS;
+    case 'antigravity':  return GENERIC_EFFORT_OPTIONS;
     case 'openai':
     case 'openrouter':
     case 'groq':

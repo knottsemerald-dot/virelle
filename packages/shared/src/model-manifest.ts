@@ -53,6 +53,7 @@ export type ProviderId =
   | 'codex-cli'      // OpenAI/ChatGPT via warm Codex app-server daemon (subscription/CLI-login — codex-daemon runtime, H2)
   | 'gemini-cli'     // Google Gemini via authenticated Antigravity CLI
   | 'zai'            // Z.ai GLM Coding Plan via its Anthropic-compatible endpoint
+  | 'antigravity'    // Google AI subscription via Antigravity CLI
   | 'ollama';        // Local / Ollama Cloud (wired through ollama-native runtime)
 
 /** Runtime implementation that handles turns for a provider. */
@@ -61,6 +62,7 @@ export type RuntimeId =
   | 'claude-cli'        // wraps a warm interactive `claude` CLI session (heartbeat runtime, subscription-billed)
   | 'codex-cli'         // wraps the warm Codex app-server daemon (subscription-billed, ~/.codex/auth.json CLI-login door, H2)
   | 'gemini-cli'        // wraps Google Antigravity CLI print-mode streaming
+  | 'antigravity-cli'   // wraps Antigravity CLI print/JSON sessions (Google subscription OAuth)
   | 'codex'             // TYPE ONLY — wraps pi-ai openai-codex-responses (Step 6B, not wired)
   | 'openai-compat'     // generic OpenAI-compatible HTTP — wired (OpenAI direct + OpenRouter)
   | 'ollama-native';    // Ollama /api/chat NDJSON — wired (Ollama Cloud deployed 2026-06-04)
@@ -73,6 +75,7 @@ export function providerToRuntime(provider: ProviderId): RuntimeId {
     case 'codex-cli':    return 'codex-cli';
     case 'gemini-cli':   return 'gemini-cli';
     case 'zai':          return 'claude-sdk';
+    case 'antigravity':  return 'antigravity-cli';
     case 'openai':       return 'openai-compat';
     case 'openai-codex': return 'codex';
     case 'openrouter':   return 'openai-compat';
@@ -273,14 +276,27 @@ function codexCliEntry(
 }
 
 const GEMINI_CLI_CAPABILITIES: ModelCapabilities = {
-  tools: false, vision: true, reasoning: true, mcp: false,
+  tools: true, vision: true, reasoning: true, mcp: true,
   sessionResume: true, fileCheckpointing: false,
 };
 function geminiCliEntry(id: string, label: string): ModelEntry {
   return { id, label, provider: 'gemini-cli', runtime: 'gemini-cli', ref: `gemini-cli/${id}`,
-    // Consumer Antigravity is an owner-present conversation lane only. Keep
-    // it out of wakes, watchers, scheduled work, and every autonomous picker.
-    tierHints: ['interactive'], capabilities: GEMINI_CLI_CAPABILITIES, auth: { type: 'none' } };
+    tierHints: ['interactive', 'autonomous'], capabilities: GEMINI_CLI_CAPABILITIES, auth: { type: 'none' } };
+}
+
+const ANTIGRAVITY_CAPABILITIES: ModelCapabilities = {
+  tools: true, vision: true, reasoning: true, mcp: true,
+  sessionResume: true, fileCheckpointing: false,
+};
+
+function antigravityEntry(id: string, label: string): ModelEntry {
+  return {
+    id, label, provider: 'antigravity', runtime: 'antigravity-cli',
+    ref: `antigravity/${id}`,
+    tierHints: ['interactive', 'autonomous'],
+    capabilities: ANTIGRAVITY_CAPABILITIES,
+    auth: { type: 'none' },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -297,6 +313,7 @@ function geminiCliEntry(id: string, label: string): ModelEntry {
 export const MODELS: readonly ModelEntry[] = [
   zaiEntry('glm-5.4[1m]', 'GLM-5.4 · 1M'),
   // Pinned versions
+  claudeEntry('claude-fable-5-2', 'Fable 5.2', ['interactive', 'autonomous']),
   claudeEntry('claude-fable-5-1', 'Fable 5.1', ['interactive', 'autonomous']),
   claudeEntry('claude-opus-5-5', 'Opus 5.5', ['interactive', 'autonomous']),
   claudeEntry('claude-sonnet-5-5', 'Sonnet 5.5', ['interactive', 'autonomous', 'memory']),
@@ -318,6 +335,8 @@ export const MODELS: readonly ModelEntry[] = [
   // Codex (ChatGPT OAuth) — mirrors pi-ai 0.80.6 `openai-codex` provider
   // registry, minus RETIRED_CODEX_IDS (below). Drift-tested in
   // codex-manifest-drift.test.ts.
+  // GPT-5.6 Sol and Terra leave Codex on 2026-12-23 (OpenAI's notice); drop
+  // them here and in the codex-cli rows below once they're gone.
   codexEntry('gpt-5.6-sol', 'GPT-5.6 Sol', ['interactive', 'autonomous']),
   codexEntry('gpt-5.6-terra', 'GPT-5.6 Terra', ['interactive', 'autonomous']),
   codexEntry('gpt-5.6-luna', 'GPT-5.6 Luna', ['interactive', 'autonomous']),
@@ -337,6 +356,10 @@ export const MODELS: readonly ModelEntry[] = [
   codexCliEntry('gpt-5.6-luna', 'GPT-5.6 Luna (Codex CLI)', ['interactive', 'autonomous']),
   // Subscription-backed additions. Deliberately CLI-only: ChatGPT account
   // access must never be mistaken for an OpenAI API/BYOK entitlement.
+  // GPT-6.2 needs Codex CLI >= 0.172.0; older clients are not told it exists.
+  codexCliEntry('gpt-6.2-astra', 'GPT-6.2 Astra (Codex CLI)', ['interactive', 'autonomous']),
+  codexCliEntry('gpt-6.2-sol', 'GPT-6.2 Sol (Codex CLI)', ['interactive', 'autonomous']),
+  codexCliEntry('gpt-6.1-terra', 'GPT-6.1 Terra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.1-sol', 'GPT-6.1 Sol (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6-astra', 'GPT-6 Astra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6-sol', 'GPT-6 Sol (Codex CLI)', ['interactive', 'autonomous']),
@@ -365,6 +388,13 @@ export const MODELS: readonly ModelEntry[] = [
   geminiCliEntry('gemini-3.8-flash-high', 'Gemini 3.8 Flash (High)'),
   geminiCliEntry('gemini-3.8-flash-medium', 'Gemini 3.8 Flash (Medium)'),
   geminiCliEntry('gemini-3.8-flash-low', 'Gemini 3.8 Flash (Low)'),
+  antigravityEntry('gemini-4-neon-low', 'Gemini 4 Neon (Low)'),
+  antigravityEntry('gemini-4-neon-medium', 'Gemini 4 Neon (Medium)'),
+  antigravityEntry('gemini-4-neon-high', 'Gemini 4 Neon (High)'),
+  antigravityEntry('gemini-4-neon-xhigh', 'Gemini 4 Neon (XHigh)'),
+  antigravityEntry('gemini-4-argon-low', 'Gemini 4 Argon (Low)'),
+  antigravityEntry('gemini-4-argon-medium', 'Gemini 4 Argon (Medium)'),
+  antigravityEntry('gemini-4-argon-high', 'Gemini 4 Argon (High)'),
 ] as const;
 
 /**
@@ -454,6 +484,7 @@ const KNOWN_PROVIDERS: ReadonlySet<ProviderId> = new Set<ProviderId>([
   'codex-cli',
   'gemini-cli',
   'zai',
+  'antigravity',
   'ollama',
 ]);
 

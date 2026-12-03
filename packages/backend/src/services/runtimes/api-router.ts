@@ -171,6 +171,7 @@ function providerIdToRouterProvider(providerId: ProviderId): string {
     case 'codex-cli':    return 'codex';     // exhaustiveness only — codex-cli lane dispatches via InteractiveCodexRuntime (warm daemon), never the api-router (H2)
     case 'gemini-cli':   return 'gemini';    // exhaustiveness only — Antigravity CLI has its own runtime
     case 'zai':          return 'anthropic'; // exhaustiveness only — GLM uses its isolated Claude-SDK lane
+    case 'antigravity':  return 'gemini';    // exhaustiveness only — Antigravity has its own CLI runtime
     case 'openai-codex': return 'codex';     // throws in resolveProvider (Step 6B)
   }
 }

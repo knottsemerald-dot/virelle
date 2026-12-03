@@ -28,6 +28,7 @@ import { liveOwner, moodColor, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlid
 import { isDaytime, weatherIcon } from './LockClock';
 import { useWeather } from './useWeather';
 import { useStatuses } from './useStatuses';
+import { Marquee } from './Marquee';
 import { SoundtrackWidget } from './SoundtrackWidget';
 import { LIFE_META, LifeWheel, emptyLifeState, lifeRequest, type LifeState } from './questing/LifeQuesting';
 
@@ -40,6 +41,9 @@ export interface WidgetCompanion {
 
 const surface: React.CSSProperties = {
   background: 'var(--bytelight-surface)',
+  // The house's one frost (App.tsx --bl-glass-blur), same as the dock.
+  backdropFilter: 'var(--bl-glass-blur)',
+  WebkitBackdropFilter: 'var(--bl-glass-blur)',
   border: '1px solid var(--bytelight-hairline)',
   color: 'var(--bytelight-text)',
 };
@@ -259,47 +263,6 @@ function DayWidget() {
       <span className="text-2xl leading-none">{weekday}</span>
       <span className="text-sm" style={{ color: 'var(--bytelight-text-muted)' }}>{rest.join(', ')}</span>
     </div>
-  );
-}
-
-/** One line that never gets cut off: if it fits, it just sits there; if it is
- *  too long for its row, it waits a beat, scrolls sideways to its last word,
- *  and holds. It tells the caller how long that takes, so the Status widget
- *  keeps the slide up until the line has been read (operator request: "status
- *  are still getting cut off"). Under reduced motion it falls back to the
- *  plain cut-off line. */
-function Marquee({ children, className, style, onNeed }: { children: React.ReactNode; className?: string; style?: React.CSSProperties; onNeed?: (ms: number) => void }) {
-  const outer = useRef<HTMLSpanElement>(null);
-  const inner = useRef<HTMLSpanElement>(null);
-  const [scrolls, setScrolls] = useState(false);
-  useEffect(() => {
-    const o = outer.current;
-    const i = inner.current;
-    if (!o || !i) return;
-    const over = i.scrollWidth - o.clientWidth;
-    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (over <= 2 || still || typeof i.animate !== 'function') { setScrolls(false); onNeed?.(0); return; }
-    setScrolls(true);
-    const wait = 1200;
-    const travel = Math.max(1500, over * 28);
-    const hold = 1000;
-    const total = wait + travel + hold;
-    onNeed?.(total);
-    const run = i.animate(
-      [
-        { transform: 'translateX(0)', offset: 0 },
-        { transform: 'translateX(0)', offset: wait / total },
-        { transform: `translateX(-${over}px)`, offset: (wait + travel) / total },
-        { transform: `translateX(-${over}px)`, offset: 1 },
-      ],
-      { duration: total, easing: 'linear', fill: 'forwards' },
-    );
-    return () => run.cancel();
-  }, [children]);
-  return (
-    <span ref={outer} className={`block overflow-hidden whitespace-nowrap ${scrolls ? '' : 'truncate'} ${className || ''}`} style={style}>
-      <span ref={inner} className="inline-block">{children}</span>
-    </span>
   );
 }
 

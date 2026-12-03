@@ -52,3 +52,56 @@ test('crossing a level creates three sealed choices and only the chosen reward s
   assert.equal(state.collection[0].kind, 'digital');
   db.close();
 });
+
+test('One Room a Day is off until switched on', () => {
+  const db = new Database(':memory:');
+  const store = createLifeQuestStore(db);
+  assert.equal(store.state().quests.length, 0);
+  assert.equal(store.state().roomADay.enabled, false);
+  db.close();
+});
+
+test('One Room a Day hands out one room per day, rotating, as a 20 XP Dominion main quest', () => {
+  const db = new Database(':memory:');
+  const store = createLifeQuestStore(db);
+  let state = store.setRooms({ enabled: true, rooms: ['Kitchen', 'Bathroom'] });
+  const room = state.quests.filter((q) => q.roomADay);
+  assert.equal(room.length, 1);
+  assert.match(room[0].title, /Kitchen/);
+  assert.equal(room[0].category, 'dominion');
+  assert.equal(room[0].xp, 20);
+  assert.equal(room[0].bucket, 'main');
+  // Asking again the same day never adds a second room.
+  assert.equal(store.state().quests.filter((q) => q.roomADay).length, 1);
+  // Cleared today: tomorrow brings the next room.
+  store.change(room[0].id, 'complete', {});
+  assert.equal(store.state().quests.filter((q) => q.roomADay).length, 0, 'done for today');
+  db.prepare("UPDATE life_room_a_day SET lastDate='2020-01-01'").run();
+  state = store.state();
+  const next = state.quests.filter((q) => q.roomADay);
+  assert.equal(next.length, 1);
+  assert.match(next[0].title, /Bathroom/);
+  db.close();
+});
+
+test('an unfinished room just waits: no second room piles on top, no penalty', () => {
+  const db = new Database(':memory:');
+  const store = createLifeQuestStore(db);
+  const first = store.setRooms({ enabled: true, rooms: ['Kitchen', 'Bathroom'] }).quests.find((q) => q.roomADay)!;
+  db.prepare("UPDATE life_quests SET scheduledDate='2020-01-01' WHERE id=?").run(first.id);
+  db.prepare("UPDATE life_room_a_day SET lastDate='2020-01-01'").run();
+  const rooms = store.state().quests.filter((q) => q.roomADay);
+  assert.equal(rooms.length, 1);
+  assert.equal(rooms[0].id, first.id);
+  assert.equal(rooms[0].carried, true);
+  db.close();
+});
+
+test('skipping a room for the day does not bring it back until tomorrow', () => {
+  const db = new Database(':memory:');
+  const store = createLifeQuestStore(db);
+  const first = store.setRooms({ enabled: true, rooms: ['Kitchen'] }).quests.find((q) => q.roomADay)!;
+  store.change(first.id, 'delete', {});
+  assert.equal(store.state().quests.filter((q) => q.roomADay).length, 0);
+  db.close();
+});

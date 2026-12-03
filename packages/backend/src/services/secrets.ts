@@ -365,3 +365,11 @@ export function listSecrets(): SecretStatus[] {
 export function getSecretDef(name: string): SecretDef | undefined {
   return BY_NAME.get(name);
 }
+
+/** Keep upstream write-only settings filtering while retaining our existing vault. */
+export function isSecretConfigKey(key: string): boolean {
+  return key.startsWith(PREFIX) || /(?:^|[._])(?:api_key|apikey|token|secret|password)$/i.test(key);
+}
+export function withoutSecrets(config: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(config).filter(([key]) => !isSecretConfigKey(key)));
+}

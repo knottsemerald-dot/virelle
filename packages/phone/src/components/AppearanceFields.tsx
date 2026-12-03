@@ -102,9 +102,9 @@ export function SurfaceAppearanceEditor({ value, onChange, bubble = false, ...li
         : { ...value.overlay, assetId: undefined })} />
       <AppearanceFields value={value.overlay || {}} onChange={(next) => changeGroup('overlay', next)} fields={overlayFields} colors={library.colors} />
     </>)}
-    {section('Border & border image', <>
+    {section('Border overlay', <>
       {fields([color('border.color', 'Border color'), number('border.width', 'Border width', 0, 16, 1, 1, 'px'), choice('border.style', 'Border style', ['solid', 'dashed', 'dotted', 'double', 'none']), number('border.opacity', 'Border opacity', 0, 100, 100, 1, '%'), number('border.radius', 'Corner radius', 0, 80, 16, 1, 'px')])}
-      <ThemeAssetPicker {...library} kind="image" label="Border texture" value={value.border?.overlay?.assetId} onChange={(id) => changeGroup('border', { ...value.border, overlay: { ...value.border?.overlay, assetId: id } })} />
+      <ThemeAssetPicker {...library} kind="image" label="Border overlay image" value={value.border?.overlay?.assetId} onChange={(id) => changeGroup('border', { ...value.border, ...(id ? {style: 'solid', width: Math.max(1, value.border?.width ?? 2)} : {}), overlay: { ...value.border?.overlay, assetId: id } })} />
       <AppearanceFields value={value.border?.overlay || {}} onChange={(next) => changeGroup('border', { ...value.border, overlay: next })} fields={overlayFields} colors={library.colors} />
     </>)}
     {section('Shadow & glow', fields([color('shadow.color', 'Shadow color'), number('shadow.opacity', 'Shadow opacity', 0, 100, 30, 1, '%'), number('shadow.blur', 'Shadow softness', 0, 100, 12, 1, 'px'), number('shadow.x', 'Shadow horizontal', -100, 100, 0, 1, 'px'), number('shadow.y', 'Shadow vertical', -100, 100, 4, 1, 'px'), boolean('shadow.inset', 'Inner shadow / highlight')]))}

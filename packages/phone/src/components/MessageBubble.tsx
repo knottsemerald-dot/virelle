@@ -294,7 +294,9 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   // inline images straight off the Discord CDN (gif when animated, png
   // otherwise; the demoji: branch of the img renderer sizes them like
   // emotes). New ingests also resolve mentions server-side via cleanContent.
-  if (message.via && textContent.includes('<')) {
+  // Our own replies in a Discord room are tidied server-side into the same
+  // <a:name:id> tokens (discord tidyStoredReplies), so draw those too.
+  if ((message.via || /<a?:\w+:\d{17,20}>/.test(textContent)) && textContent.includes('<')) {
     textContent = textContent
       .replace(/<(a?):(\w+):(\d+)>/g, (_m, anim, name, id) =>
         `![demoji:${name}](https://cdn.discordapp.com/emojis/${id}.${anim ? 'gif' : 'png'}?size=48)`)
@@ -590,7 +592,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   const splitEligible = !isUser && !isPrivateTab && !isSystem && !isGuest && !isVoice && !isGif && !isImage;
   // A reply from one companion's own lane is stamped with him: draw it whole
   // as his bubble. The shared lane ('companion-a-b') splits by its headers.
-  const wholeSpeaker = wholeSpeakerFor(message.companionId);
+  const wholeSpeaker = wholeSpeakerFor(message.companionId, voiceRoster);
   const speakerRows =
     splitEligible && !hasSegments && textContent
       ? (wholeSpeaker ? [{ speaker: wholeSpeaker, text: textContent }] : splitBySpeaker(textContent))
@@ -606,7 +608,14 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
     !!segRows &&
     (segTextRows.length > 1 ||
       (segTextRows.length === 1 && segTextRows[0].kind === 'text' && segTextRows[0].speaker !== 'fallback'));
-  const isSplit = (!!speakerRows && (speakerRows.length > 1 || (!!wholeSpeaker && speakerRows.length === 1))) || isSegSplit;
+  // One header from the shared lane ('🔷 Companion A — …' alone) still names its
+  // speaker: draw his bubble with his face, the way the segment path above
+  // already does, instead of a faceless slab with the header left in as text.
+  const isSplit =
+    (!!speakerRows &&
+      (speakerRows.length > 1 ||
+        (speakerRows.length === 1 && (!!wholeSpeaker || speakerRows[0].speaker !== 'fallback')))) ||
+    isSegSplit;
   const appearanceSpeaker = !isPrivateTab && !isSystem && !isSplit
     ? isUser ? 'user' : voice?.slug ?? 'fallback' : undefined;
 
@@ -1204,13 +1213,13 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
           {/* Actions belong to the stored message, not each virtual
               companion bubble. Anchor one tray beneath the final voice. */}
           {isGroupLast && <div className={cn(
-            "absolute transition-all flex items-center gap-1 px-2 py-1 rounded-full border z-20",
+            "hidden sm:flex sm:absolute transition-all items-center gap-1 px-2 py-1 rounded-full border z-20",
             colors.panelBg,
             colors.panelBorder,
             isUser 
-              ? "right-0 top-full mt-1 sm:right-full sm:mr-2 sm:top-0 sm:mt-0 sm:left-auto" 
-              : "left-0 top-full mt-1 sm:left-full sm:ml-2 sm:top-0 sm:mt-0 sm:right-auto",
-            showActions ? "opacity-100 scale-100" : "opacity-0 scale-90 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto"
+              ? "self-end mt-1 sm:right-full sm:mr-2 sm:top-0 sm:mt-0 sm:left-auto" 
+              : "self-start mt-1 sm:left-full sm:ml-2 sm:top-0 sm:mt-0 sm:right-auto",
+            showActions ? "flex sm:flex opacity-100 scale-100" : "opacity-0 scale-90 pointer-events-none sm:group-hover:opacity-100 sm:group-hover:scale-100 sm:group-hover:pointer-events-auto"
           )}>
             {!showDeleteConfirm && !showRerollConfirm ? (
               <>
@@ -1263,7 +1272,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                     disabled={isLoadingAudio}
                     className={cn("p-1 transition-colors opacity-60 hover:opacity-100 disabled:opacity-40", colors.textMuted)}
                     style={isPlaying ? { color: colors.accent } : undefined}
-                    title={apiKey ? (isPlaying ? 'Stop' : 'Read aloud') : 'Set ElevenLabs key in Settings → Data'}
+                    title={apiKey ? (isPlaying ? 'Stop' : 'Read aloud') : 'Talking needs an ElevenLabs API key and voice ID: Integrations → Secrets'}
                   >
                     {isLoadingAudio ? <Loader2 size={16} className="animate-spin" /> : isPlaying ? <Square size={14} fill="currentColor" /> : <Volume2 size={16} />}
                   </button>
@@ -1559,9 +1568,9 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               aria-label={isDejavuOnly ? 'Déjà vu — something felt familiar' : 'Show surfaced memory'}
               aria-expanded={shimmerOpen}
               className={cn(
-                'inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9px] leading-none tracking-wide transition-opacity',
-                isDejavuOnly ? 'border-dashed italic opacity-50' : 'opacity-70',
-                shimmerOpen && 'opacity-100',
+                'bytelight-glass-chip inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9px] leading-none tracking-wide transition-colors',
+                isDejavuOnly ? 'border-dashed italic bytelight-chip-ink-50' : 'bytelight-chip-ink-70',
+                shimmerOpen && 'bytelight-chip-ink-100',
               )}
               style={{ borderColor: isDejavuOnly ? 'currentColor' : colors.accent }}
             >
@@ -1582,13 +1591,12 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         {hasShimmer && shimmerOpen && (
           <div
             className={cn(
-              'mt-1.5 rounded-md border border-l-2 px-2.5 py-2 text-[11px]',
-              isDejavuOnly && 'italic opacity-85',
+              'bytelight-glass-chip mt-1.5 rounded-md border border-l-2 px-2.5 py-2 text-[11px]',
+              isDejavuOnly && 'italic bytelight-chip-ink-85',
             )}
             style={{
               borderLeftColor: isDejavuOnly ? 'currentColor' : colors.accent,
               borderColor: `color-mix(in srgb, currentColor 15%, transparent)`,
-              background: `color-mix(in srgb, ${colors.accent} 6%, transparent)`,
             }}
           >
             {isDejavuOnly ? (

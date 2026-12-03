@@ -34,11 +34,13 @@ const BELT_NAMES = [
   'send_voice_note', 'generate_image', 'spellbook_search', 'spellbook_surprise', 'spellbook_cast', 'spellbook_read', 'search_messages', 'search_web',
   'core_memory_view', 'core_memory_append', 'core_memory_replace', 'core_memory_rethink',
   'library_status', 'library_read', 'library_highlights', 'library_note',
-  'set_intention', 'cancel_intention', 'set_status',
+  'library_favorite_quotes', 'library_favorite_quote', 'book_bridge_status', 'book_bridge_read', 'book_bridge_note',
+  'set_intention', 'cancel_intention', 'list_intentions', 'defer_intention', 'resolve_intention', 'set_status',
   'battleship_fire',
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',
   'google_docs_search', 'google_docs_read', 'google_docs_create', 'google_docs_append',
+  'self_knowledge',
 ];
 
 // ── fetch mock ───────────────────────────────────────────────────────
@@ -531,5 +533,95 @@ describe('schedule, timers, stars, impulses, watchers, Telegram and backfill', (
       { action: 'stop' },
     ]);
     assert.equal((await executeBeltTool('search_backfill', { action: 'run' }))?.ok, false);
+  });
+});
+
+describe('follow-ups (intentions)', () => {
+  beforeEach(() => installFetchMock());
+  afterEach(() => restoreFetch());
+
+  it('list, defer, resolve and cancel each post the right action to the intention route', async () => {
+    const cases = [
+      ['list_intentions', {}, { action: 'list', openOnly: true }],
+      ['defer_intention', { id: 'i1', at: '2026-11-20T15:00:00-05:00' }, { action: 'defer', id: 'i1', at: '2026-11-20T15:00:00-05:00' }],
+      ['resolve_intention', { id: 'i1', reason: 'she said it went fine' }, { action: 'resolve', id: 'i1', reason: 'she said it went fine' }],
+      ['cancel_intention', { id: 'i1', reason: 'called off' }, { action: 'cancel', id: 'i1', reason: 'called off' }],
+      ['cancel_intention', { id: 'i1' }, { action: 'cancel', id: 'i1' }],
+    ] as const;
+    for (const [name, args, body] of cases) {
+      fetchCalls = [];
+      const res = await executeBeltTool(name, args);
+      assert.equal(res?.ok, true, name);
+      assert.match(fetchCalls[0].url, /\/api\/internal\/intention$/);
+      assert.deepEqual(fetchCalls[0].body, body);
+    }
+  });
+
+  it('defer and resolve refuse missing arguments without calling out', async () => {
+    for (const [name, args] of [['defer_intention', { id: 'i1' }], ['resolve_intention', { id: 'i1' }]] as const) {
+      fetchCalls = [];
+      const res = await executeBeltTool(name, args);
+      assert.equal(res?.ok, false);
+      assert.equal(fetchCalls.length, 0);
+    }
+  });
+
+  it('set_intention is described as the companion\'s own choice, never the operator\'s promise', () => {
+    const set = getBeltToolSchemas().find((s) => s.name === 'set_intention')!;
+    assert.match(set.description, /your decision to check in, not a promise the operator made/);
+  });
+});
+
+describe('self_knowledge', () => {
+  beforeEach(() => installFetchMock());
+  afterEach(() => restoreFetch());
+
+  it('list reads the house route, passing the filters through', async () => {
+    fetchImpl = () => ({ ok: true, status: 200, text: JSON.stringify({ success: true, total: 0, entries: [] }) });
+    const res = await executeBeltTool('self_knowledge', { action: 'list', companion: 'Companion-A', status: 'accepted' });
+    assert.ok(res!.ok);
+    assert.equal(fetchCalls.length, 1);
+    assert.match(fetchCalls[0].url, /\/api\/internal\/self-knowledge\?companion=companion-a&status=accepted$/);
+  });
+
+  it('propose files the entry under its owner, sourced from conversation by default', async () => {
+    const res = await executeBeltTool('self_knowledge', {
+      action: 'propose', companion: 'companion-b', category: 'i_tend_to', content: '  I go quiet before I go honest.  ',
+    });
+    assert.ok(res!.ok);
+    assert.match(fetchCalls[0].url, /\/api\/internal\/self-knowledge$/);
+    assert.deepEqual(fetchCalls[0].body, {
+      companion: 'companion-b', category: 'i_tend_to', content: 'I go quiet before I go honest.', sourceType: 'conversation',
+    });
+  });
+
+  it('accept and dismiss go to the entry\'s own route with the companion who is deciding', async () => {
+    await executeBeltTool('self_knowledge', { action: 'accept', companion: 'companion-a', id: 'abc-123' });
+    await executeBeltTool('self_knowledge', { action: 'dismiss', companion: 'companion-a', id: 'abc-123' });
+    assert.match(fetchCalls[0].url, /\/api\/internal\/self-knowledge\/abc-123\/accept$/);
+    assert.match(fetchCalls[1].url, /\/api\/internal\/self-knowledge\/abc-123\/dismiss$/);
+    assert.deepEqual(fetchCalls[1].body, { companion: 'companion-a' });
+  });
+
+  it('a refusal from the route (someone else\'s entry) comes back as the error', async () => {
+    fetchImpl = () => ({ ok: false, status: 403, text: JSON.stringify({ error: 'That entry belongs to companion-a.' }) });
+    const res = await executeBeltTool('self_knowledge', { action: 'accept', companion: 'companion-b', id: 'abc-123' });
+    assert.equal(res!.ok, false);
+    assert.match(res!.result, /belongs to companion-a/);
+  });
+
+  it('missing pieces short-circuit before any HTTP', async () => {
+    for (const args of [
+      { action: 'propose', category: 'i_am', content: 'x' },
+      { action: 'propose', companion: 'companion-a', content: 'x' },
+      { action: 'propose', companion: 'companion-a', category: 'i_am', content: '   ' },
+      { action: 'accept', companion: 'companion-a' },
+      { action: 'dismiss', id: 'abc' },
+      { action: 'burn' },
+    ]) {
+      const res = await executeBeltTool('self_knowledge', args);
+      assert.equal(res!.ok, false, JSON.stringify(args));
+    }
+    assert.equal(fetchCalls.length, 0);
   });
 });

@@ -4,7 +4,8 @@ import { useState, useRef, useEffect, useCallback, type ChangeEvent, type MouseE
 import { apiFetch } from '../../bytelight';
 import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, clampDimension } from './constants';
 import { galleryItemToImage } from './gallery-utils';
-import { createStudioFileSaver, downloadStudioFile, shareNativeStudioFile } from './save-image';
+import { createStudioFileSaver, downloadStudioFile, shareNativeStudioFile, type StudioSaveResult } from './save-image';
+import { isMobileOrStandaloneSaveEnvironment, isStandaloneIosWebApp } from '../../lib/download';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
 
@@ -75,14 +76,19 @@ export function useStudioState({
       canShare: typeof navigator.canShare === 'function' ? data => navigator.canShare(data) : undefined,
       share: typeof navigator.share === 'function' ? data => navigator.share(data) : undefined,
       hasActivation: () => navigator.userActivation?.isActive ?? true,
+      preferShareSheet: () => isMobileOrStandaloneSaveEnvironment(),
+      isStandaloneIos: () => isStandaloneIosWebApp(),
       ...(native ? { nativeShare: shareNativeStudioFile } : {}),
       download: file => downloadStudioFile(file),
     });
   }
+  const prepareDownload = useCallback((src?: string | null) => {
+    if (src) void fileSaverRef.current?.prepare(src).catch(() => {});
+  }, []);
   useEffect(() => {
     // Prepare just the displayed result, never the entire private gallery.
-    if (currentImage?.src) void fileSaverRef.current!.prepare(currentImage.src).catch(() => {});
-  }, [currentImage?.src]);
+    if (currentImage?.src && currentImage.mediaType !== 'video') prepareDownload(currentImage.src);
+  }, [currentImage?.src, currentImage?.mediaType, prepareDownload]);
   useEffect(() => () => fileSaverRef.current?.clear(), []);
   const [history, setHistory] = useState<GeneratedImage[]>([]);
   const [folders, setFolders] = useState<StudioFolder[]>([]);
@@ -115,6 +121,9 @@ export function useStudioState({
   const [showFolders, setShowFolders] = useState(false);
   const [showSubjects, setShowSubjects] = useState(false);
   const [viewingImage, setViewingImage] = useState<GeneratedImage | null>(null);
+  useEffect(() => {
+    if (viewingImage?.src && viewingImage.mediaType !== 'video') prepareDownload(viewingImage.src);
+  }, [viewingImage?.src, viewingImage?.mediaType, prepareDownload]);
   const [viewerZoom, setViewerZoom] = useState(1);
   const [viewerPan, setViewerPan] = useState({ x: 0, y: 0 });
   const [confirmDelete, setConfirmDelete] = useState<GeneratedImage | null>(null);
@@ -566,8 +575,8 @@ export function useStudioState({
     }
   };
 
-  const handleDownload = async (img: GeneratedImage) => {
-    if (savingFileRef.current) return;
+  const handleDownload = async (img: GeneratedImage): Promise<StudioSaveResult | undefined> => {
+    if (savingFileRef.current) return undefined;
     savingFileRef.current = true;
     setError(null);
     // Get backend type from model name for the prefix
@@ -589,9 +598,11 @@ export function useStudioState({
     const ext = img.mediaType === 'video' ? '.mp4' : '.png';
     try {
       const result = await fileSaverRef.current!.save(img.src, `${backendPrefix}-${String(counter).padStart(4, '0')}${ext}`);
-      if (result === 'ready') setError('Image ready. Tap Download again to open the save/share sheet, then choose Save Image.');
+      if (result === 'ready') setError('Image ready. Tap Download again to save to your phone.');
+      return result;
     } catch (error) {
       setError((error as Error).message || 'Could not save the image. Please try again.');
+      return undefined;
     } finally { savingFileRef.current = false; }
   };
 
@@ -939,6 +950,7 @@ export function useStudioState({
     handleGenerate,
     handleEnhance,
     handleDownload,
+    prepareDownload,
     selectFromHistory,
     clearHistory,
     deleteFromHistory,

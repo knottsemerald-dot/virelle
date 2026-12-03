@@ -26,7 +26,8 @@ interface StudioGalleryViewProps {
   setFolders: (folders: StudioFolder[] | ((folders: StudioFolder[]) => StudioFolder[])) => void;
   onUsePrompt: (image: GeneratedImage) => void;
   onReuseSetup: (image: GeneratedImage) => void;
-  onDownload: (image: GeneratedImage) => void;
+  onDownload: (image: GeneratedImage) => Promise<unknown> | void;
+  onPrepareDownload?: (src: string) => void;
   onGalleryChanged: () => void;
   /** Leave Studio for the chat message an item was posted in. */
   onJumpToMessage?: (threadId: string, messageId: string) => void;
@@ -52,6 +53,7 @@ export function StudioGalleryView({
   onUsePrompt,
   onReuseSetup,
   onDownload,
+  onPrepareDownload,
   onGalleryChanged,
   onJumpToMessage,
 }: StudioGalleryViewProps) {
@@ -64,6 +66,15 @@ export function StudioGalleryView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<GeneratedImage | null>(null);
+  const [viewerReadyToSave, setViewerReadyToSave] = useState(false);
+  useEffect(() => {
+    setViewerReadyToSave(false);
+    if (viewing?.src && viewing.mediaType !== 'video') onPrepareDownload?.(viewing.src);
+  }, [viewing?.src, viewing?.mediaType, onPrepareDownload]);
+  const triggerViewerDownload = async (img: GeneratedImage) => {
+    const res = await onDownload(img);
+    setViewerReadyToSave(res === 'ready');
+  };
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showFolderCreator, setShowFolderCreator] = useState(false);
@@ -451,7 +462,8 @@ export function StudioGalleryView({
           <div className="flex items-center justify-between p-4" style={{ paddingTop: 'calc(var(--sat) + 0.75rem)' }}>
             <button type="button" onClick={() => setViewing(null)} className="rounded-full bg-white/10 p-2"><X className="h-5 w-5" /></button>
             <div className="flex gap-2">
-              <button type="button" onClick={() => onDownload(viewing)} className="rounded-full bg-white/10 p-2" title="Download"><Download className="h-4 w-4" /></button>
+              {viewerReadyToSave && <button type="button" onClick={() => void triggerViewerDownload(viewing)} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-black">Save to phone</button>}
+              <button type="button" onClick={() => void triggerViewerDownload(viewing)} className="rounded-full bg-white/10 p-2" title="Download"><Download className="h-4 w-4" /></button>
               <button type="button" onClick={() => void deleteImage(viewing)} className="rounded-full bg-red-500/20 p-2 text-red-300" title="Delete"><Trash2 className="h-4 w-4" /></button>
             </div>
           </div>

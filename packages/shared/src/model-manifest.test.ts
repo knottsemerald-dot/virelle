@@ -36,10 +36,13 @@ const EXPECTED_GEMINI_PRO_IDS = [
 test('the paid Antigravity shelf exposes the live Gemini 4 subscription models', () => {
   const ids = new Set(MODELS.filter((entry) => entry.provider === 'gemini-cli').map((entry) => entry.id));
   for (const id of EXPECTED_GEMINI_PRO_IDS) assert.ok(ids.has(id), id);
-  for (const entry of MODELS.filter((candidate) => EXPECTED_GEMINI_PRO_IDS.includes(candidate.id))) {
+  for (const entry of MODELS.filter((candidate) => candidate.provider === 'gemini-cli' && EXPECTED_GEMINI_PRO_IDS.includes(candidate.id))) {
     assert.equal(entry.runtime, 'gemini-cli');
     assert.equal(entry.auth.type, 'none');
-    assert.deepEqual(entry.tierHints, ['interactive'], `${entry.id} must never be offered for autonomous work`);
+    assert.deepEqual(entry.tierHints, ['interactive', 'autonomous'], `${entry.id} must support both interactive and autonomous wakes`);
+  }
+  for (const entry of MODELS.filter((candidate) => candidate.provider === 'antigravity')) {
+    assert.deepEqual(entry.tierHints, ['interactive', 'autonomous'], `${entry.id} must support both interactive and autonomous wakes`);
   }
 });
 
@@ -56,6 +59,20 @@ const EXPECTED_CODEX_IDS = [
 const codexModels = MODELS.filter((m): m is ModelEntry =>
   m.provider === 'openai-codex',
 );
+
+describe('model-manifest — Antigravity Argon catalog', () => {
+  test('registers every available Argon reasoning level through Antigravity CLI', () => {
+    const argonIds = MODELS
+      .filter((m) => m.provider === 'antigravity' && m.id.startsWith('gemini-4-argon-'))
+      .map((m) => m.id)
+      .sort();
+    assert.deepEqual(argonIds, [
+      'gemini-4-argon-high',
+      'gemini-4-argon-low',
+      'gemini-4-argon-medium',
+    ]);
+  });
+});
 
 describe('model-manifest — Codex (ChatGPT OAuth) catalog presence', () => {
   test('all expected Codex model ids are registered', () => {

@@ -7,6 +7,8 @@ export interface StudioSaveDependencies {
   canShare?: (data: ShareData) => boolean;
   share?: (data: ShareData) => Promise<void>;
   hasActivation?: () => boolean;
+  preferShareSheet?: () => boolean;
+  isStandaloneIos?: () => boolean;
   nativeShare?: (file: File) => Promise<void>;
   download: (file: File) => void;
 }
@@ -72,8 +74,9 @@ export function createStudioFileSaver(deps: StudioSaveDependencies) {
     const file = new File([blob], fileName(suggestedName, mime), { type: mime });
     try {
       if (deps.nativeShare) { await deps.nativeShare(file); return 'shared'; }
+      const shouldPreferShare = deps.preferShareSheet ? deps.preferShareSheet() : true;
       const data: ShareData = { files: [file] };
-      if (deps.share && deps.canShare?.(data)) {
+      if (shouldPreferShare && deps.share && deps.canShare?.(data)) {
         if (deps.hasActivation?.() === false) return 'ready';
         try { await deps.share(data); return 'shared'; }
         catch (error) {
@@ -84,6 +87,9 @@ export function createStudioFileSaver(deps: StudioSaveDependencies) {
           }
           throw error;
         }
+      }
+      if (deps.isStandaloneIos?.()) {
+        throw new Error('This image cannot save directly inside the Home Screen web app because iOS file sharing is unavailable.');
       }
       deps.download(file);
       return 'downloaded';

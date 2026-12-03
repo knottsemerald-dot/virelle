@@ -203,8 +203,13 @@ switch (cmd) {
   }
 
   case 'post': {
+    if (args[0] === 'digest') {
+      const hours = Math.max(1, Math.min(72, parseInt(args[1] || '24', 10) || 24));
+      await post('virelle-post', { action: 'digest', hours });
+      break;
+    }
     if (args[0] !== 'publish' || !args[1]) {
-      console.log('Usage: sc post publish /path/to/edition.json');
+      console.log('Usage: sc post digest [hours] | post publish /path/to/edition.json');
       break;
     }
     let edition;

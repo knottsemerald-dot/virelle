@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import Database from 'better-sqlite3';
+import { createPigeonPost } from '../services/pigeon-post.js';
+import { createPigeonDoorRoutes, createPigeonPostRoutes } from './pigeon-post.js';
+
+/** Two real HTTP houses on loopback, talking through the real door and courier. */
+async function house(name: string, clock: { t: number }) {
+  const app = express();
+  app.use(express.json({ limit: '1mb' }));
+  const server = createServer(app);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const post = createPigeonPost(new Database(':memory:'), { now: () => clock.t, dayMs: 1000, allowInsecure: true, chance: () => 0.99 });
+  app.use('/api/pigeon-post/door', createPigeonDoorRoutes({ post: () => post }));
+  app.use('/api/pigeon-post', createPigeonPostRoutes({ post: () => post, styles: () => ({ chosen: '', styles: [] }), setStyle: () => {} }));
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${origin}/api/pigeon-post${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: await res.json() as any };
+  };
+  await call('PUT', '/loft', { name, url: origin });
+  return { origin, call, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+
+test('two houses pair, a letter crosses the door, and the fed bird comes home with a reply', async () => {
+  const clock = { t: 5_000_000 };
+  const ivy = await house('Ivy House', clock);
+  const rook = await house('Rook Hall', clock);
+  try {
+    const invite = await ivy.call('POST', '/invites');
+    assert.equal(invite.status, 200);
+    assert.equal((await rook.call('POST', '/peers', { code: invite.body.code })).status, 200);
+    await ivy.call('POST', '/adopt', { stray: 0, name: 'Biscuit' });
+    const loft = (await ivy.call('GET', '/')).body;
+    assert.equal((await ivy.call('POST', '/letters', { birdId: loft.birds[0].id, peerId: loft.peers[0].id, body: 'Over the wall.' })).status, 200);
+
+    clock.t += 1000;
+    const guest = (await rook.call('GET', '/')).body.guests[0];
+    assert.equal(guest.body, 'Over the wall.');
+    assert.equal((await rook.call('POST', `/guests/${guest.letterId}/send-home`, { snack: 'sunflower', body: 'Got it.' })).status, 200);
+
+    clock.t += 2000;
+    const home = (await ivy.call('GET', '/')).body;
+    assert.equal(home.birds[0].state, 'home');
+    assert.equal(home.inbox[0].body, 'Got it.');
+  } finally { await ivy.close(); await rook.close(); }
+});
+
+test('the door turns away strangers, bad invites and heavy parcels', async () => {
+  const clock = { t: 5_000_000 };
+  const ivy = await house('Ivy House', clock);
+  try {
+    const noToken = await ivy.call('POST', '/door/deliver', { letterId: 'x', body: 'hi' });
+    assert.equal(noToken.status, 401);
+    const wrongToken = await ivy.call('POST', '/door/return', { birdId: 'x' }, { authorization: 'Bearer not-a-paired-token' });
+    assert.equal(wrongToken.status, 401);
+    const badInvite = await ivy.call('POST', '/door/pair', { secret: 'guess-guess-guess-guess', token: 'k'.repeat(40), house: { id: 'h', name: 'Mallory', url: 'http://127.0.0.1:9' } });
+    assert.equal(badInvite.status, 403);
+    const heavy = await ivy.call('POST', '/door/deliver', { body: 'x'.repeat(250_000) });
+    assert.equal(heavy.status, 413);
+    assert.equal((await ivy.call('GET', '/')).body.inbox.length, 0);
+    const missing = await fetch(`${ivy.origin}/api/pigeon-post/portraits/own:nope`);
+    assert.equal(missing.status, 404);
+  } finally { await ivy.close(); }
+});

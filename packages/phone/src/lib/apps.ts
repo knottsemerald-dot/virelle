@@ -2,7 +2,7 @@
 // Consumed by the home-screen dock and the app drawer.
 
 import type { LucideIcon } from 'lucide-react';
-import { Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, CloudSun, Telescope, Music, Gamepad2, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards } from 'lucide-react';
+import { Bird, Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, CloudSun, Telescope, Music, Gamepad2, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards } from 'lucide-react';
 import { SPOTIFY_APP_ID } from './spotify';
 import type { OsScreen } from '../App';
 
@@ -40,6 +40,8 @@ export const APPS: AppDef[] = [
   // The companions' read-only room (ported from Aerie).
   { id: 'treehouse', name: 'Treehouse', icon: TreePine, category: 'Companion', kind: 'screen', screen: 'treehouse' },
   { id: 'questing', name: 'Questing', icon: Sparkles, category: 'Fun', kind: 'screen', screen: 'questing' },
+  // Pigeon Post: slow mail between paired houses, carried by adopted birds.
+  { id: 'pigeonpost', name: 'Pigeon Post', icon: Bird, category: 'Fun', kind: 'screen', screen: 'pigeonpost' },
   { id: 'gif', name: 'GIF Lab', icon: Film, category: 'Tools', kind: 'screen', screen: 'gif' },
   { id: 'cutout', name: 'Cut Out', icon: Scissors, category: 'Tools', kind: 'screen', screen: 'cutout' },
   { id: 'studio', name: 'Studio', icon: Paintbrush, category: 'Tools', kind: 'screen', screen: 'studio' },

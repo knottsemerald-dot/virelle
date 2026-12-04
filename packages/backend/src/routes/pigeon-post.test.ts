@@ -40,9 +40,9 @@ test('two houses pair, a letter crosses the door, and the fed bird comes home wi
     clock.t += 1000;
     const guest = (await rook.call('GET', '/')).body.guests[0];
     assert.equal(guest.body, 'Over the wall.');
-    assert.equal((await rook.call('POST', `/guests/${guest.letterId}/send-home`, { snack: 'sunflower', body: 'Got it.' })).status, 200);
+    assert.equal((await rook.call('POST', `/guests/${guest.letterId}/send-home`, { snack: 'a single cold french fry', body: 'Got it.' })).status, 200);
 
-    clock.t += 2000;
+    clock.t += 3000;
     const home = (await ivy.call('GET', '/')).body;
     assert.equal(home.birds[0].state, 'home');
     assert.equal(home.inbox[0].body, 'Got it.');

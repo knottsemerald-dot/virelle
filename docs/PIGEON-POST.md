@@ -17,8 +17,11 @@ central server: two houses pair once and then talk straight to each other.
 4. **Sending.** Write a letter, tie it to a bird that is home, release it. The
    flight out takes one day.
 5. **The snack is the postage.** The bird waits in the other loft as a guest.
-   The host reads the letter, feeds the bird and ties on a reply. The snack sets
-   the flight home: espresso bean 1 day, sunflower seeds 2, cheeseburger 3.
+   The host reads the letter, ties on a reply and feeds the bird anything at
+   all: the food is free text. Each bird has its own fixed taste, and that sets
+   the flight home: loved it 1 day, ate it politely 2, took offence 3. The
+   verdict shows only after the bird has left. The bird's home loft works out
+   the same verdict itself, so the host's house cannot claim a faster flight.
 6. **Keepsakes.** A guest book of every visiting bird, and a shelf of trinkets
    birds sometimes pick up on the way. A second and third bird are earned at 5
    and 15 letters sent.
@@ -50,6 +53,15 @@ the loft falls back to trait-table strays and drawn birds.
 Each house must be reachable by the other at the address it gives when
 pairing, over HTTPS. The door accepts only a paired house's bearer token,
 minted during pairing.
+
+## Lost answers
+
+A delivery is safe to repeat. A letter keeps its id when it is sent again, and
+a loft that already holds it answers yes instead of refusing; the first
+delivery's words are the ones kept. The flight home works the same way. While
+a delivery is in doubt, that bird cannot be sent to a different house until
+the first loft answers. Both houses need this version for it to hold, so
+update together.
 
 ## Safety rules
 

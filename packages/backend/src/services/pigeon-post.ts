@@ -4,7 +4,8 @@
  * Each house keeps a loft. Two houses pair once with an invite code, and from
  * then on a bird can carry a letter from one loft to the other. Mail is slow on
  * purpose: a flight out takes one day, and the snack the host feeds a visiting
- * bird decides how long its flight home takes (one to three days).
+ * bird decides how long its flight home takes. The host may offer anything;
+ * the bird's own taste turns it into one, two or three days.
  *
  * SAFETY CONTRACT. Everything that flies in from another house is untrusted
  * text for the owner to READ. It is stored and shown, and nothing else. Never
@@ -18,14 +19,31 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type Database from 'better-sqlite3';
 
-export class PigeonError extends Error { constructor(message: string, readonly status = 400) { super(message); } }
+export class PigeonError extends Error {
+  /** `refused`: the other loft answered and said no, so nothing was delivered. */
+  constructor(message: string, readonly status = 400, readonly refused = false) { super(message); }
+}
+/** True when the other loft definitely turned the bird away. Silence, timeouts and broken answers are doubt, not refusal. */
+const turnedAway = (error: unknown) => error instanceof PigeonError && (error.refused || (error.status >= 400 && error.status < 500));
 
-export const SNACKS = [
-  { id: 'espresso', name: 'Espresso bean', days: 1, note: 'It arrives vibrating.' },
-  { id: 'sunflower', name: 'Sunflower seeds', days: 2, note: 'A sensible, respectable flight.' },
-  { id: 'cheeseburger', name: 'An entire cheeseburger', days: 3, note: 'It walks part of the way.' },
-] as const;
-export type SnackId = typeof SNACKS[number]['id'];
+/**
+ * The bird decides. A host may offer a visiting bird anything at all, and that
+ * bird's own taste sets the flight home: loved it (1 day), ate it (2), or took
+ * offence (3). Taste is a fixed function of the bird and the food, so the same
+ * bird always feels the same way about the same thing, both houses agree on the
+ * verdict without trusting each other, and friends can learn a bird's favourites.
+ */
+export const MAX_FOOD = 40;
+const LOVED = ['Ate it in one go and left like it had somewhere to be.', 'Loved it. Took off before you finished saying goodbye.', 'A new favourite. It did a little hop first.', 'Gone in a second. It is flying home at an irresponsible speed.'] as const;
+const FINE = ['Ate it politely. A sensible, respectable flight.', 'Picked at it, shrugged, and left at a normal pace.', 'Acceptable. No complaints, no hurry.', 'It has had worse. It is taking the usual way home.'] as const;
+const HATED = ['Took one look, took offence, and is walking part of the way home.', 'Ate it out of spite and is sulking the whole flight.', 'Deeply insulted. It is taking the long way on purpose.', 'It stared at you for a full minute first. Expect delays.'] as const;
+const foodKey = (food: string) => food.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export type Taste = { days: 1 | 2 | 3; verdict: 'loved' | 'fine' | 'hated'; line: string };
+export function tasteOf(birdId: string, food: string): Taste {
+  const roll = createHash('sha256').update(`taste:${birdId}:${foodKey(food)}`).digest();
+  const lines = roll[0] % 3 === 0 ? LOVED : roll[0] % 3 === 1 ? FINE : HATED;
+  return { days: (lines === LOVED ? 1 : lines === FINE ? 2 : 3), verdict: lines === LOVED ? 'loved' : lines === FINE ? 'fine' : 'hated', line: lines[roll[1] % lines.length] };
+}
 
 const PLUMAGE = ['blush', 'periwinkle', 'lavender', 'sage', 'slate', 'cream', 'soot', 'rust', 'pearl', 'storm'] as const;
 const MARKING = ['plain', 'speckled', 'barred', 'bibbed', 'masked', 'capped', 'pied', 'frosted'] as const;
@@ -176,11 +194,15 @@ const defaultCourier: Courier = async (url, bearer, payload) => {
   const raw = (await response.text()).slice(0, 20_000);
   let data: any = null;
   try { data = JSON.parse(raw); } catch { /* not a loft */ }
-  if (!response.ok || !data || typeof data !== 'object') throw new PigeonError(typeof data?.error === 'string' ? data.error.slice(0, 200) : 'The other loft did not answer.', 502);
+  if (!response.ok || !data || typeof data !== 'object') {
+    const said = typeof data?.error === 'string';
+    throw new PigeonError(said ? data.error.slice(0, 200) : 'The other loft did not answer.', 502, said && response.status >= 400 && response.status < 500);
+  }
   return data;
 };
 
 type BirdRow = { id: string; name: string; traits: string; adoptedAt: number; state: 'home' | 'away' | 'returning'; peerId: string | null; dueAt: number | null };
+type PendingRow = { birdId: string; letterId: string; peerId: string; body: string; signer: string; sentAt: number; arrivesAt: number };
 type PeerRow = { id: string; houseId: string; name: string; url: string; outToken: string; inTokenHash: string; pairedAt: number };
 type LetterRow = {
   id: string; peerId: string; direction: 'in' | 'out'; kind: 'letter' | 'reply'; birdId: string; bird: string | null; body: string; signer: string;
@@ -208,6 +230,8 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       firstSeen INTEGER NOT NULL, lastSeen INTEGER NOT NULL, visits INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (peerId, birdId));
     CREATE TABLE IF NOT EXISTS pigeon_strays (key TEXT PRIMARY KEY, strays TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS pigeon_portraits (key TEXT PRIMARY KEY, type TEXT NOT NULL, bytes BLOB NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS pigeon_pending (birdId TEXT PRIMARY KEY, letterId TEXT NOT NULL, peerId TEXT NOT NULL, body TEXT NOT NULL, signer TEXT NOT NULL DEFAULT '',
+      sentAt INTEGER NOT NULL, arrivesAt INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS pigeon_trinkets (id TEXT PRIMARY KEY, name TEXT NOT NULL, peerId TEXT, birdName TEXT NOT NULL DEFAULT '', foundAt INTEGER NOT NULL);
   `);
 
@@ -318,7 +342,6 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       // False until this house has imagined tonight's strays; the app then asks it to (POST /rooftop).
       straysDreamt: dreamt(), canDream: !!options.dream,
       peers: peerList.map((p) => ({ id: p.id, name: p.name, pairedAt: p.pairedAt })),
-      snacks: SNACKS,
       // Birds sitting in this loft, waiting to be read, fed and sent home.
       guests: arrived.filter((l) => l.kind === 'letter' && !l.returnedAt).map((l) => ({
         letterId: l.id, from: peerName(l.peerId), peerId: l.peerId, bird: JSON.parse(l.bird || '{}') as BirdCard,
@@ -328,11 +351,11 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       incoming: letters.filter((l) => l.direction === 'in' && l.arrivesAt > t).map((l) => ({ from: peerName(l.peerId), kind: l.kind, arrivesAt: l.arrivesAt })),
       inbox: arrived.map((l) => ({
         id: l.id, kind: l.kind, from: peerName(l.peerId), peerId: l.peerId, body: l.body, signer: l.signer, arrivedAt: l.arrivesAt,
-        read: !!l.readAt, snack: l.snack, trinket: shownTrinket(l.trinket), replyTo: l.replyTo,
+        read: !!l.readAt, snack: l.snack, taste: l.kind === 'reply' && l.snack ? tasteOf(l.birdId, l.snack) : null, trinket: shownTrinket(l.trinket), replyTo: l.replyTo,
         birdName: l.kind === 'letter' ? (JSON.parse(l.bird || '{}').name ?? '') : (birds.find((b) => b.id === l.birdId)?.name ?? ''),
       })),
       sent: letters.filter((l) => l.direction === 'out').map((l) => ({
-        id: l.id, kind: l.kind, to: peerName(l.peerId), peerId: l.peerId, body: l.body, signer: l.signer, sentAt: l.sentAt, arrivesAt: l.arrivesAt, snack: l.snack,
+        id: l.id, kind: l.kind, to: peerName(l.peerId), peerId: l.peerId, body: l.body, signer: l.signer, sentAt: l.sentAt, arrivesAt: l.arrivesAt, snack: l.snack, taste: l.kind === 'reply' && l.snack ? tasteOf(l.birdId, l.snack) : null,
       })),
       guestbook: (db.prepare('SELECT * FROM pigeon_guestbook ORDER BY lastSeen DESC').all() as any[]).map((g) => ({
         from: peerName(g.peerId), bird: { id: g.birdId, name: g.name, traits: JSON.parse(g.traits) as BirdTraits }, portrait: guestKey(g.peerId, g.birdId), firstSeen: g.firstSeen, lastSeen: g.lastSeen, visits: g.visits,
@@ -446,6 +469,8 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       const row = peer(id);
       const out = db.prepare("SELECT COUNT(*) AS n FROM pigeon_birds WHERE peerId=? AND state!='home'").get(row.id) as { n: number };
       if (out.n) throw new PigeonError('One of your birds is still out with that loft. Wait for it to come home first.', 409);
+      const doubt = db.prepare('SELECT COUNT(*) AS n FROM pigeon_pending WHERE peerId=?').get(row.id) as { n: number };
+      if (doubt.n) throw new PigeonError('One of your birds may have reached that loft. Send its letter again first, so both lofts agree.', 409);
       db.prepare('DELETE FROM pigeon_peers WHERE id=?').run(row.id);
       db.prepare('DELETE FROM pigeon_portraits WHERE key LIKE ?').run(`guest:${row.id}:%`);
       return state();
@@ -459,19 +484,46 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       const bird = db.prepare('SELECT * FROM pigeon_birds WHERE id=?').get(String(b.birdId)) as BirdRow | undefined;
       if (!bird) throw new PigeonError('That bird is not yours.', 404);
       if (bird.state !== 'home') throw new PigeonError(`${bird.name} is not home yet.`, 409);
-      const letter = { id: randomUUID(), body: text(b.body, MAX_BODY, 'a letter'), signer: text(b.signer, MAX_NAME, 'a signature', true), sentAt: now(), arrivesAt: now() + dayMs };
-      const trinket = rollTrinket();
+      const words = text(b.body, MAX_BODY, 'a letter');
+      const signer = text(b.signer, MAX_NAME, 'a signature', true);
       const own = db.prepare('SELECT type, bytes FROM pigeon_portraits WHERE key=?').get(`own:${bird.id}`) as { type: string; bytes: Buffer } | undefined;
-      await courier(`${to.url}/api/pigeon-post/door/deliver`, to.outToken, {
-        letterId: letter.id, bird: { id: bird.id, name: bird.name, traits: JSON.parse(bird.traits) }, body: letter.body, signer: letter.signer,
-        sentAt: letter.sentAt, arrivesAt: letter.arrivesAt, trinket,
+      const fly = (dest: PeerRow, letter: PendingRow) => courier(`${dest.url}/api/pigeon-post/door/deliver`, dest.outToken, {
+        letterId: letter.letterId, bird: { id: bird.id, name: bird.name, traits: JSON.parse(bird.traits) }, body: letter.body, signer: letter.signer,
+        sentAt: letter.sentAt, arrivesAt: letter.arrivesAt, trinket: rollTrinket(),
         ...(own ? { portrait: { type: own.type, data: Buffer.from(own.bytes).toString('base64') } } : {}),
       });
-      db.transaction(() => {
+      const landed = (letter: PendingRow) => db.transaction(() => {
         db.prepare("INSERT INTO pigeon_letters(id,peerId,direction,kind,birdId,body,signer,sentAt,arrivesAt) VALUES (?,?,'out','letter',?,?,?,?,?)")
-          .run(letter.id, to.id, bird.id, letter.body, letter.signer, letter.sentAt, letter.arrivesAt);
-        db.prepare("UPDATE pigeon_birds SET state='away', peerId=?, dueAt=? WHERE id=?").run(to.id, letter.arrivesAt, bird.id);
+          .run(letter.letterId, letter.peerId, bird.id, letter.body, letter.signer, letter.sentAt, letter.arrivesAt);
+        db.prepare("UPDATE pigeon_birds SET state='away', peerId=?, dueAt=? WHERE id=?").run(letter.peerId, letter.arrivesAt, bird.id);
+        db.prepare('DELETE FROM pigeon_pending WHERE birdId=?').run(bird.id);
       })();
+      const forget = () => db.prepare('DELETE FROM pigeon_pending WHERE birdId=?').run(bird.id);
+
+      // An earlier try may have reached a loft whose "got it" never came back.
+      // The letter keeps its id, so asking again is safe: that loft either takes
+      // it now or says it already has it. Only a plain refusal clears the doubt.
+      let earlier = db.prepare('SELECT * FROM pigeon_pending WHERE birdId=?').get(bird.id) as PendingRow | undefined;
+      if (earlier && earlier.peerId !== to.id) {
+        const first = db.prepare('SELECT * FROM pigeon_peers WHERE id=?').get(earlier.peerId) as PeerRow | undefined;
+        if (first) {
+          let reached = false;
+          try { await fly(first, earlier); reached = true; } catch (error) {
+            if (!turnedAway(error)) throw new PigeonError(`${bird.name} may already have reached ${first.name}, and that loft is not answering. Try again in a little while.`, 502);
+          }
+          if (reached) { landed(earlier); throw new PigeonError(`${bird.name} had already reached ${first.name}.`, 409); }
+        }
+        forget(); earlier = undefined;
+      }
+
+      const letter: PendingRow = { birdId: bird.id, letterId: earlier?.letterId ?? randomUUID(), peerId: to.id, body: words, signer, sentAt: now(), arrivesAt: now() + dayMs };
+      // Written down before the bird leaves, so a lost answer can be asked about again.
+      if (!earlier) db.prepare('INSERT INTO pigeon_pending(birdId,letterId,peerId,body,signer,sentAt,arrivesAt) VALUES (?,?,?,?,?,?,?)')
+        .run(letter.birdId, letter.letterId, letter.peerId, letter.body, letter.signer, letter.sentAt, letter.arrivesAt);
+      let answer: any;
+      try { answer = await fly(to, letter); } catch (error) { if (turnedAway(error)) forget(); throw error; }
+      // If the loft already held this letter, the first try is the one that landed: keep its words.
+      landed(answer?.duplicate && earlier ? { ...earlier, arrivesAt: Math.max(earlier.arrivesAt, now()) } : letter);
       return state();
     },
 
@@ -486,10 +538,12 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       const visit = db.prepare("SELECT * FROM pigeon_letters WHERE id=? AND direction='in' AND kind='letter'").get(letterId) as LetterRow | undefined;
       if (!visit || visit.arrivesAt > now()) throw new PigeonError('That bird is not in your loft.', 404);
       if (visit.returnedAt) throw new PigeonError('That bird already flew home.', 409);
-      const snack = SNACKS.find((s) => s.id === b.snack);
-      if (!snack) throw new PigeonError('Pick a snack for the flight home.');
+      const food = plain(b.snack, MAX_FOOD + 1);
+      if (!food || !foodKey(food) || food.length > MAX_FOOD) throw new PigeonError(`Offer the bird something to eat (up to ${MAX_FOOD} characters).`);
+      const snack = { id: food, ...tasteOf(visit.birdId, food) };
       const to = peer(visit.peerId);
-      const reply = { id: randomUUID(), body: text(b.body, MAX_BODY, 'a reply', true), signer: text(b.signer, MAX_NAME, 'a signature', true), sentAt: now(), arrivesAt: now() + snack.days * dayMs };
+      // One visit, one flight home: the reply's id comes from the visit, so sending again after a lost answer is safe.
+      const reply = { id: hash(`reply:${visit.id}`), body: text(b.body, MAX_BODY, 'a reply', true), signer: text(b.signer, MAX_NAME, 'a signature', true), sentAt: now(), arrivesAt: now() + snack.days * dayMs };
       const trinket = rollTrinket();
       await courier(`${to.url}/api/pigeon-post/door/return`, to.outToken, {
         letterId: reply.id, replyTo: visit.id, birdId: visit.birdId, snack: snack.id, body: reply.body, signer: reply.signer,
@@ -532,6 +586,8 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       const b = (body ?? {}) as any;
       const id = text(b.letterId, 80, 'a letter id');
       const bird: BirdCard = { id: text(b.bird?.id, 80, 'a bird id'), name: text(b.bird?.name, MAX_NAME, 'a bird name'), traits: traitsFrom(b.bird?.traits) };
+      // The same letter knocking twice means our first "got it" was lost. Say it again; change nothing.
+      if (db.prepare("SELECT 1 FROM pigeon_letters WHERE id=? AND peerId=? AND birdId=? AND direction='in' AND kind='letter'").get(id, from.id, bird.id)) return { ok: true, duplicate: true };
       const visiting = db.prepare("SELECT 1 FROM pigeon_letters WHERE peerId=? AND birdId=? AND direction='in' AND kind='letter' AND returnedAt IS NULL").get(from.id, bird.id);
       if (visiting) throw new PigeonError('That bird is already here.', 409);
       const waiting = db.prepare("SELECT COUNT(*) AS n FROM pigeon_letters WHERE peerId=? AND direction='in' AND kind='letter' AND returnedAt IS NULL").get(from.id) as { n: number };
@@ -554,11 +610,16 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
     /** A paired loft sends one of this house's own birds home, fed. */
     doorReturn(from: PeerRow, body: unknown) {
       const b = (body ?? {}) as any;
+      // The same flight home announced twice means our first "got it" was lost.
+      if (typeof b.letterId === 'string' && db.prepare("SELECT 1 FROM pigeon_letters WHERE id=? AND peerId=? AND birdId=? AND direction='in' AND kind='reply'").get(b.letterId, from.id, String(b.birdId))) return { ok: true, duplicate: true };
       const bird = db.prepare("SELECT * FROM pigeon_birds WHERE id=? AND state='away' AND peerId=?").get(String(b.birdId), from.id) as BirdRow | undefined;
       if (!bird) throw new PigeonError('That bird is not visiting you.', 409);
-      const snack = SNACKS.find((s) => s.id === b.snack);
-      if (!snack) throw new PigeonError('That snack is not on the menu.');
-      const arrivesAt = clampArrival(b.arrivesAt);
+      // What it was fed is another house's words: shown as plain text, never anything else.
+      const food = plain(b.snack, MAX_FOOD);
+      if (!food || !foodKey(food)) throw new PigeonError('That bird was not fed.');
+      // The bird's own taste sets the flight, worked out here, so the clock cannot be argued with from outside.
+      const snack = { id: food, ...tasteOf(bird.id, food) };
+      const arrivesAt = now() + snack.days * dayMs;
       const trinket = typeof b.trinket === 'string' && (TRINKETS as readonly string[]).includes(b.trinket) ? b.trinket : null;
       db.transaction(() => {
         db.prepare("INSERT INTO pigeon_letters(id,peerId,direction,kind,birdId,body,signer,sentAt,arrivesAt,snack,trinket,replyTo) VALUES (?,?,'in','reply',?,?,?,?,?,?,?,?)")

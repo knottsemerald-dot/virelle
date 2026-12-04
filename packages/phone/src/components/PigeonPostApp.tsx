@@ -11,14 +11,14 @@ import { PigeonPortrait, type PigeonTraits } from './pigeon/PigeonPortrait';
 
 type BirdCard = { id: string; name: string; traits: PigeonTraits };
 type MyBird = BirdCard & { state: 'home' | 'flying-out' | 'visiting' | 'flying-home'; with: string | null; dueAt: number | null; portrait: string | null; painting: boolean; paintFailed: boolean; canPaint: boolean };
-type Snack = { id: string; name: string; days: number; note: string };
+type Taste = { days: number; verdict: 'loved' | 'fine' | 'hated'; line: string };
 type Guest = { letterId: string; from: string; bird: BirdCard; portrait: string | null; body: string; signer: string; arrivedAt: number; read: boolean; trinket: string | null };
-type InboxItem = { id: string; kind: 'letter' | 'reply'; from: string; body: string; signer: string; arrivedAt: number; snack: string | null; trinket: string | null; birdName: string };
-type SentItem = { id: string; kind: 'letter' | 'reply'; to: string; body: string; sentAt: number; arrivesAt: number; snack: string | null };
+type InboxItem = { id: string; kind: 'letter' | 'reply'; from: string; body: string; signer: string; arrivedAt: number; snack: string | null; taste: Taste | null; trinket: string | null; birdName: string };
+type SentItem = { id: string; kind: 'letter' | 'reply'; to: string; body: string; sentAt: number; arrivesAt: number; snack: string | null; taste: Taste | null };
 export type PigeonState = {
   loft: { name: string; url: string; ready: boolean };
   birds: MyBird[]; birdsAllowed: number; lettersSent: number; nextBirdAt: number | null; strays: PigeonTraits[]; straysDreamt: boolean; canDream: boolean;
-  peers: Array<{ id: string; name: string }>; snacks: Snack[]; guests: Guest[];
+  peers: Array<{ id: string; name: string }>; guests: Guest[];
   incoming: Array<{ from: string; kind: 'letter' | 'reply'; arrivesAt: number }>;
   inbox: InboxItem[]; sent: SentItem[];
   guestbook: Array<{ from: string; bird: BirdCard; portrait: string | null; visits: number; lastSeen: number }>;
@@ -96,7 +96,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
           {state.incoming.map((f, i) => <div key={i} className={cn(card, 'text-sm')}>Something is flying toward you from <strong>{f.from}</strong>. It lands {until(f.arrivesAt)}.</div>)}
         </Section>}
         {state.guests.length > 0 && <Section title="Pecking at your window">
-          {state.guests.map((g) => <GuestCard key={g.letterId} guest={g} snacks={state.snacks} card={card} field={field} button={button} primary={primary} muted={colors.textMuted} busy={busy}
+          {state.guests.map((g) => <GuestCard key={g.letterId} guest={g} card={card} field={field} button={button} primary={primary} muted={colors.textMuted} busy={busy}
             onRead={() => { if (!g.read) void pigeon(`/letters/${g.letterId}/read`, post({})).then(setState).catch(() => {}); }}
             onSendHome={(snack, reply) => run(() => pigeon(`/guests/${g.letterId}/send-home`, post({ snack, body: reply })))} />)}
         </Section>}
@@ -124,7 +124,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
             <div className={cn('text-xs', colors.textMuted)}>{l.kind === 'reply' ? `${l.birdName || 'Your bird'} came home from ${l.from}` : `${l.birdName || 'A bird'} from ${l.from}`} · {new Date(l.arrivedAt).toLocaleDateString()}</div>
             {l.body ? <p className="mt-2 whitespace-pre-wrap break-words text-sm">{l.body}</p> : <p className={cn('mt-2 text-sm italic', colors.textMuted)}>No note. Just a well-fed bird.</p>}
             {l.signer && <p className={cn('mt-1 text-xs', colors.textMuted)}>signed, {l.signer}</p>}
-            {l.snack && <p className={cn('mt-2 text-xs', colors.textMuted)}>They fed it: {state.snacks.find((s) => s.id === l.snack)?.name ?? l.snack}.</p>}
+            {l.snack && <p className={cn('mt-2 text-xs', colors.textMuted)}>They fed it: {l.snack}.{l.taste ? ` ${l.taste.line}` : ''}</p>}
             {l.trinket && <p className={cn('mt-1 text-xs', colors.textMuted)}>It was carrying {l.trinket}.</p>}
           </div>)}
         </Section>
@@ -133,6 +133,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
           {state.sent.map((l) => <div key={l.id} className={card}>
             <div className={cn('text-xs', colors.textMuted)}>{l.kind === 'reply' ? 'Reply to' : 'To'} {l.to} · {new Date(l.sentAt).toLocaleDateString()}{l.arrivesAt > Date.now() ? ` · lands ${until(l.arrivesAt)}` : ''}</div>
             {l.body ? <p className="mt-2 whitespace-pre-wrap break-words text-sm">{l.body}</p> : <p className={cn('mt-2 text-sm italic', colors.textMuted)}>Sent home with no note.</p>}
+            {l.snack && <p className={cn('mt-2 text-xs', colors.textMuted)}>You fed it: {l.snack}.{l.taste ? ` ${l.taste.line} ${l.taste.days} day${l.taste.days === 1 ? '' : 's'} home.` : ''}</p>}
           </div>)}
         </Section>
       </>}
@@ -199,7 +200,7 @@ function StylePicker({ field, muted }: { field: string; muted: string }) {
     </select><span className={cn('mt-1 block', muted)}>Painted once, when you take it home. It takes a minute or two.</span></label>;
 }
 
-function GuestCard({ guest, snacks, card, field, button, primary, muted, busy, onRead, onSendHome }: Kit & { guest: Guest; snacks: Snack[]; onRead: () => void; onSendHome: (snack: string, reply: string) => void }) {
+function GuestCard({ guest, card, field, button, primary, muted, busy, onRead, onSendHome }: Kit & { guest: Guest; onRead: () => void; onSendHome: (snack: string, reply: string) => void }) {
   const [open, setOpen] = useState(false);
   const [snack, setSnack] = useState('');
   const [reply, setReply] = useState('');
@@ -215,12 +216,11 @@ function GuestCard({ guest, snacks, card, field, button, primary, muted, busy, o
         {guest.signer && <p className={cn('mt-2 text-xs', muted)}>signed, {guest.signer}</p>}
       </div>
       {guest.trinket && <p className={cn('text-xs', muted)}>It also dropped {guest.trinket} on your windowsill. That is on your shelf now.</p>}
-      <div className="space-y-2"><div className="text-xs font-medium">Feed it for the flight home. The snack is the postage.</div>
-        <div className="grid gap-2">{snacks.map((s) => <button key={s.id} type="button" aria-pressed={snack === s.id} onClick={() => setSnack(s.id)} className="rounded-xl border px-3 py-2 text-left text-sm"
-          style={{ borderColor: snack === s.id ? primary.background : 'var(--bytelight-hairline)', boxShadow: snack === s.id ? `inset 0 0 0 1px ${primary.background}` : undefined }}>
-          <strong>{s.name}</strong> · {s.days} day{s.days === 1 ? '' : 's'} home<div className={cn('text-xs', muted)}>{s.note}</div></button>)}</div></div>
+      <label className="block text-xs font-medium">Feed it for the flight home. Offer it anything you like.
+        <input className={cn(field, 'mt-1')} maxLength={40} value={snack} onChange={(e) => setSnack(e.target.value)} placeholder="a pickle, a cheeseburger, one cold french fry" />
+        <span className={cn('mt-1 block font-normal', muted)}>The bird decides. If it loves it, it is home in a day. If it takes offence, three. You find out after it leaves.</span></label>
       <label className="block text-xs font-medium">Tie a reply to its leg (optional)<textarea className={cn(field, 'mt-1 min-h-24')} maxLength={4000} value={reply} onChange={(e) => setReply(e.target.value)} /></label>
-      <button className={button} style={primary} disabled={busy || !snack} onClick={() => onSendHome(snack, reply)}><Send size={16} /> Send {guest.bird.name} home</button>
+      <button className={button} style={primary} disabled={busy || !snack.trim()} onClick={() => onSendHome(snack, reply)}><Send size={16} /> Send {guest.bird.name} home</button>
     </>}
   </div>;
 }

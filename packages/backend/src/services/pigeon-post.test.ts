@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
-import { createPigeonPost, decodeInvite, houseUrl, lookOf, portraitFrom, strayFrom, MAX_PORTRAIT_BYTES, PigeonError, type Courier, type PigeonOptions, type PigeonPost } from './pigeon-post.js';
+import { createPigeonPost, tasteOf, decodeInvite, houseUrl, lookOf, portraitFrom, strayFrom, MAX_PORTRAIT_BYTES, PigeonError, type Courier, type PigeonOptions, type PigeonPost } from './pigeon-post.js';
 
 const DAY = 1000;
 
@@ -9,7 +9,14 @@ const DAY = 1000;
 function twoHouses(chance = () => 0.99, extra: PigeonOptions = {}) {
   let clock = 1_000_000;
   const houses = new Map<string, PigeonPost>();
+  let lost = 0;
   const courier: Courier = async (url, bearer, payload) => {
+    const answer = await walk(url, bearer, payload);
+    // The other house did the work, but its "got it" never made it back.
+    if (lost > 0 && !url.endsWith('/pair')) { lost -= 1; throw new PigeonError('The other loft did not answer.', 502); }
+    return answer;
+  };
+  const walk: Courier = async (url, bearer, payload) => {
     const match = /^(https:\/\/[^/]+)\/api\/pigeon-post\/door\/(pair|deliver|return)$/.exec(url);
     if (!match) throw new Error(`unexpected address ${url}`);
     const house = houses.get(match[1]);
@@ -28,7 +35,13 @@ function twoHouses(chance = () => 0.99, extra: PigeonOptions = {}) {
   };
   const a = make('https://ivy.example', 'Ivy House');
   const b = make('https://rook.example', 'Rook Hall');
-  return { a, b, tick: (ms: number) => { clock += ms; }, houses };
+  return { a, b, tick: (ms: number) => { clock += ms; }, houses, make, loseNextAnswer: () => { lost += 1; } };
+}
+
+/** Something the first bird visiting this loft will take the given number of days over. */
+function foodFor(post: PigeonPost, days: number, birdId = post.state().guests[0].bird.id) {
+  for (let i = 0; i < 500; i += 1) { const food = `snack number ${i}`; if (tasteOf(birdId, food).days === days) return food; }
+  throw new Error('no such food');
 }
 
 async function paired(chance?: () => number) {
@@ -109,16 +122,20 @@ test('a letter flies out for a day, stays hidden in the air, then waits as a gue
   assert.equal(a.state().birds[0].state, 'visiting');
 });
 
-test('the snack sets the flight home, and the reply rides the bird', async () => {
+test('the bird decides: anything can be offered, and its taste sets the flight home', async () => {
   const { a, b, tick } = await paired();
   await a.send({ birdId: a.state().birds[0].id, peerId: a.state().peers[0].id, body: 'Write back.' });
-  await assert.rejects(b.sendHome('nope', { snack: 'espresso' }), /not in your loft/);
+  await assert.rejects(b.sendHome('nope', { snack: 'a pickle' }), /not in your loft/);
   tick(DAY);
   const guest = b.state().guests[0];
-  await assert.rejects(b.sendHome(guest.letterId, { snack: 'gas station burrito' }), /Pick a snack/);
-  const after = await b.sendHome(guest.letterId, { snack: 'cheeseburger', body: 'Stuffed your bird. Enjoy the wait.', signer: 'Rook' });
+  await assert.rejects(b.sendHome(guest.letterId, {}), /something to eat/);
+  await assert.rejects(b.sendHome(guest.letterId, { snack: '  ...  ' }), /something to eat/);
+  await assert.rejects(b.sendHome(guest.letterId, { snack: 'x'.repeat(41) }), /something to eat/);
+  const hated = foodFor(b, 3);
+  const after = await b.sendHome(guest.letterId, { snack: hated, body: 'Your bird hated that. Enjoy the wait.', signer: 'Rook' });
   assert.equal(after.guests.length, 0);
-  await assert.rejects(b.sendHome(guest.letterId, { snack: 'espresso' }), /already flew home/);
+  assert.equal(after.sent[0].taste?.verdict, 'hated');
+  await assert.rejects(b.sendHome(guest.letterId, { snack: 'a pickle' }), /already flew home/);
 
   const waiting = a.state();
   assert.equal(waiting.birds[0].state, 'flying-home');
@@ -128,16 +145,40 @@ test('the snack sets the flight home, and the reply rides the bird', async () =>
   tick(DAY);
   const home = a.state();
   assert.equal(home.birds[0].state, 'home');
-  assert.equal(home.inbox[0].body, 'Stuffed your bird. Enjoy the wait.');
-  assert.equal(home.inbox[0].snack, 'cheeseburger');
+  assert.equal(home.inbox[0].body, 'Your bird hated that. Enjoy the wait.');
+  assert.equal(home.inbox[0].snack, hated);
+  assert.equal(home.inbox[0].taste?.days, 3);
   assert.equal(home.inbox[0].birdName, 'Biscuit');
+});
+
+test('a bird has its own fixed tastes, different from other birds, and spelling does not fool it', () => {
+  assert.deepEqual(tasteOf('bird-1', 'Gas Station Burrito!'), tasteOf('bird-1', '  gas   station burrito '));
+  const foods = Array.from({ length: 60 }, (_, i) => `food ${i}`);
+  const days = (bird: string) => foods.map((f) => tasteOf(bird, f).days).join('');
+  assert.notEqual(days('bird-1'), days('bird-2'));
+  for (const d of ['1', '2', '3']) assert.ok(days('bird-1').includes(d));
+});
+
+test('what a bird was fed arrives as plain text, and its own loft works out the flight', async () => {
+  const { a, b, tick } = await paired();
+  const bird = a.state().birds[0];
+  await a.send({ birdId: bird.id, peerId: a.state().peers[0].id, body: 'Hi' });
+  tick(DAY);
+  await b.sendHome(b.state().guests[0].letterId, { snack: '<b>pickle</b>\n' });
+  const days = tasteOf(bird.id, 'b pickle /b').days;
+  tick(days * DAY - 1);
+  assert.equal(a.state().birds[0].state, 'flying-home');
+  tick(1);
+  assert.equal(a.state().birds[0].state, 'home');
+  assert.equal(a.state().inbox[0].snack, 'b pickle /b');
+  assert.equal(a.state().inbox[0].taste?.days, days);
 });
 
 test('a bird can be sent home fed with no reply at all', async () => {
   const { a, b, tick } = await paired();
   await a.send({ birdId: a.state().birds[0].id, peerId: a.state().peers[0].id, body: 'No need to answer.' });
   tick(DAY);
-  await b.sendHome(b.state().guests[0].letterId, { snack: 'espresso' });
+  await b.sendHome(b.state().guests[0].letterId, { snack: foodFor(b, 1) });
   tick(DAY);
   assert.equal(a.state().birds[0].state, 'home');
   assert.equal(a.state().inbox[0].body, '');
@@ -194,7 +235,7 @@ test('a second bird can be adopted after five letters', async () => {
   for (let i = 0; i < 5; i++) {
     await a.send({ birdId: a.state().birds[0].id, peerId: a.state().peers[0].id, body: `Letter ${i}` });
     tick(DAY);
-    await b.sendHome(b.state().guests[0].letterId, { snack: 'espresso' });
+    await b.sendHome(b.state().guests[0].letterId, { snack: foodFor(b, 1) });
     tick(DAY);
   }
   const ready = a.state();
@@ -209,7 +250,7 @@ test('a loft cannot be removed while one of your birds is still out with it', as
   await a.send({ birdId: a.state().birds[0].id, peerId, body: 'brb' });
   assert.throws(() => a.removePeer(peerId), /still out/);
   tick(DAY);
-  await b.sendHome(b.state().guests[0].letterId, { snack: 'espresso' });
+  await b.sendHome(b.state().guests[0].letterId, { snack: foodFor(b, 1) });
   tick(DAY);
   assert.equal(a.removePeer(peerId).peers.length, 0);
 });
@@ -220,6 +261,74 @@ test('a failed delivery leaves the bird at home with nothing recorded', async ()
   await assert.rejects(a.send({ birdId: a.state().birds[0].id, peerId: a.state().peers[0].id, body: 'Into the storm' }), /did not answer/);
   assert.equal(a.state().birds[0].state, 'home');
   assert.equal(a.state().sent.length, 0);
+});
+
+test('a letter whose "got it" is lost can simply be sent again, and the bird is not stranded', async () => {
+  const { a, b, tick, loseNextAnswer } = await paired();
+  const birdId = a.state().birds[0].id;
+  const peerId = a.state().peers[0].id;
+  loseNextAnswer();
+  await assert.rejects(a.send({ birdId, peerId, body: 'First try' }), /did not answer/);
+  assert.equal(a.state().birds[0].state, 'home');
+  // Sending again settles it: one letter over there, one recorded here, the first words kept.
+  const after = await a.send({ birdId, peerId, body: 'Second try' });
+  assert.equal(after.birds[0].state, 'flying-out');
+  assert.equal(after.sent.length, 1);
+  assert.equal(after.sent[0].body, 'First try');
+  tick(DAY);
+  assert.equal(b.state().guests.length, 1);
+  assert.equal(b.state().guests[0].body, 'First try');
+  await b.sendHome(b.state().guests[0].letterId, { snack: foodFor(b, 1), body: 'Got it' });
+  tick(DAY);
+  assert.equal(a.state().birds[0].state, 'home');
+});
+
+test('a bird in doubt cannot be sent to a different loft until the first one answers', async () => {
+  const { a, b, houses, make, loseNextAnswer } = await paired();
+  const c = make('https://wren.example', 'Wren Cottage');
+  await c.acceptInvite({ code: a.createInvite().code });
+  const birdId = a.state().birds[0].id;
+  const [rook, wren] = a.state().peers.map((p) => p.id);
+  loseNextAnswer();
+  await assert.rejects(a.send({ birdId, peerId: rook, body: 'Hello Rook' }), /did not answer/);
+  assert.throws(() => a.removePeer(rook), /may have reached/);
+  // Rook goes quiet: nobody can say where the bird is, so it does not fly anywhere else.
+  const rookHouse = houses.get('https://rook.example')!;
+  houses.delete('https://rook.example');
+  await assert.rejects(a.send({ birdId, peerId: wren, body: 'Hello Wren' }), /may already have reached Rook Hall/);
+  assert.equal(c.state().incoming.length, 0);
+  // Rook answers again: the bird turns out to be there, and stays there.
+  houses.set('https://rook.example', rookHouse);
+  await assert.rejects(a.send({ birdId, peerId: wren, body: 'Hello Wren' }), /had already reached Rook Hall/);
+  assert.equal(a.state().birds[0].state, 'flying-out');
+  assert.equal(a.state().sent[0].body, 'Hello Rook');
+  assert.equal(b.state().incoming.length, 1);
+  assert.equal(c.state().incoming.length, 0);
+});
+
+test('a refused letter leaves no doubt behind', async () => {
+  const { a, b } = await paired();
+  const birdId = a.state().birds[0].id;
+  const peerId = a.state().peers[0].id;
+  b.removePeer(b.state().peers[0].id);
+  await assert.rejects(a.send({ birdId, peerId, body: 'Knock knock' }), /does not know you/);
+  assert.equal(a.removePeer(peerId).peers.length, 0);
+});
+
+test('a flight home whose "got it" is lost can be sent again, and the guest leaves', async () => {
+  const { a, b, tick, loseNextAnswer } = await paired();
+  await a.send({ birdId: a.state().birds[0].id, peerId: a.state().peers[0].id, body: 'Hi' });
+  tick(DAY);
+  const visit = b.state().guests[0].letterId;
+  const quick = foodFor(b, 1);
+  loseNextAnswer();
+  await assert.rejects(b.sendHome(visit, { snack: quick, body: 'Reply' }), /did not answer/);
+  assert.equal(b.state().guests.length, 1);
+  assert.equal((await b.sendHome(visit, { snack: quick, body: 'Reply' })).guests.length, 0);
+  tick(DAY);
+  const home = a.state();
+  assert.equal(home.birds[0].state, 'home');
+  assert.equal(home.inbox.filter((m) => m.body === 'Reply').length, 1);
 });
 
 // ---- One-of-a-kind birds: dreamt by the house, painted once, carried as themselves. ----

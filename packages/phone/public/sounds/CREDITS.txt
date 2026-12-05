@@ -1,0 +1,7 @@
+pigeon-coo.mp3
+  Trimmed and level-matched from "Dove cooing" by mary905 (PDSounds),
+  released into the public domain.
+  https://commons.wikimedia.org/wiki/File:Dove_cooing.ogg
+
+Every other sound in the app (quest fireworks, wing flaps) is made on the
+spot by the phone's own audio engine; there are no other sound files.

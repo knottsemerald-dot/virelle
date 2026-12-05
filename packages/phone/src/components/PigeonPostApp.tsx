@@ -1,21 +1,32 @@
 // Pigeon Post: slow mail between houses, carried by adopted birds.
 // Letters from other houses are shown here as plain text for the owner to read.
-// They are never handed to a companion.
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Bird, Copy, Feather, Send } from 'lucide-react';
+// They are never handed to a companion, unless the owner taps "show" on that one letter.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Bird, Copy, Eye, Feather, ImagePlus, Send, X } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { PigeonPortrait, type PigeonTraits } from './pigeon/PigeonPortrait';
+import { FlightOverlay, LoftScene } from './pigeon/LoftScene';
+import { HouseSoundToggle } from './HouseSoundToggle';
+import { playPigeon, warmPigeonSounds } from '../lib/house-sounds';
+import { landingNews } from '../lib/pigeon-landing';
+import { pictureForBird, type BirdPicture } from '../lib/pigeon-picture';
+
+/** What this house calls its companions on these buttons. The one phrase to change in another house. */
+const COMPANIONS = 'your companions';
+const pictureUrl = (letterId: string) => `/api/pigeon-post/pictures/${encodeURIComponent(letterId)}`;
+const POSTSCRIPT_KEY = 'bytelight.pigeon.postscript';
 
 type BirdCard = { id: string; name: string; traits: PigeonTraits };
 type MyBird = BirdCard & { state: 'home' | 'flying-out' | 'visiting' | 'flying-home'; with: string | null; dueAt: number | null; portrait: string | null; painting: boolean; paintFailed: boolean; canPaint: boolean };
 type Taste = { days: number; verdict: 'loved' | 'fine' | 'hated'; line: string };
-type Guest = { letterId: string; from: string; bird: BirdCard; portrait: string | null; body: string; signer: string; arrivedAt: number; read: boolean; trinket: string | null };
-type InboxItem = { id: string; kind: 'letter' | 'reply'; from: string; body: string; signer: string; arrivedAt: number; snack: string | null; taste: Taste | null; trinket: string | null; birdName: string };
-type SentItem = { id: string; kind: 'letter' | 'reply'; to: string; body: string; sentAt: number; arrivesAt: number; snack: string | null; taste: Taste | null };
+type Guest = { letterId: string; from: string; bird: BirdCard; portrait: string | null; body: string; signer: string; arrivedAt: number; read: boolean; trinket: string | null; picture?: boolean; shown?: boolean };
+type InboxItem = { id: string; kind: 'letter' | 'reply'; from: string; body: string; signer: string; arrivedAt: number; snack: string | null; taste: Taste | null; trinket: string | null; birdName: string; picture?: boolean; shown?: boolean };
+type SentItem = { id: string; kind: 'letter' | 'reply'; to: string; body: string; sentAt: number; arrivesAt: number; snack: string | null; taste: Taste | null; picture?: boolean };
 export type PigeonState = {
+  canPostscript?: boolean; canShow?: boolean; canPicture?: boolean; notice?: string;
   loft: { name: string; url: string; ready: boolean };
   birds: MyBird[]; birdsAllowed: number; lettersSent: number; nextBirdAt: number | null; strays: PigeonTraits[]; straysDreamt: boolean; canDream: boolean;
   peers: Array<{ id: string; name: string }>; guests: Guest[];
@@ -57,12 +68,29 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
   const [tab, setTab] = useState<Tab>('Loft');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
 
-  const run = useCallback(async (work: () => Promise<PigeonState>, after?: () => void) => {
-    setBusy(true); setError('');
-    try { setState(await work()); after?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); }
+  const run = useCallback(async (work: () => Promise<PigeonState>, after?: () => void, waiting = '') => {
+    setBusy(true); setError(''); setNote(waiting);
+    try { const next = await work(); setState(next); after?.(); if (next.notice) setError(next.notice); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); setNote(''); }
   }, []);
+  const writing = (postscript: boolean) => postscript ? `Hold on. ${COMPANIONS[0].toUpperCase()}${COMPANIONS.slice(1)} are writing on it before it flies…` : '';
+  const show = useCallback((letterId: string) => run(() => pigeon(`/letters/${letterId}/show`, post({}))), [run]);
   useEffect(() => { void run(() => pigeon()); }, [run]);
+  // A bird leaving or landing crosses the screen, with wings and a coo.
+  const [flight, setFlight] = useState<{ kind: 'depart' | 'arrive'; key: number } | null>(null);
+  const fly = useCallback((kind: 'depart' | 'arrive') => { setFlight({ kind, key: Date.now() }); playPigeon(kind); }, []);
+  useEffect(() => { warmPigeonSounds(); }, []);
+  // The newest landing this phone has already seen. Anything later is news.
+  const newest = state ? state.inbox.reduce((latest, l) => Math.max(latest, l.arrivedAt), 0) : null;
+  useEffect(() => {
+    if (newest === null) return;
+    let seen: string | null = null;
+    try { seen = localStorage.getItem('bytelight.pigeon.last-landing'); } catch { return; }
+    const news = landingNews(seen, newest);
+    if (news.play) fly('arrive');
+    if (news.remember) { try { localStorage.setItem('bytelight.pigeon.last-landing', String(newest)); } catch { /* private mode */ } }
+  }, [newest, fly]);
   const wet = !!state?.birds.some((b) => b.painting);
   useEffect(() => { const timer = setInterval(() => { if (!document.hidden) pigeon().then(setState).catch(() => {}); }, wet ? 8_000 : 60_000); return () => clearInterval(timer); }, [wet]);
   // The first look at the roof each night: this house dreams up its own three strays.
@@ -92,13 +120,15 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
     </div>
     <div className="space-y-5 p-4">
       {tab === 'Loft' && <>
+        <LoftScene name={state.loft.name} home={state.birds.filter((b) => b.state === 'home').length} away={state.birds.length - state.birds.filter((b) => b.state === 'home').length} guests={state.guests.length} />
         {state.incoming.length > 0 && <Section title="In the air">
           {state.incoming.map((f, i) => <div key={i} className={cn(card, 'text-sm')}>Something is flying toward you from <strong>{f.from}</strong>. It lands {until(f.arrivesAt)}.</div>)}
         </Section>}
-        {state.guests.length > 0 && <Section title="Pecking at your window">
+        {state.guests.length > 0 && <Section title={`Pecking at ${state.loft.name}`}>
           {state.guests.map((g) => <GuestCard key={g.letterId} guest={g} card={card} field={field} button={button} primary={primary} muted={colors.textMuted} busy={busy}
             onRead={() => { if (!g.read) void pigeon(`/letters/${g.letterId}/read`, post({})).then(setState).catch(() => {}); }}
-            onSendHome={(snack, reply) => run(() => pigeon(`/guests/${g.letterId}/send-home`, post({ snack, body: reply })))} />)}
+            canShow={!!state.canShow} canPostscript={!!state.canPostscript} canPicture={!!state.canPicture} onShow={() => show(g.letterId)}
+            onSendHome={(snack, reply, extras) => run(() => pigeon(`/guests/${g.letterId}/send-home`, post({ snack, body: reply, ...extras })), () => fly('depart'), writing(!!extras.postscript))} />)}
         </Section>}
         <Section title="Your birds">
           {state.birds.map((b) => <div key={b.id} className={cn(card, 'flex items-center gap-4')}>
@@ -116,13 +146,15 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
         </Section>
       </>}
       {tab === 'Write' && <WriteDesk state={state} card={card} field={field} button={button} primary={primary} muted={colors.textMuted} busy={busy}
-        onSend={(birdId, peerId, text, done) => run(() => pigeon('/letters', post({ birdId, peerId, body: text })), () => { done(); setTab('Loft'); })} goFriends={() => setTab('Friends')} />}
+        onSend={(birdId, peerId, text, extras, done) => run(() => pigeon('/letters', post({ birdId, peerId, body: text, ...extras })), () => { done(); setTab('Loft'); fly('depart'); }, writing(!!extras.postscript))} goFriends={() => setTab('Friends')} />}
       {tab === 'Mail' && <>
         <Section title="Arrived">
           {state.inbox.length === 0 && <p className={cn('text-sm', colors.textMuted)}>Nothing has landed yet.</p>}
           {state.inbox.map((l) => <div key={l.id} className={card}>
             <div className={cn('text-xs', colors.textMuted)}>{l.kind === 'reply' ? `${l.birdName || 'Your bird'} came home from ${l.from}` : `${l.birdName || 'A bird'} from ${l.from}`} · {new Date(l.arrivedAt).toLocaleDateString()}</div>
             {l.body ? <p className="mt-2 whitespace-pre-wrap break-words text-sm">{l.body}</p> : <p className={cn('mt-2 text-sm italic', colors.textMuted)}>No note. Just a well-fed bird.</p>}
+            {l.picture && <LetterPicture letterId={l.id} />}
+            {state.canShow && (l.body || l.picture) && <ShowButton shown={!!l.shown} busy={busy} muted={colors.textMuted} onShow={() => show(l.id)} />}
             {l.signer && <p className={cn('mt-1 text-xs', colors.textMuted)}>signed, {l.signer}</p>}
             {l.snack && <p className={cn('mt-2 text-xs', colors.textMuted)}>They fed it: {l.snack}.{l.taste ? ` ${l.taste.line}` : ''}</p>}
             {l.trinket && <p className={cn('mt-1 text-xs', colors.textMuted)}>It was carrying {l.trinket}.</p>}
@@ -133,6 +165,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
           {state.sent.map((l) => <div key={l.id} className={card}>
             <div className={cn('text-xs', colors.textMuted)}>{l.kind === 'reply' ? 'Reply to' : 'To'} {l.to} · {new Date(l.sentAt).toLocaleDateString()}{l.arrivesAt > Date.now() ? ` · lands ${until(l.arrivesAt)}` : ''}</div>
             {l.body ? <p className="mt-2 whitespace-pre-wrap break-words text-sm">{l.body}</p> : <p className={cn('mt-2 text-sm italic', colors.textMuted)}>Sent home with no note.</p>}
+            {l.picture && <LetterPicture letterId={l.id} />}
             {l.snack && <p className={cn('mt-2 text-xs', colors.textMuted)}>You fed it: {l.snack}.{l.taste ? ` ${l.taste.line} ${l.taste.days} day${l.taste.days === 1 ? '' : 's'} home.` : ''}</p>}
           </div>)}
         </Section>
@@ -146,8 +179,10 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
     </div>
   </>;
 
-  return <AppShell title="Pigeon Post" icon={Bird} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} bodyClassName="p-0">
+  return <AppShell title="Pigeon Post" icon={Bird} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} bodyClassName="p-0" headerRight={<HouseSoundToggle className="flex h-10 w-10 items-center justify-center rounded-full opacity-80" />}>
+    <FlightOverlay flight={flight} />
     {error && <div className="mx-4 mt-3 rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm" role="alert">{error}</div>}
+    {note && <div className={cn('mx-4 mt-3 rounded-xl border px-3 py-2 text-sm italic', colors.panelBorder)} role="status">{note}</div>}
     {body}
   </AppShell>;
 }
@@ -200,10 +235,51 @@ function StylePicker({ field, muted }: { field: string; muted: string }) {
     </select><span className={cn('mt-1 block', muted)}>Painted once, when you take it home. It takes a minute or two.</span></label>;
 }
 
-function GuestCard({ guest, card, field, button, primary, muted, busy, onRead, onSendHome }: Kit & { guest: Guest; onRead: () => void; onSendHome: (snack: string, reply: string) => void }) {
+/** A picture that came with a letter. Only ever the source of an image. */
+function LetterPicture({ letterId }: { letterId: string }) {
+  return <img src={pictureUrl(letterId)} alt="A picture tied to the letter" loading="lazy" decoding="async" className="mt-2 max-h-96 w-full rounded-xl object-contain" />;
+}
+
+/** The one door: the owner shows this house's companions one letter. */
+function ShowButton({ shown, busy, muted, onShow }: { shown: boolean; busy: boolean; muted: string; onShow: () => void }) {
+  if (shown) return <p className={cn('mt-2 flex items-center gap-1 text-xs', muted)}><Eye size={14} /> You showed {COMPANIONS} this one.</p>;
+  return <button className="mt-2 inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style={{ borderColor: 'var(--bytelight-hairline)' }} disabled={busy} onClick={onShow}><Eye size={14} /> Show {COMPANIONS}</button>;
+}
+
+type Extras = { picture?: BirdPicture; postscript?: boolean };
+/** What else can go on the bird: one picture, and a few lines from the house's companions. */
+function LetterExtras({ canPostscript, canPicture, muted, onChange }: { canPostscript: boolean; canPicture: boolean; muted: string; onChange: (extras: Extras) => void }) {
+  const [picture, setPicture] = useState<(BirdPicture & { preview: string }) | null>(null);
+  const [postscript, setPostscript] = useState(() => { try { return localStorage.getItem(POSTSCRIPT_KEY) !== 'off'; } catch { return true; } });
+  const [problem, setProblem] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    onChange({ ...(picture ? { picture: { type: picture.type, data: picture.data } } : {}), ...(canPostscript && postscript ? { postscript: true } : {}) });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picture, postscript, canPostscript]);
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem('');
+    try { setPicture(await pictureForBird(file)); } catch (e) { setProblem(e instanceof Error ? e.message : 'That picture could not be opened.'); }
+    if (input.current) input.current.value = '';
+  };
+  return <div className="space-y-2">
+    <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => void choose(e.target.files?.[0])} />
+    {!canPicture ? null : picture
+      ? <div className="relative inline-block"><img src={picture.preview} alt="The picture you are sending" className="max-h-48 rounded-xl" />
+          <button aria-label="Take the picture off" className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white" onClick={() => setPicture(null)}><X size={14} /></button></div>
+      : <button className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: 'var(--bytelight-hairline)' }} onClick={() => input.current?.click()}><ImagePlus size={14} /> Tie on a picture</button>}
+    {problem && <p className="text-xs text-red-300" role="alert">{problem}</p>}
+    {canPostscript && <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={postscript} onChange={(e) => { setPostscript(e.target.checked); try { localStorage.setItem(POSTSCRIPT_KEY, e.target.checked ? 'on' : 'off'); } catch { /* private mode */ } }} />
+      <span>Let {COMPANIONS} add a postscript<span className={cn('block', muted)}>They read what you wrote and add a few lines under it before the bird leaves. It takes a minute. They only see the other loft's letter if you showed it to them.</span></span></label>}
+  </div>;
+}
+
+function GuestCard({ guest, card, field, button, primary, muted, busy, canShow, canPostscript, canPicture, onRead, onShow, onSendHome }: Kit & { guest: Guest; canShow: boolean; canPostscript: boolean; canPicture: boolean; onRead: () => void; onShow: () => void; onSendHome: (snack: string, reply: string, extras: Extras) => void }) {
   const [open, setOpen] = useState(false);
   const [snack, setSnack] = useState('');
   const [reply, setReply] = useState('');
+  const [extras, setExtras] = useState<Extras>({});
   return <div className={cn(card, 'space-y-3')}>
     <div className="flex items-center gap-4"><PigeonPortrait traits={guest.bird.traits} size={96} portrait={guest.portrait} />
       <div className="min-w-0"><div className="text-base font-semibold">{guest.bird.name}</div>
@@ -213,19 +289,24 @@ function GuestCard({ guest, card, field, button, primary, muted, busy, onRead, o
     {!open ? <button className={button} style={primary} onClick={() => { setOpen(true); onRead(); }}>Untie the scroll</button> : <>
       <div className="rounded-xl border p-3" style={{ borderColor: 'var(--bytelight-hairline)', background: 'color-mix(in srgb, #f5e9d4 14%, transparent)' }}>
         <p className="whitespace-pre-wrap break-words text-sm">{guest.body}</p>
+        {guest.picture && <LetterPicture letterId={guest.letterId} />}
         {guest.signer && <p className={cn('mt-2 text-xs', muted)}>signed, {guest.signer}</p>}
       </div>
+      {canShow && <ShowButton shown={!!guest.shown} busy={busy} muted={muted} onShow={onShow} />}
       {guest.trinket && <p className={cn('text-xs', muted)}>It also dropped {guest.trinket} on your windowsill. That is on your shelf now.</p>}
       <label className="block text-xs font-medium">Feed it for the flight home. Offer it anything you like.
         <input className={cn(field, 'mt-1')} maxLength={40} value={snack} onChange={(e) => setSnack(e.target.value)} placeholder="a pickle, a cheeseburger, one cold french fry" />
         <span className={cn('mt-1 block font-normal', muted)}>The bird decides. If it loves it, it is home in a day. If it takes offence, three. You find out after it leaves.</span></label>
       <label className="block text-xs font-medium">Tie a reply to its leg (optional)<textarea className={cn(field, 'mt-1 min-h-24')} maxLength={4000} value={reply} onChange={(e) => setReply(e.target.value)} /></label>
-      <button className={button} style={primary} disabled={busy || !snack.trim()} onClick={() => onSendHome(snack, reply)}><Send size={16} /> Send {guest.bird.name} home</button>
+      <LetterExtras canPostscript={canPostscript} canPicture={canPicture} muted={muted} onChange={setExtras} />
+      <button className={button} style={primary} disabled={busy || !snack.trim()} onClick={() => onSendHome(snack, reply, extras)}><Send size={16} /> Send {guest.bird.name} home</button>
     </>}
   </div>;
 }
 
-function WriteDesk({ state, card, field, button, primary, muted, busy, onSend, goFriends }: Kit & { state: PigeonState; onSend: (birdId: string, peerId: string, text: string, done: () => void) => void; goFriends: () => void }) {
+function WriteDesk({ state, card, field, button, primary, muted, busy, onSend, goFriends }: Kit & { state: PigeonState; onSend: (birdId: string, peerId: string, text: string, extras: Extras, done: () => void) => void; goFriends: () => void }) {
+  const [extras, setExtras] = useState<Extras>({});
+  const [round, setRound] = useState(0);
   const home = state.birds.filter((b) => b.state === 'home');
   const [birdId, setBirdId] = useState('');
   const [peerId, setPeerId] = useState('');
@@ -239,7 +320,8 @@ function WriteDesk({ state, card, field, button, primary, muted, busy, onSend, g
     {home.length > 1 && <label className="block text-xs font-medium">Which bird<select className={cn(field, 'mt-1')} value={bird.id} onChange={(e) => setBirdId(e.target.value)}>{home.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
     <label className="block text-xs font-medium">Fly to<select className={cn(field, 'mt-1')} value={peer.id} onChange={(e) => setPeerId(e.target.value)}>{state.peers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     <label className="block text-xs font-medium">Your letter<textarea className={cn(field, 'mt-1 min-h-40')} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Roll it small. It has to fit on a leg." /></label>
-    <button className={button} style={primary} disabled={busy || !text.trim()} onClick={() => onSend(bird.id, peer.id, text, () => setText(''))}><Feather size={16} /> Release {bird.name}</button>
+    <LetterExtras key={round} canPostscript={!!state.canPostscript} canPicture={!!state.canPicture} muted={muted} onChange={setExtras} />
+    <button className={button} style={primary} disabled={busy || !text.trim()} onClick={() => onSend(bird.id, peer.id, text, extras, () => { setText(''); setRound((n) => n + 1); })}><Feather size={16} /> Release {bird.name}</button>
   </div>;
 }
 

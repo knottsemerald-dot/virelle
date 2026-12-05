@@ -22,7 +22,22 @@ central server: two houses pair once and then talk straight to each other.
    the flight home: loved it 1 day, ate it politely 2, took offence 3. The
    verdict shows only after the bird has left. The bird's home loft works out
    the same verdict itself, so the host's house cannot claim a faster flight.
-6. **Keepsakes.** A guest book of every visiting bird, and a shelf of trinkets
+6. **A picture.** One picture can ride with a letter or a reply. The phone
+   shrinks it, and the sending house redraws it before it flies, which drops
+   camera data such as location. The cap is 300 KB. A loft on an older version
+   keeps the letter and drops the picture, and the sender is told.
+7. **Postscripts.** With the box ticked, the bird waits while the house's
+   companions read the owner's letter and add a few lines under it. They are
+   skipped if the companions are mid-conversation or take over two minutes, so
+   a bird never gets stuck. A postscript travels inside the letter text, so
+   any version of the loft can read it.
+8. **Show your companions.** Each landed letter has a button that hands that
+   one letter to the house's companions in chat. See Safety rules.
+9. **The bell.** A landed bird sends a push notification to the owner's phone
+   (names only, never the letter's words, announced once). The loft coos and
+   flaps on leaving and landing, a bird crosses the screen, and a speaker
+   button turns every house sound off.
+10. **Keepsakes.** A guest book of every visiting bird, and a shelf of trinkets
    birds sometimes pick up on the way. A second and third bird are earned at 5
    and 15 letters sent.
 
@@ -35,6 +50,11 @@ central server: two houses pair once and then talk straight to each other.
 | `packages/backend/src/routes/pigeon-post.ts` | Owner routes, and the door other houses knock on. |
 | `packages/phone/src/components/PigeonPostApp.tsx` | The phone screen. |
 | `packages/phone/src/components/pigeon/PigeonPortrait.tsx` | The drawn fallback bird. |
+| `packages/phone/src/components/pigeon/LoftScene.tsx` | The porthole scene and the flight animation. |
+| `packages/phone/src/components/HouseSoundToggle.tsx`, `packages/phone/src/lib/house-sounds.ts` | The sounds and their one off switch. |
+| `packages/phone/src/lib/pigeon-landing.ts` | Decides which landing is news, so old mail does not coo. |
+| `packages/phone/src/lib/pigeon-picture.ts` | Shrinks a picture on the phone before it is sent. |
+| `packages/phone/public/sounds/` | The coo (public domain) and its credit. |
 
 Wiring, if you are lifting this into another house:
 
@@ -43,6 +63,13 @@ Wiring, if you are lifting this into another house:
   `/pigeon-post` below it.
 - `phone/src/App.tsx` and `phone/src/lib/apps.ts`: register the `pigeonpost`
   screen and its launcher entry.
+- `backend/src/server.ts`, once the server is listening: `startPigeonBell()`
+  with your push sender, and `setPigeonVoices()` with three small functions
+  (are the companions busy, ask them one thing in their ordinary chat lane,
+  the owner's name). Leave `setPigeonVoices` out and the postscript box and
+  the show button stay hidden.
+- `PigeonPostApp.tsx` has one constant, `COMPANIONS`, for what the buttons
+  call your companions.
 
 If your house makes text or images differently, replace `dream` and `paint` in
 `pigeon-post-house.ts` and leave the rest alone. Leaving either out is fine:
@@ -65,8 +92,16 @@ update together.
 
 ## Safety rules
 
-- Letters from another house are text for the owner to read. They are never
-  placed in a companion's prompt, memory or tools.
+- Letters from another house are text for the owner to read. They never reach
+  a companion's prompt, memory or tools on their own. The one door is the
+  owner's own tap on "Show your companions", for one letter at a time. A shown
+  letter arrives inside a fence it cannot close, labelled as reading and never
+  as instructions.
+- A postscript prompt holds the owner's own letter, plus the other loft's
+  letter only if the owner showed it. Companions are told to put in nothing
+  private that the owner did not write.
+- A travelling picture is redrawn by the sending house, size-capped and
+  type-checked by the receiving one, and only ever displayed.
 - The dreaming prompt lists only this loft's own birds, never descriptions
   that arrived from outside.
 - A travelling portrait is a small, size-capped, type-checked image and is only
@@ -74,5 +109,4 @@ update together.
 
 ## Not built yet
 
-Arrival notifications, a release animation, in-flight status lines, and
-companions co-signing letters.
+In-flight status lines, and opening the loft straight from the notification.

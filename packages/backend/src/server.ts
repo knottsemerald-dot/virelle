@@ -413,6 +413,18 @@ startMemoryMonitor();
 
 server.listen(PORT, HOST, () => {
   startAllowanceJobs();
+  // Pigeon Post's arrival bell: a landed bird pings the owner's phone, and only the phone.
+  void Promise.all([import('./services/pigeon-post-house.js'), import('./services/db.js')]).then(([pigeons, { getDb }]) =>
+    pigeons.startPigeonBell({ loft: () => pigeons.housePigeonPost(getDb()), notify: (notice) => pushService.sendAlways(notice) }),
+  ).catch((error) => console.error('[pigeon-post] arrival bell did not start:', error));
+  // Postscripts and shown letters reach the companions as one ordinary turn in their own chat lane.
+  void Promise.all([import('./services/pigeon-post-house.js'), import('./services/db/routing.js')]).then(([pigeons, routing]) =>
+    pigeons.setPigeonVoices({
+      busy: () => agentService.isProcessing(),
+      ask: (prompt) => agentService.processAutonomous(routing.resolveRoutingThread('wake', registry).id, prompt),
+      owner: () => getBytelightConfig().identity.user_name || 'The owner',
+    }),
+  ).catch((error) => console.error('[pigeon-post] the companions could not be reached for postscripts:', error));
   console.log(`Server running at http://${HOST}:${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`Auth enabled: ${config.auth.password ? 'yes' : 'no'}`);

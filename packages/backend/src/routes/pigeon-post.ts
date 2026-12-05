@@ -8,17 +8,17 @@
  * createPigeonPostRoutes(): the owner's own loft. Mounted behind the session wall.
  *
  * Letters from other houses are text for the owner to read. Nothing here hands
- * them to a companion.
+ * them to a companion, except the one route the owner calls on purpose for one
+ * letter: POST /letters/:id/show.
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { getDb } from '../services/db.js';
 import { PigeonError, type PigeonPost } from '../services/pigeon-post.js';
-import { createHousePigeonPost, pigeonStyleId, setPigeonStyleId } from '../services/pigeon-post-house.js';
+import { housePigeonPost, pigeonStyleId, setPigeonStyleId } from '../services/pigeon-post-house.js';
 import { getStudioStyles } from '../services/studio-styles.js';
 
-const posts = new WeakMap<object, PigeonPost>();
-const post = () => { const db = getDb(); let p = posts.get(db); if (!p) { p = createHousePigeonPost(db); posts.set(db, p); } return p; };
+const post = () => housePigeonPost(getDb());
 
 function answer(res: Response, error: unknown, fallback: string): void {
   if (error instanceof PigeonError) { res.status(error.status).json({ error: error.message }); return; }
@@ -29,8 +29,8 @@ const handle = (fallback: string, fn: (req: Request, res: Response) => unknown) 
   try { res.json(await fn(req, res)); } catch (error) { answer(res, error, fallback); }
 };
 
-// A letter is small; the bird's portrait (base64) is most of the weight.
-const MAX_DOOR_BYTES = 200 * 1024;
+// A letter is small; the bird's portrait and one picture (both base64) are most of the weight.
+const MAX_DOOR_BYTES = 700 * 1024;
 function cap(req: Request, res: Response, next: NextFunction) {
   const declared = Number(req.headers['content-length']);
   if ((Number.isFinite(declared) && declared > MAX_DOOR_BYTES) || Buffer.byteLength(JSON.stringify(req.body ?? {}), 'utf8') > MAX_DOOR_BYTES) {
@@ -82,6 +82,13 @@ export function createPigeonPostRoutes(opts: { post?: () => PigeonPost; styles?:
     res.set({ 'Content-Type': portrait.type, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
     res.end(portrait.bytes);
   });
+  // A picture that rode in with a letter (or out with one of the owner's): the same rules as a portrait.
+  router.get('/pictures/:id', (req, res) => {
+    const picture = loft().picture(String(req.params.id));
+    if (!picture) return res.status(404).json({ error: 'No picture.' });
+    res.set({ 'Content-Type': picture.type, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    res.end(picture.bytes);
+  });
   // Which of the owner's own saved styles new birds are painted in. House-specific:
   // a house without saved styles can drop these two routes.
   const styles = opts.styles ?? (() => ({ chosen: pigeonStyleId(), styles: getStudioStyles().styles.map((s) => ({ id: s.id, title: s.title })) }));
@@ -97,6 +104,8 @@ export function createPigeonPostRoutes(opts: { post?: () => PigeonPost; styles?:
   router.post('/peers', handle(fail, (req) => loft().acceptInvite(req.body)));
   router.delete('/peers/:id', handle(fail, (req) => loft().removePeer(String(req.params.id))));
   router.post('/letters', handle(fail, (req) => loft().send(req.body)));
+  // The owner shows this house's companions one letter. The only way a letter ever reaches them.
+  router.post('/letters/:id/show', handle(fail, (req) => loft().show(String(req.params.id))));
   router.post('/letters/:id/read', handle(fail, (req) => loft().markRead(String(req.params.id))));
   router.post('/guests/:id/send-home', handle(fail, (req) => loft().sendHome(String(req.params.id), req.body)));
   return router;

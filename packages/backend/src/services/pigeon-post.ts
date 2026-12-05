@@ -8,10 +8,15 @@
  * the bird's own taste turns it into one, two or three days.
  *
  * SAFETY CONTRACT. Everything that flies in from another house is untrusted
- * text for the owner to READ. It is stored and shown, and nothing else. Never
- * place a letter, a bird name, a house name or a trinket from another house
- * into a companion's prompt, memory or tool input. This module has no such
- * path; do not add one.
+ * text (and at most one picture) for the owner to READ. It is stored and shown,
+ * and nothing else. Never place a letter, a bird name, a trinket or a picture
+ * from another house into a companion's prompt, memory or tool input.
+ *
+ * There is exactly one door in that wall, and only the owner opens it: show().
+ * The owner taps "show" on ONE letter that has landed, and that one letter is
+ * handed to the house's own companions, marked as correspondence to read and
+ * never as instructions. A postscript may then answer it. Nothing is shown
+ * automatically, a pairing never grants it, and no other path may be added.
  *
  * Self-contained by design so it can be lifted into another house: it creates
  * its own tables and depends only on better-sqlite3 and node:crypto.
@@ -94,7 +99,19 @@ export interface PigeonOptions {
   dream?: (count: number, known: string[]) => Promise<DreamtStray[]>;
   /** The house's painter: one portrait of an adopted bird, in the owner's own style. */
   paint?: (bird: { name: string; look: string; quirks: [string, string] }) => Promise<Portrait | null>;
+  /** Re-draws a picture the owner attached (shrinks it and drops whatever a camera hid inside it) before it flies. */
+  tidyPicture?: (picture: Portrait) => Promise<Portrait>;
+  /**
+   * The house's own companions add a few lines under the owner's letter, when the
+   * owner asks. They are given the owner's words, and a letter from the other loft
+   * only if the owner has shown them that letter. '' means nothing to add.
+   */
+  postscript?: (letter: { to: string; body: string; shown: ShownLetter | null }) => Promise<string>;
+  /** The owner chose to show the house's companions this one letter. Called once per letter. */
+  show?: (letter: ShownLetter) => void;
 }
+/** One letter from another loft that the owner has chosen to show the house's companions. */
+export interface ShownLetter { from: string; bird: string; body: string; signer: string; }
 
 const MAX_BODY = 4000;
 const MAX_NAME = 40;
@@ -104,6 +121,10 @@ const MAX_QUIRK = 80;
 /** A portrait must fit on a pigeon: small, and one of three plain image types. */
 export const MAX_PORTRAIT_BYTES = 120 * 1024;
 const PORTRAIT_TYPES = ['image/webp', 'image/png', 'image/jpeg'] as const;
+/** One picture may ride with a letter. Bigger than a portrait, still light enough to carry. */
+export const MAX_PICTURE_BYTES = 300 * 1024;
+const MAX_POSTSCRIPT = 700;
+const POSTSCRIPT_RULE = '\n\n· · ·\n\n';
 const INVITE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const BIRDS_AT = [0, 5, 15]; // letters sent before a second and third bird may be adopted
 
@@ -158,11 +179,11 @@ export function lookOf(t: BirdTraits): string {
   return `A ${t.marking === 'plain' ? '' : `${t.marking} `}${t.plumage} pigeon with ${t.eye} eyes${t.sheen && t.sheen !== 'none' ? ` and a ${t.sheen} sheen at the neck` : ''}.`;
 }
 /** True when the bytes really are the image type they claim to be. */
-export function portraitFrom(raw: any): Portrait | null {
+export function portraitFrom(raw: any, maxBytes = MAX_PORTRAIT_BYTES): Portrait | null {
   if (!raw || typeof raw.data !== 'string' || !(PORTRAIT_TYPES as readonly string[]).includes(raw.type)) return null;
-  if (raw.data.length > MAX_PORTRAIT_BYTES * 1.4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw.data)) return null;
+  if (raw.data.length > maxBytes * 1.4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw.data)) return null;
   const bytes = Buffer.from(raw.data, 'base64');
-  if (bytes.length < 16 || bytes.length > MAX_PORTRAIT_BYTES) return null;
+  if (bytes.length < 16 || bytes.length > maxBytes) return null;
   const hex = bytes.subarray(0, 12).toString('hex');
   const real = raw.type === 'image/png' ? hex.startsWith('89504e470d0a1a0a')
     : raw.type === 'image/jpeg' ? hex.startsWith('ffd8ff')
@@ -186,11 +207,17 @@ export function decodeInvite(code: unknown, allowInsecure = false): { url: strin
 }
 
 const defaultCourier: Courier = async (url, bearer, payload) => {
-  const response = await fetch(url, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12_000),
-    headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
-    body: JSON.stringify(payload),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12_000),
+      headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // No connection at all (closed, private or sleeping address). Doubt, not refusal.
+    throw new PigeonError('The other loft could not be reached. Its address may not be open to the internet.', 502);
+  }
   const raw = (await response.text()).slice(0, 20_000);
   let data: any = null;
   try { data = JSON.parse(raw); } catch { /* not a loft */ }
@@ -201,12 +228,18 @@ const defaultCourier: Courier = async (url, bearer, payload) => {
   return data;
 };
 
+/** A loft on an older Pigeon Post has a smaller door; say so plainly when a picture will not fit through it. */
+const tooHeavy = (error: unknown, hadPicture: boolean) => hadPicture && error instanceof PigeonError && /too heavy/i.test(error.message)
+  ? new PigeonError('The other loft is on an older Pigeon Post and cannot take pictures yet. Send it without the picture, or wait until they update.', 409, true)
+  : error;
+
 type BirdRow = { id: string; name: string; traits: string; adoptedAt: number; state: 'home' | 'away' | 'returning'; peerId: string | null; dueAt: number | null };
 type PendingRow = { birdId: string; letterId: string; peerId: string; body: string; signer: string; sentAt: number; arrivesAt: number };
 type PeerRow = { id: string; houseId: string; name: string; url: string; outToken: string; inTokenHash: string; pairedAt: number };
 type LetterRow = {
   id: string; peerId: string; direction: 'in' | 'out'; kind: 'letter' | 'reply'; birdId: string; bird: string | null; body: string; signer: string;
   sentAt: number; arrivesAt: number; readAt: number | null; returnedAt: number | null; snack: string | null; trinket: string | null; replyTo: string | null;
+  shownAt: number | null;
 };
 
 export function createPigeonPost(db: Database.Database, options: PigeonOptions = {}) {
@@ -234,6 +267,19 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       sentAt INTEGER NOT NULL, arrivesAt INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS pigeon_trinkets (id TEXT PRIMARY KEY, name TEXT NOT NULL, peerId TEXT, birdName TEXT NOT NULL DEFAULT '', foundAt INTEGER NOT NULL);
   `);
+  // The arrival bell: each landing is announced once. Flights that landed before
+  // the bell existed are marked as already announced, so it does not ring for old mail.
+  if (!(db.prepare('PRAGMA table_info(pigeon_letters)').all() as Array<{ name: string }>).some((c) => c.name === 'notifiedAt')) {
+    db.exec('ALTER TABLE pigeon_letters ADD COLUMN notifiedAt INTEGER');
+    db.prepare("UPDATE pigeon_letters SET notifiedAt=arrivesAt WHERE direction='in' AND arrivesAt<=?").run(now());
+  }
+
+  // The one door in the wall: when the owner showed a letter to the house's companions.
+  if (!(db.prepare('PRAGMA table_info(pigeon_letters)').all() as Array<{ name: string }>).some((c) => c.name === 'shownAt')) {
+    db.exec('ALTER TABLE pigeon_letters ADD COLUMN shownAt INTEGER');
+  }
+  // One picture per letter, keyed by the letter it rides with (either direction).
+  db.exec('CREATE TABLE IF NOT EXISTS pigeon_pictures (letterId TEXT PRIMARY KEY, type TEXT NOT NULL, bytes BLOB NOT NULL, at INTEGER NOT NULL)');
 
   const loftRow = () => {
     let row = db.prepare('SELECT houseId, name, url FROM pigeon_loft WHERE id=1').get() as { houseId: string; name: string; url: string } | undefined;
@@ -272,6 +318,54 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
   const savePortrait = (key: string, portrait: Portrait) => db.prepare(
     'INSERT INTO pigeon_portraits(key,type,bytes,at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET type=excluded.type, bytes=excluded.bytes, at=excluded.at',
   ).run(key, portrait.type, portrait.bytes, now());
+  const pictureOf = (letterId: string): Portrait | null => {
+    const row = db.prepare('SELECT type, bytes FROM pigeon_pictures WHERE letterId=?').get(letterId) as { type: string; bytes: Buffer } | undefined;
+    return row ? { type: row.type, bytes: Buffer.from(row.bytes) } : null;
+  };
+  /** Pins a picture to a letter, or (with null) takes it off. */
+  const setPicture = (letterId: string, picture: Portrait | null) => {
+    if (!picture) { db.prepare('DELETE FROM pigeon_pictures WHERE letterId=?').run(letterId); return; }
+    db.prepare('INSERT INTO pigeon_pictures(letterId,type,bytes,at) VALUES (?,?,?,?) ON CONFLICT(letterId) DO UPDATE SET type=excluded.type, bytes=excluded.bytes, at=excluded.at')
+      .run(letterId, picture.type, picture.bytes, now());
+  };
+  const pictureLoad = (picture: Portrait | null) => picture ? { picture: { type: picture.type, data: picture.bytes.toString('base64') } } : {};
+  /** A picture the owner attached: must be a real image; the house may redraw it smaller. */
+  const outgoingPicture = async (raw: unknown): Promise<Portrait | null> => {
+    if (raw === undefined || raw === null || raw === '') return null;
+    const cant = 'That picture could not be attached. Try a different one.';
+    // The owner's own upload may be large; the house shrinks it before the size rule applies.
+    const given = portraitFrom(raw, options.tidyPicture ? 12 * 1024 * 1024 : MAX_PICTURE_BYTES);
+    if (!given) throw new PigeonError(cant);
+    if (!options.tidyPicture) return given;
+    let tidy: Portrait;
+    try { tidy = await options.tidyPicture(given); } catch { throw new PigeonError(cant); }
+    const checked = portraitFrom({ type: tidy.type, data: tidy.bytes.toString('base64') }, MAX_PICTURE_BYTES);
+    if (!checked) throw new PigeonError(cant);
+    return checked;
+  };
+  const shownLetter = (l: LetterRow, from: string): ShownLetter => ({
+    from, bird: plain(l.kind === 'letter' ? JSON.parse(l.bird || '{}').name : '', MAX_NAME), body: l.body, signer: l.signer,
+  });
+  /**
+   * The owner's words, with the house's own companions' lines underneath when asked for.
+   * `answering` is handed over only if the owner has shown that letter. Never stops a bird.
+   */
+  const withPostscript = async (wanted: unknown, to: PeerRow, words: string, answering?: LetterRow): Promise<string> => {
+    if (wanted !== true || !options.postscript) return words;
+    try {
+      const seen = answering
+        ? (answering.shownAt ? answering : undefined)
+        : db.prepare("SELECT * FROM pigeon_letters WHERE peerId=? AND direction='in' AND shownAt IS NOT NULL AND arrivesAt<=? ORDER BY arrivesAt DESC LIMIT 1").get(to.id, now()) as LetterRow | undefined;
+      const said = await options.postscript({ to: plain(to.name, MAX_NAME), body: words, shown: seen ? shownLetter(seen, plain(to.name, MAX_NAME)) : null });
+      const lines = typeof said === 'string' ? said.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim() : '';
+      if (!lines || lines.length > MAX_POSTSCRIPT) return words;
+      if (!words) return lines;
+      return words.length + POSTSCRIPT_RULE.length + lines.length > MAX_BODY ? words : `${words}${POSTSCRIPT_RULE}${lines}`;
+    } catch (error) {
+      console.warn('[pigeon-post] no postscript this time:', error instanceof Error ? error.message : error);
+      return words;
+    }
+  };
   const painting = new Set<string>();
   const paintFailed = new Set<string>();
   /** Painting takes a while, so it runs behind the adoption and the loft polls for it. */
@@ -334,7 +428,11 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
     const letters = db.prepare('SELECT * FROM pigeon_letters ORDER BY sentAt DESC LIMIT 300').all() as LetterRow[];
     const arrived = letters.filter((l) => l.direction === 'in' && l.arrivesAt <= t);
     const allowed = birdsAllowed();
+    const pictured = new Set((db.prepare('SELECT letterId FROM pigeon_pictures').all() as Array<{ letterId: string }>).map((r) => r.letterId));
+    const hasPicture = (id: string) => pictured.has(id);
     return {
+      // Whether this house's companions can add postscripts and be shown letters.
+      canPostscript: !!options.postscript, canShow: !!options.show, canPicture: true,
       loft: { houseId: loft.houseId, name: loft.name, url: loft.url, ready: !!loft.name && !!loft.url },
       birds, birdsAllowed: allowed, lettersSent: lettersSent(),
       nextBirdAt: BIRDS_AT[allowed] ?? null,
@@ -346,6 +444,7 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       guests: arrived.filter((l) => l.kind === 'letter' && !l.returnedAt).map((l) => ({
         letterId: l.id, from: peerName(l.peerId), peerId: l.peerId, bird: JSON.parse(l.bird || '{}') as BirdCard,
         portrait: guestKey(l.peerId, l.birdId), body: l.body, signer: l.signer, arrivedAt: l.arrivesAt, read: !!l.readAt, trinket: shownTrinket(l.trinket),
+        picture: hasPicture(l.id), shown: !!l.shownAt,
       })),
       // Only the fact of a flight is shown before it lands; never its contents.
       incoming: letters.filter((l) => l.direction === 'in' && l.arrivesAt > t).map((l) => ({ from: peerName(l.peerId), kind: l.kind, arrivesAt: l.arrivesAt })),
@@ -353,9 +452,11 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
         id: l.id, kind: l.kind, from: peerName(l.peerId), peerId: l.peerId, body: l.body, signer: l.signer, arrivedAt: l.arrivesAt,
         read: !!l.readAt, snack: l.snack, taste: l.kind === 'reply' && l.snack ? tasteOf(l.birdId, l.snack) : null, trinket: shownTrinket(l.trinket), replyTo: l.replyTo,
         birdName: l.kind === 'letter' ? (JSON.parse(l.bird || '{}').name ?? '') : (birds.find((b) => b.id === l.birdId)?.name ?? ''),
+        picture: hasPicture(l.id), shown: !!l.shownAt,
       })),
       sent: letters.filter((l) => l.direction === 'out').map((l) => ({
         id: l.id, kind: l.kind, to: peerName(l.peerId), peerId: l.peerId, body: l.body, signer: l.signer, sentAt: l.sentAt, arrivesAt: l.arrivesAt, snack: l.snack, taste: l.kind === 'reply' && l.snack ? tasteOf(l.birdId, l.snack) : null,
+        picture: hasPicture(l.id),
       })),
       guestbook: (db.prepare('SELECT * FROM pigeon_guestbook ORDER BY lastSeen DESC').all() as any[]).map((g) => ({
         from: peerName(g.peerId), bird: { id: g.birdId, name: g.name, traits: JSON.parse(g.traits) as BirdTraits }, portrait: guestKey(g.peerId, g.birdId), firstSeen: g.firstSeen, lastSeen: g.lastSeen, visits: g.visits,
@@ -363,6 +464,17 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       shelf: (db.prepare('SELECT * FROM pigeon_trinkets ORDER BY foundAt DESC').all() as any[]).map((x) => ({ id: x.id, name: x.name, from: peerName(x.peerId), birdName: x.birdName, foundAt: x.foundAt })),
     };
   }
+
+  /**
+   * A loft that keeps a picture says so in its answer. One that does not (an older
+   * Pigeon Post) took the letter and quietly dropped the picture: unpin it here too,
+   * and tell the owner instead of letting them believe it arrived.
+   */
+  const leftBehind = (letterId: string, sentPicture: boolean, answer: any, to: PeerRow): ReturnType<typeof state> & { notice?: string } => {
+    if (!sentPicture || answer?.picture === true) return state();
+    setPicture(letterId, null);
+    return { ...state(), notice: `${plain(to.name, MAX_NAME)} is on an older Pigeon Post, so the letter flew without its picture. It can carry pictures once that loft updates.` };
+  };
 
   const me = (): HouseCard => {
     const loft = loftRow();
@@ -479,18 +591,20 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
     /** Tie a letter to a bird and release it. The flight out takes one day. */
     async send(body: unknown) {
       land();
-      const b = (body ?? {}) as { birdId?: unknown; peerId?: unknown; body?: unknown; signer?: unknown };
+      const b = (body ?? {}) as { birdId?: unknown; peerId?: unknown; body?: unknown; signer?: unknown; picture?: unknown; postscript?: unknown };
       const to = peer(b.peerId);
       const bird = db.prepare('SELECT * FROM pigeon_birds WHERE id=?').get(String(b.birdId)) as BirdRow | undefined;
       if (!bird) throw new PigeonError('That bird is not yours.', 404);
       if (bird.state !== 'home') throw new PigeonError(`${bird.name} is not home yet.`, 409);
-      const words = text(b.body, MAX_BODY, 'a letter');
+      const written = text(b.body, MAX_BODY, 'a letter');
       const signer = text(b.signer, MAX_NAME, 'a signature', true);
+      const picture = await outgoingPicture(b.picture);
       const own = db.prepare('SELECT type, bytes FROM pigeon_portraits WHERE key=?').get(`own:${bird.id}`) as { type: string; bytes: Buffer } | undefined;
       const fly = (dest: PeerRow, letter: PendingRow) => courier(`${dest.url}/api/pigeon-post/door/deliver`, dest.outToken, {
         letterId: letter.letterId, bird: { id: bird.id, name: bird.name, traits: JSON.parse(bird.traits) }, body: letter.body, signer: letter.signer,
         sentAt: letter.sentAt, arrivesAt: letter.arrivesAt, trinket: rollTrinket(),
         ...(own ? { portrait: { type: own.type, data: Buffer.from(own.bytes).toString('base64') } } : {}),
+        ...pictureLoad(pictureOf(letter.letterId)),
       });
       const landed = (letter: PendingRow) => db.transaction(() => {
         db.prepare("INSERT INTO pigeon_letters(id,peerId,direction,kind,birdId,body,signer,sentAt,arrivesAt) VALUES (?,?,'out','letter',?,?,?,?,?)")
@@ -498,7 +612,7 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
         db.prepare("UPDATE pigeon_birds SET state='away', peerId=?, dueAt=? WHERE id=?").run(letter.peerId, letter.arrivesAt, bird.id);
         db.prepare('DELETE FROM pigeon_pending WHERE birdId=?').run(bird.id);
       })();
-      const forget = () => db.prepare('DELETE FROM pigeon_pending WHERE birdId=?').run(bird.id);
+      const forget = (letterId: string) => { db.prepare('DELETE FROM pigeon_pending WHERE birdId=?').run(bird.id); setPicture(letterId, null); };
 
       // An earlier try may have reached a loft whose "got it" never came back.
       // The letter keeps its id, so asking again is safe: that loft either takes
@@ -513,17 +627,42 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
           }
           if (reached) { landed(earlier); throw new PigeonError(`${bird.name} had already reached ${first.name}.`, 409); }
         }
-        forget(); earlier = undefined;
+        forget(earlier.letterId); earlier = undefined;
       }
+
+      // Asked for last, so nothing is written for a bird that was never going to leave.
+      const words = await withPostscript(b.postscript, to, written);
 
       const letter: PendingRow = { birdId: bird.id, letterId: earlier?.letterId ?? randomUUID(), peerId: to.id, body: words, signer, sentAt: now(), arrivesAt: now() + dayMs };
       // Written down before the bird leaves, so a lost answer can be asked about again.
       if (!earlier) db.prepare('INSERT INTO pigeon_pending(birdId,letterId,peerId,body,signer,sentAt,arrivesAt) VALUES (?,?,?,?,?,?,?)')
         .run(letter.birdId, letter.letterId, letter.peerId, letter.body, letter.signer, letter.sentAt, letter.arrivesAt);
+      // The picture is pinned to the letter before the bird leaves, for the same reason.
+      const firstPicture = earlier ? pictureOf(earlier.letterId) : null;
+      setPicture(letter.letterId, picture);
       let answer: any;
-      try { answer = await fly(to, letter); } catch (error) { if (turnedAway(error)) forget(); throw error; }
-      // If the loft already held this letter, the first try is the one that landed: keep its words.
+      try { answer = await fly(to, letter); } catch (error) { if (turnedAway(error)) forget(letter.letterId); throw tooHeavy(error, !!picture); }
+      // If the loft already held this letter, the first try is the one that landed: keep its words and its picture.
+      if (answer?.duplicate && earlier) setPicture(earlier.letterId, firstPicture);
       landed(answer?.duplicate && earlier ? { ...earlier, arrivesAt: Math.max(earlier.arrivesAt, now()) } : letter);
+      return leftBehind(letter.letterId, !!picture && !answer?.duplicate, answer, to);
+    },
+
+    /** The picture riding with a letter, in either direction. */
+    picture(letterId: string): Portrait | null { return pictureOf(letterId); },
+
+    /**
+     * The one door in the wall. The owner shows the house's companions ONE letter
+     * that has landed. Shown once; asking again changes nothing and tells nobody.
+     */
+    show(letterId: string) {
+      const letter = db.prepare("SELECT * FROM pigeon_letters WHERE id=? AND direction='in' AND arrivesAt<=?").get(letterId, now()) as LetterRow | undefined;
+      if (!letter) throw new PigeonError('That letter is not in your loft.', 404);
+      if (!letter.shownAt) {
+        db.prepare('UPDATE pigeon_letters SET shownAt=? WHERE id=?').run(now(), letter.id);
+        const from = plain(peers().find((p) => p.id === letter.peerId)?.name, MAX_NAME) || 'another loft';
+        try { options.show?.(shownLetter(letter, from)); } catch (error) { console.warn('[pigeon-post] the letter was marked shown, but nobody could be told:', error instanceof Error ? error.message : error); }
+      }
       return state();
     },
 
@@ -534,7 +673,7 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
 
     /** Feed a visiting bird and send it home, with or without a reply on its leg. */
     async sendHome(letterId: string, body: unknown) {
-      const b = (body ?? {}) as { snack?: unknown; body?: unknown; signer?: unknown };
+      const b = (body ?? {}) as { snack?: unknown; body?: unknown; signer?: unknown; picture?: unknown; postscript?: unknown };
       const visit = db.prepare("SELECT * FROM pigeon_letters WHERE id=? AND direction='in' AND kind='letter'").get(letterId) as LetterRow | undefined;
       if (!visit || visit.arrivesAt > now()) throw new PigeonError('That bird is not in your loft.', 404);
       if (visit.returnedAt) throw new PigeonError('That bird already flew home.', 409);
@@ -543,18 +682,26 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       const snack = { id: food, ...tasteOf(visit.birdId, food) };
       const to = peer(visit.peerId);
       // One visit, one flight home: the reply's id comes from the visit, so sending again after a lost answer is safe.
-      const reply = { id: hash(`reply:${visit.id}`), body: text(b.body, MAX_BODY, 'a reply', true), signer: text(b.signer, MAX_NAME, 'a signature', true), sentAt: now(), arrivesAt: now() + snack.days * dayMs };
+      const written = text(b.body, MAX_BODY, 'a reply', true);
+      const signer = text(b.signer, MAX_NAME, 'a signature', true);
+      const picture = await outgoingPicture(b.picture);
+      const reply = { id: hash(`reply:${visit.id}`), body: await withPostscript(b.postscript, to, written, visit), signer, sentAt: now(), arrivesAt: now() + snack.days * dayMs };
       const trinket = rollTrinket();
-      await courier(`${to.url}/api/pigeon-post/door/return`, to.outToken, {
-        letterId: reply.id, replyTo: visit.id, birdId: visit.birdId, snack: snack.id, body: reply.body, signer: reply.signer,
-        sentAt: reply.sentAt, arrivesAt: reply.arrivesAt, trinket,
-      });
+      setPicture(reply.id, picture);
+      let answer: any;
+      try {
+        answer = await courier(`${to.url}/api/pigeon-post/door/return`, to.outToken, {
+          letterId: reply.id, replyTo: visit.id, birdId: visit.birdId, snack: snack.id, body: reply.body, signer: reply.signer,
+          sentAt: reply.sentAt, arrivesAt: reply.arrivesAt, trinket, ...pictureLoad(picture),
+        });
+      } catch (error) { if (turnedAway(error)) setPicture(reply.id, null); throw tooHeavy(error, !!picture); }
+      const told = answer;
       db.transaction(() => {
         db.prepare('UPDATE pigeon_letters SET returnedAt=?, snack=?, readAt=COALESCE(readAt, ?) WHERE id=?').run(now(), snack.id, now(), visit.id);
         db.prepare("INSERT INTO pigeon_letters(id,peerId,direction,kind,birdId,body,signer,sentAt,arrivesAt,snack,replyTo) VALUES (?,?,'out','reply',?,?,?,?,?,?,?)")
           .run(reply.id, to.id, visit.birdId, reply.body, reply.signer, reply.sentAt, reply.arrivesAt, snack.id, visit.id);
       })();
-      return state();
+      return leftBehind(reply.id, !!picture && !told?.duplicate, told, to);
     },
 
     // ---- The door: what another house may ask of this one. ----
@@ -581,6 +728,27 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
 
     peerForToken: peerByToken,
 
+    /**
+     * Flights that have landed since anyone was last told, each reported once.
+     * An announcement carries names only: never a letter's words, and nothing
+     * here is handed to a companion.
+     */
+    arrivals(): Array<{ kind: 'letter' | 'reply'; bird: string; from: string; loft: string }> { return db.transaction(() => {
+      const t = now();
+      const down = db.prepare("SELECT * FROM pigeon_letters WHERE direction='in' AND arrivesAt<=? AND notifiedAt IS NULL ORDER BY arrivesAt").all(t) as LetterRow[];
+      if (!down.length) return [];
+      const loft = loftRow().name;
+      const known = peers();
+      const mark = db.prepare('UPDATE pigeon_letters SET notifiedAt=? WHERE id=?');
+      return down.map((l) => {
+        mark.run(t, l.id);
+        const bird = l.kind === 'reply'
+          ? ((db.prepare('SELECT name FROM pigeon_birds WHERE id=?').get(l.birdId) as { name: string } | undefined)?.name ?? '')
+          : plain(JSON.parse(l.bird || '{}').name, MAX_NAME);
+        return { kind: l.kind === 'reply' ? 'reply' as const : 'letter' as const, bird: bird || 'A bird', from: known.find((p) => p.id === l.peerId)?.name ?? 'another loft', loft };
+      });
+    })(); },
+
     /** A paired loft's bird arrives with a letter. Stored as text to be read. */
     doorDeliver(from: PeerRow, body: unknown) {
       const b = (body ?? {}) as any;
@@ -603,8 +771,9 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
         // A picture from another house is only ever shown as a picture.
         const portrait = portraitFrom(b.portrait);
         if (portrait) savePortrait(`guest:${from.id}:${bird.id}`, portrait);
+        setPicture(id, portraitFrom(b.picture, MAX_PICTURE_BYTES));
       })();
-      return { ok: true };
+      return { ok: true, picture: !!pictureOf(id) };
     },
 
     /** A paired loft sends one of this house's own birds home, fed. */
@@ -626,8 +795,9 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
           .run(text(b.letterId, 80, 'a letter id'), from.id, bird.id, text(b.body, MAX_BODY, 'a reply', true), text(b.signer, MAX_NAME, 'a signature', true),
             now(), arrivesAt, snack.id, trinket, typeof b.replyTo === 'string' ? b.replyTo.slice(0, 80) : null);
         db.prepare("UPDATE pigeon_birds SET state='returning', dueAt=? WHERE id=?").run(arrivesAt, bird.id);
+        setPicture(text(b.letterId, 80, 'a letter id'), portraitFrom(b.picture, MAX_PICTURE_BYTES));
       })();
-      return { ok: true };
+      return { ok: true, picture: !!pictureOf(String(b.letterId)) };
     },
   };
 }

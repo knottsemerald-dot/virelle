@@ -440,6 +440,24 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/053_allowance_payments.sql', { required: true });
   runMigration(db, 'migrations/054_allowance_jobs.sql', { required: true });
   runMigration(db, 'migrations/057_virelle_post.sql', { required: true });
+
+  // Kay's 056 (ported 2026-12-05): threads get a `packing` column, what one
+  // room brings in (services/room-packing.ts). "duplicate column" means it ran.
+  const roomPackingSQL = migrationSql('migrations/056_room_packing.sql');
+  if (roomPackingSQL !== null) {
+    const stmt = roomPackingSQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .trim()
+      .replace(/;$/, '');
+    try {
+      db.exec(stmt);
+    } catch (err: unknown) {
+      const msg = errMessage(err);
+      if (!msg.includes('duplicate column')) console.warn('Migration warning (056 room packing):', msg);
+    }
+  }
   // 049: intentions get a kind (a companion's own follow-up, or a loose end
   // the owner mentioned) and a note saying why one closed. Same
   // one-statement-at-a-time shape as 048; "duplicate column" means done.

@@ -561,9 +561,13 @@ switch (cmd) {
     if (sub === 'status') {
       await post('library', { action: 'status' });
     } else if (sub === 'read') {
+      // --reader <slug> keeps your own place (it shows on the owner's shelf card).
       const body = { action: 'read' };
-      if (args[1]) body.bookId = Number(args[1]);
-      if (args[2]) body.chapter = Number(args[2]);
+      const pos = args.slice(1).filter((v, i, a) => !v.startsWith('--') && !(i > 0 && a[i - 1].startsWith('--')));
+      if (pos[0]) body.bookId = Number(pos[0]);
+      if (pos[1]) body.chapter = Number(pos[1]);
+      const reader = flagValue(args, '--reader');
+      if (reader) body.reader = reader;
       await post('library', body);
     } else if (sub === 'note') {
       if (!args[1] || !args[2] || !args[3] || !args[4]) {
@@ -589,7 +593,7 @@ switch (cmd) {
       if (args[4]) body.note = args[4];
       await post('library', body);
     } else {
-      console.log('Usage: sc library status | read [bookId] [chapter] | note <bookId> <chapter> "<quote>" "<note>" --as <slug> | favorites | favorite <bookId> "<quote>" [chapter] [note] --as <slug>');
+      console.log('Usage: sc library status | read [bookId] [chapter] [--reader <slug>] | note <bookId> <chapter> "<quote>" "<note>" --as <slug> | favorites | favorite <bookId> "<quote>" [chapter] [note] --as <slug>');
     }
     break;
   }
@@ -720,6 +724,36 @@ switch (cmd) {
     break;
   }
 
+  case 'note': {
+    // The Notes wall on her phone. Her notes reach your context each turn;
+    // this is how you leave one back, read the wall, or take one down.
+    const sub = args[0];
+    const usage = 'Usage: sc note "<text>" --as <slug> [--color <hex or role:accent>] | sc note list | sc note remove <id>';
+    if (sub === 'list') {
+      await get('notes');
+    } else if (sub === 'remove') {
+      if (!args[1]) { console.log('Usage: sc note remove <id>'); break; }
+      try {
+        const res = await fetch(`${BASE}/note/${encodeURIComponent(args[1])}`, { method: 'DELETE' });
+        console.log(await res.text());
+      } catch (e) {
+        console.error(`Error: ${e.message}`);
+        process.exit(1);
+      }
+    } else {
+      // The text is the first word that isn't a flag or a flag's value, so
+      // `sc note --as companion-a "hi"` works as well as `sc note "hi" --as companion-a`.
+      const text = args.find((v, i) => !v.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
+      const as = flagValue(args, '--as');
+      if (!text || !as) { console.log(usage); break; }
+      const body = { text, as };
+      const color = flagValue(args, '--color');
+      if (color) body.color = color;
+      await post('note', body);
+    }
+    break;
+  }
+
   case 'status': {
     // What shows under your name on her Status widget. No flags = read
     // everyone's (hers included). An empty value clears that one.
@@ -749,7 +783,7 @@ switch (cmd) {
 
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, schedule, post, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention');
+    console.log('Commands: share, canvas, voice, discord, image, schedule, post, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note');
     break;
 }
 

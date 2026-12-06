@@ -93,3 +93,14 @@ export function parseAttachmentMarkers(response: string, dir: string = DISCORD_F
 
   return { text, files };
 }
+
+/**
+ * A message the house sends on its own (no one to reply to, e.g. a Free Night
+ * post): markers become files here too, so a picture reaches the channel as
+ * itself. Words left empty are dropped; nothing left at all is an error.
+ */
+export function outgoingPayload(message: string, dir: string = DISCORD_FILES_DIR): { content?: string; files?: AttachmentBuilder[] } {
+  const { text, files } = parseAttachmentMarkers(message, dir);
+  if (!text && files.length === 0) throw new Error('nothing to send: no words, and no picture could be found');
+  return { ...(text ? { content: text } : {}), ...(files.length ? { files } : {}) };
+}

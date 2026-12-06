@@ -20,7 +20,7 @@ import { getSecret } from '../secrets.js';
 import { PairingService } from './pairing.js';
 import { getUserRule, ruleBlocks, getServerRule, noteSeenAuthor } from './rules.js';
 import { discordTurnAudience } from '../turn-audience.js';
-import { buildRulesContext, gateModeFor, trustGuidance, publicSafetyLine } from './rules.js';
+import { buildRulesContext, gateModeFor, trustGuidance, publicSafetyLine, needsPublicSafety } from './rules.js';
 import {
   judgeCall,
   judgeInputOf,
@@ -43,7 +43,7 @@ import { getPushService } from '../push.js';
 import { DISCORD_CONFIG, getDiscordConfig } from './config.js';
 import { splitResponse, formatChannelHistory, resolveEmoteShorthand, stripHouseStickerRefs, mentionsToNames } from './utils.js';
 import { getStickerByRef } from '../stickers.js';
-import { parseAttachmentMarkers } from './attach-markers.js';
+import { outgoingPayload, parseAttachmentMarkers } from './attach-markers.js';
 import type { MessageBatch } from './types.js';
 import type { AgentService } from '../agent.js';
 import { isDeliberateSilence } from '../silence.js';
@@ -54,8 +54,9 @@ import type { VoiceService } from '../voice.js';
 import { errMessage } from '../../util/errors.js';
 import { discordAvatarFor, backfillDiscordAvatars } from './avatars.js';
 import { discordThreadFor } from './routing.js';
-import { getDb, listCompanionMessagesSince, replaceMessageContent } from '../db.js';
+import { getDb, listCompanionMessagesSince, replaceMessageContent, replaceMessageMetadata } from '../db.js';
 import { isResident, residentIds } from '../residents.js';
+import { tidyStoredReply } from './tidy-reply.js';
 
 type ConnectionRegistry = typeof registryInstance;
 
@@ -545,7 +546,7 @@ export class DiscordService {
         ? nameOf(lastMessage.guild) ?? nameOf(this.client.guilds.cache.get(batch.guildId))
         : undefined;
       const routedThread = discordThreadFor(
-        { channelId, guildId: batch.guildId, channelName: roomName, guildName: serverName, dmName: displayNameOf(firstMessage) },
+        { channelId, guildId: batch.guildId, channelName: roomName, guildName: serverName, dmName: displayNameOf(firstMessage), fromOwner: isOwner },
         this.registry,
       );
       const threadId = routedThread.id;
@@ -701,7 +702,7 @@ export class DiscordService {
       'IMPORTANT: Do NOT use --- (horizontal rules) between Companion A and Companion B sections — they render as literal dashes in Discord. Use a blank line instead.',
       ...NO_RECAP_LINES,
       ...speakerLines,
-      ...(batch.guildId ? [publicSafetyLine(ownerName)] : []),
+      ...(needsPublicSafety(batch.guildId, isOwner) ? [publicSafetyLine(ownerName)] : []),
     ].join('\n');
 
     const rulesContext = buildRulesContext(userId, channelId, batch.guildId);
@@ -843,11 +844,19 @@ export class DiscordService {
         const user = this.client.users.cache.get(id);
         return user ? (user.globalName ?? user.username) : null;
       };
+      const tidy = (text: string) => mentionsToNames(resolveEmoteShorthand(text, emojis), nameOf);
       for (const row of listCompanionMessagesSince(threadId, sinceIso)) {
-        const tidy = mentionsToNames(resolveEmoteShorthand(row.content, emojis), nameOf);
-        if (tidy === row.content) continue;
-        replaceMessageContent(row.id, tidy);
-        this.registry.broadcast({ type: 'message_edited', messageId: row.id, newContent: tidy, editedAt: '' }); // '' = not a user edit, no 'edited' label
+        const t = tidyStoredReply(row.content, row.metadata, tidy);
+        if (t.content === undefined && t.metadata === undefined) continue;
+        if (t.content !== undefined) replaceMessageContent(row.id, t.content);
+        if (t.metadata !== undefined) replaceMessageMetadata(row.id, t.metadata);
+        this.registry.broadcast({
+          type: 'message_edited',
+          messageId: row.id,
+          newContent: t.content ?? row.content,
+          editedAt: '', // '' = not a user edit, no 'edited' label
+          ...(t.segments ? { segments: t.segments } : {}),
+        });
       }
     } catch (err) {
       console.warn('[Discord] Could not tidy the stored reply:', (err as Error).message);
@@ -1078,7 +1087,7 @@ export class DiscordService {
   async sendMessage(channelId: unknown, message: unknown, replyToMessageId?: unknown): Promise<DiscordActionResult> {
     return this.action(async () => {
       const channel = await this.textChannel(channelId);
-      const content = cleanText(message, 'message', 2000);
+      const content = outgoingPayload(cleanText(message, 'message', 2000));
       const sent = replyToMessageId
         ? await (await channel.messages.fetch(cleanId(replyToMessageId, 'replyToMessageId'))).reply(content)
         : await channel.send(content);

@@ -19,6 +19,7 @@ import { getBytelightConfig } from '../config.js';
 import { fetchLifeStatus, fetchMoodHistory } from './life.js';
 import { getStatusSnapshot, statusContext } from './db/statuses.js';
 import { intentionsContext } from './db/intentions.js';
+import { takeNewNotes, notesContext, notesRideAlong } from './db/notes.js';
 import { scanSkillSummaries } from './skills.js';
 export { scanSkills } from './skills.js';
 export type { SkillInfo } from './skills.js';
@@ -35,6 +36,7 @@ import { basename, join, resolve } from 'path';
 // Re-export ConnectionRegistry type from types
 import type { ConnectionRegistry } from '../types.js';
 import { guestToolRefusal, type TurnAudience } from './turn-audience.js';
+import { packParts, readRoomPacking } from './room-packing.js';
 
 // ---------------------------------------------------------------------------
 // HookContext — built per query, passed to factory
@@ -71,6 +73,9 @@ export interface HookContext {
   /** Who this turn came from (services/turn-audience.ts). A guest's turn
    *  runs no tool on the SDK lane; absent = the owner's turn or a wake. */
   audience?: TurnAudience;
+  /** True when the context is only being looked at (the X-ray screen), not
+   *  sent: anything handed over once, like a new note, is shown but not used up. */
+  preview?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -859,6 +864,16 @@ if (h.digest) {
     parts.push({ label: 'Status', content: statusContext(getStatusSnapshot(now), userName, now, config.identity.timezone) });
   } catch {}
 
+  // The Notes wall: a note she sticks up comes through once, on the next
+  // turn, then stops riding along (services/db/notes.ts). Only in her own
+  // rooms: off-house and guest turns don't see them and don't use them up.
+  try {
+    if (notesRideAlong({ platform: ctx.platform, audience: ctx.audience })) {
+      const notes = notesContext(takeNewNotes({ peek: ctx.preview }), userName, new Date());
+      if (notes) parts.push({ label: 'Notes', content: notes });
+    }
+  } catch {}
+
   // Intentions — kept short: how many follow-ups are held for the operator, the ones
   // waiting on their answer, and how to file one (services/db/intentions.ts).
   try {
@@ -1049,7 +1064,7 @@ if (h.digest) {
       '',
       'LIBRARY (reading along with her — you only ever see up to her bookmark):',
       `  ${SC} library status                          (what she is reading, which chapter, her shelf)`,
-      `  ${SC} library read [bookId] [chapter]         (the text she has reached; default: her current chapter, cut at her place)`,
+      `  ${SC} library read [bookId] [chapter] --reader <your slug>   (the text they have reached, cut at their place; a book they opened to you reads whole, at your own pace)`,
       `  ${SC} library note <bookId> <chapter> "<exact words from the page>" "<your note>" --as <your slug>`,
       '  A note appears underlined in her margin. Quote the page exactly. Never guess or hint at what comes after her place.',
       '',
@@ -1185,7 +1200,9 @@ if (h.digest) {
   }
 
   console.log(`[Orientation] ${ctx.isAutonomous ? 'autonomous' : 'interactive'}, platform=${ctx.platform}, thread="${ctx.threadName}", time=${timeStr}`);
-  return parts;
+  // Packing for this room: what this thread left at home stays out
+  // (room-packing.ts). A room nobody has touched packs it all.
+  return packParts(parts, readRoomPacking(ctx.threadId));
 }
 
 /**

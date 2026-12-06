@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseAttachmentMarkers, pickStoredFile, uploadName } from './attach-markers.js';
+import { outgoingPayload, parseAttachmentMarkers, pickStoredFile, uploadName } from './attach-markers.js';
 
 const ID = '7d2e9f10-5a4b-4c3d-8e2f-6b7a8c9d0e1f';
 
@@ -60,6 +60,24 @@ test('a file with no name tag goes out under its stored name, and a missing one 
     const none = parseAttachmentMarkers('[discord-attach:00000000-0000-0000-0000-000000000000] hi', dir);
     assert.equal(none.text, 'hi');
     assert.equal(none.files.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a send nobody replied to carries its picture too (Free Night, Dec 5 2026)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bytelight-discord-send-'));
+  try {
+    writeFileSync(join(dir, `${ID}.png`), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]));
+    const withWords = outgoingPayload(`left you something [discord-attach:${ID}]`, dir);
+    assert.equal(withWords.content, 'left you something');
+    assert.equal(withWords.files?.length, 1);
+    const pictureOnly = outgoingPayload(`[discord-attach:${ID}]`, dir);
+    assert.equal(pictureOnly.content, undefined, 'no empty words alongside a lone picture');
+    assert.equal(pictureOnly.files?.length, 1);
+    const plain = outgoingPayload('just words', dir);
+    assert.deepEqual(plain, { content: 'just words' });
+    assert.throws(() => outgoingPayload(`[discord-attach:${'0'.repeat(8)}-0000-0000-0000-000000000000]`, dir), /nothing to send/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

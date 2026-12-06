@@ -258,6 +258,9 @@ export function readForBookBridge(input: { bookId?: number; chapter?: number }, 
       chapterTitle: book.chapters[requested].title, chapterCount: book.chapters.length,
       paragraphs: all.slice(0, reach), cutAtHerPlace: reach < all.length, totalParagraphs: all.length,
       highlights: readHighlights(bookId, root).filter((h) => h.chapter === requested && all.slice(0, reach).join('\n').includes(h.quote)),
+      // The BOOX bridge keeps its own Live / One Chapter Ahead wall, separate from
+      // the Library's open-book read-ahead switch.
+      open: false, aheadOfHer: false, herPlace: { chapter: entry.progress.chapter, finished: false },
     };
   }
   const all = paragraphsOf(book.chapters[requested].text);
@@ -268,6 +271,7 @@ export function readForBookBridge(input: { bookId?: number; chapter?: number }, 
     highlights: requested <= entry.progress.chapter
       ? readHighlights(bookId, root).filter((h) => h.chapter === requested && all.join('\n').includes(h.quote))
       : [],
+    open: false, aheadOfHer: requested > entry.progress.chapter, herPlace: { chapter: entry.progress.chapter, finished: false },
   };
 }
 

@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, X, Plus, Pin, PinOff, Pencil, Archive, Trash2, MoreVertical, ChevronRight, Check, ArchiveRestore, Home } from 'lucide-react';
+import { Search, X, Plus, Pin, PinOff, Pencil, Archive, Trash2, MoreVertical, ChevronRight, Check, ArchiveRestore, Home, Luggage } from 'lucide-react';
 import { ThemeConfig, contrastTextColor } from '../lib/theme';
 import { cn, withAlpha, stripMarkdown } from '../lib/utils';
 import {
@@ -18,6 +18,7 @@ import {
   getState,
 } from '../bytelight';
 import type { ThreadSummary } from '../bytelight';
+import { RoomPacking } from './RoomPacking';
 
 export interface CompanionOption {
   id: string;
@@ -56,6 +57,8 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
   const [renameValue, setRenameValue] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
+  // Packing for this room, opened under one thread's menu (RoomPacking.tsx).
+  const [packingThreadId, setPackingThreadId] = useState<string | null>(null);
   const [collapsedMonths, setCollapsedMonths] = useState<Set<string>>(new Set());
   // BL: the Named group folds like the months, closed by default
   const [namedCollapsed, setNamedCollapsed] = useState(true);
@@ -344,6 +347,15 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
             >
               <Pencil size={14} /> Rename
             </button>
+            <button
+              onClick={() => setPackingThreadId(packingThreadId === thread.id ? null : thread.id)}
+              aria-expanded={packingThreadId === thread.id}
+              className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-black/5 dark:hover:bg-white/5', colors.textMain)}
+            >
+              <Luggage size={14} /> Packing for this room
+              <ChevronRight size={14} className={cn('ml-auto opacity-50 transition-transform', packingThreadId === thread.id && 'rotate-90')} />
+            </button>
+            {packingThreadId === thread.id && <RoomPacking threadId={thread.id} colors={colors} />}
             <button
               onClick={() => archive(thread.id)}
               className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-black/5 dark:hover:bg-white/5', colors.textMain)}

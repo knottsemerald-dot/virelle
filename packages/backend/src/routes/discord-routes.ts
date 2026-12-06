@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getConfigBool, setConfig } from '../services/db.js';
+import { getConfigBool, setConfig, getThread, getRoutingThreadIdForSource, setRoutingThreadIdForSource } from '../services/db.js';
 import { DiscordService } from '../services/discord/index.js';
 import type { AgentService } from '../services/agent.js';
 import { getDiscordConfig, getAllowedUsers, getAllowedGuilds, getActiveChannels } from '../services/discord/config.js';
@@ -7,6 +7,7 @@ import { getRulesData, saveRules } from '../services/discord/rules.js';
 import { getDiscordRouting, setDiscordRouting, getOwnThreadChannels, setOwnThreadChannels, DISCORD_ROUTINGS, type DiscordRouting } from '../services/discord/routing.js';
 import type { ServerRule, ChannelRule, UserRule, RulesData } from '../services/discord/rules.js';
 import { registry } from '../services/registry.js';
+import { getSecret } from '../services/secrets.js';
 import { shareWithInternal } from '../internal-server.js';
 
 export function createDiscordRoutes(): Router {
@@ -18,7 +19,8 @@ export function createDiscordRoutes(): Router {
     try {
       const discordService = req.app.locals.discordService as DiscordService | null;
       const configEnabled = getConfigBool('discord.enabled', false);
-      const hasToken = !!process.env.DISCORD_BOT_TOKEN;
+      // The vault is where the Integrations card saves it; env is only a fallback.
+      const hasToken = !!getSecret('discord_bot_token');
       if (!discordService) {
         res.json({ enabled: false, configEnabled, hasToken });
         return;
@@ -49,8 +51,8 @@ export function createDiscordRoutes(): Router {
 
       if (enabled) {
         // Start Discord gateway
-        if (!process.env.DISCORD_BOT_TOKEN) {
-          res.status(400).json({ error: 'DISCORD_BOT_TOKEN not set in .env' });
+        if (!getSecret('discord_bot_token')) {
+          res.status(400).json({ error: 'No Discord bot token saved. Add it on the Discord card under Integrations.' });
           return;
         }
         if (req.app.locals.discordService) {
@@ -149,6 +151,9 @@ export function createDiscordRoutes(): Router {
         activeChannels: [...getActiveChannels()],
         routing: getDiscordRouting(),
         ownThreadChannels: getOwnThreadChannels(),
+        // The thread "Home" means for Discord: null = the Home thread itself.
+        // Same setting the Routing tab used to show (/threads/routing/discord).
+        homeThreadId: getRoutingThreadIdForSource('discord'),
       });
     } catch (error) {
       console.error('Error fetching Discord settings:', error);
@@ -160,6 +165,12 @@ export function createDiscordRoutes(): Router {
   router.put('/discord/settings', (req, res) => {
     try {
       const body = req.body as Record<string, unknown>;
+      // Check the picked thread before writing anything, so a stale pick
+      // never half-saves the rest.
+      if (typeof body.homeThreadId === 'string' && body.homeThreadId && !getThread(body.homeThreadId)) {
+        res.status(404).json({ error: 'That thread no longer exists. Pick another.' });
+        return;
+      }
 
       // Map of setting keys to their DB config keys
       const settingsMap: Record<string, string> = {
@@ -204,6 +215,14 @@ export function createDiscordRoutes(): Router {
         setDiscordRouting(body.routing as DiscordRouting);
         updated++;
       }
+      if ('homeThreadId' in body) {
+        const id = typeof body.homeThreadId === 'string' && body.homeThreadId ? body.homeThreadId : null;
+        if (id !== getRoutingThreadIdForSource('discord')) {
+          setRoutingThreadIdForSource('discord', id);
+          registry.broadcast({ type: 'routing_thread_source_changed', source: 'discord', threadId: id });
+        }
+        updated++;
+      }
       if (Array.isArray(body.ownThreadChannels)) {
         setOwnThreadChannels(body.ownThreadChannels.filter((v): v is string => typeof v === 'string'));
         updated++;
@@ -220,6 +239,9 @@ export function createDiscordRoutes(): Router {
         activeChannels: [...getActiveChannels()],
         routing: getDiscordRouting(),
         ownThreadChannels: getOwnThreadChannels(),
+        // The thread "Home" means for Discord: null = the Home thread itself.
+        // Same setting the Routing tab used to show (/threads/routing/discord).
+        homeThreadId: getRoutingThreadIdForSource('discord'),
       });
     } catch (error) {
       console.error('Error updating Discord settings:', error);

@@ -25,7 +25,6 @@ It's a fork of [byte-light](https://github.com/kaydartistry-maker/bytelight-publ
 - **Questing.** Your days as a game: a Life Wheel of seven categories, quests filed from a brain dump, resistance XP, a reward vault, One Room a Day with its own room editor, and fireworks when you finish something.
 - **Adventure.** A tabletop room: the painted place fills the screen, a narrator runs only the world, quest seeds are dealt as cards, and every hero has a sheet. Your companions play themselves.
 - **Pigeon Post.** Slow mail between friends' houses, carried by one-of-a-kind birds. Their taste in snacks decides how fast they fly home.
-- **Studio.** Pictures with your companions in them, your own saved styles (each can draw people from photos or from written descriptions), a Spellbook of scenes, and a gallery.
 - **The morning paper.** A daily edition about life in your house, with a few stories from the outside world.
 - **Allowance.** Companions can be given a small, capped budget and buy things themselves, with every safety stop you'd want.
 

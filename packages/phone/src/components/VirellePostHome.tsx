@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Newspaper, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../bytelight';
+import { deskOn } from './mind/parts';
+import type { WidgetCompanion } from './HomeWidgets';
+import { PostDesk } from './PostDesk';
 import './VirellePostHome.css';
 
 export interface PostStory {
@@ -93,7 +96,7 @@ function Story({ story }: { story: PostStory }) {
   </article>;
 }
 
-export function VirellePostHome({ onOpenAppId }: { onOpenAppId: (id: string) => void }) {
+export function VirellePostHome({ onOpenAppId, companions = [], onClose }: { onOpenAppId: (id: string) => void; companions?: WidgetCompanion[]; onClose?: () => void }) {
   const [edition, setEdition] = useState<VirellePostEdition>(FALLBACK_EDITION);
   const [history, setHistory] = useState<Array<Pick<VirellePostEdition, 'id' | 'editionDate' | 'editionType' | 'editionNumber'>>>([]);
   const [loading, setLoading] = useState(true);
@@ -133,6 +136,12 @@ export function VirellePostHome({ onOpenAppId }: { onOpenAppId: (id: string) => 
     event.currentTarget.style.setProperty('--vp-x', `${((event.clientX - rect.left) / rect.width) * 100}%`);
     event.currentTarget.style.setProperty('--vp-y', `${((event.clientY - rect.top) / rect.height) * 100}%`);
   };
+
+  if (deskOn()) {
+    return <PostDesk edition={edition} date={dayLabel(edition.editionDate)} outside={outside} gossip={gossip} companions={companions}
+      loading={loading} notice={notice} canOlder={history.length > 0 && currentIndex < history.length - 1} canNewer={history.length > 0 && currentIndex > 0}
+      onOlder={() => browse(1)} onNewer={() => browse(-1)} onRefresh={() => void load()} onClose={onClose} onOpenAppId={onOpenAppId} />;
+  }
 
   return <div className="vp-stage" aria-label="The Virelle Post">
     <main ref={paper} className="vp-paper is-open" onPointerMove={shimmer} data-edition={edition.editionType}>

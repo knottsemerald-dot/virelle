@@ -11,6 +11,7 @@ import type { WidgetCompanion } from './HomeWidgets';
 import { NookNowPlaying } from './NookNowPlaying';
 import { useNookPlayerMaybe } from '../lib/nook-player';
 import { VirellePostHome } from './VirellePostHome';
+import { deskOn } from './mind/parts';
 import { VirelleHome } from './VirelleHome';
 import { desktopVars, type DesktopLook } from '../lib/desktop-look';
 import { DeskTaskbar } from './DeskChrome';
@@ -130,7 +131,12 @@ export function HomeScreen({
         <VirelleHome companions={companions} onOpenAppId={openById} onOpenPost={() => setPostOpen(true)} desktop={desktopLook} ownerAvatar={ownerAvatar} ownerName={ownerName} />
       </div>
 
-      {postOpen && (
+      {postOpen && deskOn() && (
+        <div className="vh-post-sheet dk-vp-sheet">
+          <VirellePostHome companions={companions} onClose={() => { haptic(55); setPostOpen(false); }} onOpenAppId={(id) => { setPostOpen(false); openById(id); }} />
+        </div>
+      )}
+      {postOpen && !deskOn() && (
         <div className="vh-post-sheet">
           <div className="vh-post-sheet-bar">
             <button onClick={() => { haptic(55); setPostOpen(false); }} aria-label="Back to Home" className="bytelight-back-button rounded-full p-2"><ChevronLeft size={20} /></button>

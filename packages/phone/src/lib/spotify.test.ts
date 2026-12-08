@@ -28,7 +28,7 @@ import {
 import type { SpotifyNowView } from '@bytelight/shared';
 import { createSpotifyNow } from './spotify';
 
-const PAGE = '<!doctype html><html><head><title>byte-light</title></head><body><div id="root"></div></body></html>';
+const PAGE = '<!doctype html><html><head><title>Virelle</title></head><body><div id="root"></div></body></html>';
 const html = () => new Response(PAGE, { status: 200, headers: { 'content-type': 'text/html' } });
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 

@@ -1,11 +1,11 @@
-// Bridges the Bytelight message model to the phone's Message shape.
+// Bridges the Virelle message model to the phone's Message shape.
 // Phase 2: synthesize the phone's inline content sentinels so the existing
 // MessageBubble renders unchanged. A structured-segment refactor comes later.
 
 import type { Message as BytelightMessage, MessageSegment } from './protocol';
 import type { Message as PhoneMessage, SurfacedCard, SurfacedMemory } from '../types';
 
-// Extract the emoji list from Bytelight's structured metadata.reactions.
+// Extract the emoji list from Virelle's structured metadata.reactions.
 export function reactionsToEmojiList(metadata: Record<string, unknown> | null): string[] {
   if (!metadata || typeof metadata !== 'object') return [];
   const reactions = (metadata as { reactions?: unknown }).reactions;
@@ -15,7 +15,7 @@ export function reactionsToEmojiList(metadata: Record<string, unknown> | null): 
     .filter((e): e is string => typeof e === 'string');
 }
 
-// Synthesize the phone's inline content sentinels from Bytelight's content_type.
+// Synthesize the phone's inline content sentinels from Virelle's content_type.
 function synthesizeContent(km: BytelightMessage): string {
   switch (km.content_type) {
     case 'image':

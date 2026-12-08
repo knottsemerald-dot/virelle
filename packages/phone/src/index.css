@@ -166,7 +166,7 @@ select optgroup {
 }
 
 /* -------------------------------------------------------------------------
-   Bytelight Glass
+   Virelle Glass
 
    Shared chrome for the reskin. The accent is intentionally a CSS variable:
    every existing palette remains useful and the interface wakes into the
@@ -1829,3 +1829,26 @@ html.bl-tex.bl-frost-painted .bytelight-glass-chip {
 .bytelight-message-bubble[data-user='false'] {
   font-family: var(--font-msg-comp, inherit);
 }
+
+/* Apps drawer as solid bars (her call, 2026-12-06): opaque, high-contrast rows, small icon chip + name. */
+/* App drawer bars (2026-12-06): solid, in her Appearance colors and fonts. */
+.virelle-app-shelf{margin-bottom:18px}
+.virelle-app-shelf-title{display:flex;align-items:center;gap:7px;margin:0 4px 8px;font-family:var(--font-heading,inherit);font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--bytelight-text,#f6dcea);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.virelle-app-shelf-title span{color:var(--bytelight-accent,#f2a7cb);font-size:10px}
+.virelle-app-list{display:flex;flex-direction:column;gap:7px}
+.virelle-app-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 14px 8px 9px;border-radius:calc(var(--shape-scale,1) * 16px);background:var(--bytelight-panel-base,#3b2140);border:1px solid var(--bytelight-border,rgba(242,167,203,.38));box-shadow:0 3px 10px rgba(0,0,0,.28);color:var(--bytelight-text,#fbeef5);font-family:var(--font-body,inherit);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,filter .12s ease}
+.virelle-app-row:active{transform:scale(.985);filter:brightness(1.12)}
+.virelle-app-row-editing{cursor:default}
+.virelle-app-row-editing:active{transform:none;filter:none}
+.virelle-app-row-icon{display:flex;align-items:center;justify-content:center;flex:0 0 34px;height:34px;border-radius:calc(var(--shape-scale,1) * 11px);background:var(--bytelight-accent,#f2a7cb);color:var(--bytelight-on-accent,#3b2140)}
+.virelle-app-row-name{flex:1;min-width:0;font-size:15px;font-weight:500;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.virelle-app-row-chevron{flex:0 0 auto;opacity:.5}
+.virelle-app-row-move{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:1px solid var(--bytelight-border,rgba(255,255,255,.3));color:inherit;background:transparent}
+.virelle-app-row-move:disabled{opacity:.22}
+
+/* A message filling the screen for screenshots (MessageFullscreen.tsx). */
+.bl-full{position:fixed;inset:0;z-index:2000;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--sat,0px) + 10px) 10px calc(var(--sab,0px) + 10px);background:var(--dk-grid-top,var(--bytelight-page,#0a0a0a));cursor:zoom-out}
+html.dk-on .bl-full{background:linear-gradient(var(--dk-grid-line) 2px,transparent 2px) 0 0/var(--dk-grid,34px) var(--dk-grid,34px),linear-gradient(90deg,var(--dk-grid-line) 2px,transparent 2px) 0 0/var(--dk-grid,34px) var(--dk-grid,34px),linear-gradient(180deg,var(--dk-grid-top),var(--dk-grid-bottom))}
+.bl-full-holder{min-height:100%;display:flex}
+.bl-full-holder>.bl-full-msg{flex:1;width:100%!important;max-width:none!important;min-height:calc(100dvh - var(--sat,0px) - var(--sab,0px) - 20px);margin:0!important;opacity:1!important;transform:none!important;cursor:zoom-out;pointer-events:none}
+.bl-full-hint{position:fixed;left:50%;bottom:calc(var(--sab,0px) + 18px);transform:translateX(-50%);padding:5px 12px;font-size:12px;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;pointer-events:none}

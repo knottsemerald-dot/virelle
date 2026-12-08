@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// byte-light: the DB opens against a throwaway home the way rooms.card.test.ts
+// Virelle: the DB opens against a throwaway home the way rooms.card.test.ts
 // does, and the companions come from the registry seed (migration 014) rather
 // than Aerie's createCompanion().
 const tmpRoot = mkdtempSync(join(tmpdir(), 'battleship-owner-side-test-'));

@@ -165,8 +165,8 @@ function matchedBook(raw: unknown, root: string): { id: number; title: string } 
   const key = titleKey(compactText(b.title, 500));
   const hits = key ? shelf.filter((x) => x.source !== 'kindle' && titleKey(x.title) === key) : [];
   if (hits.length === 1) return hits[0];
-  if (hits.length > 1) throw new BookBridgeError(409, 'More than one shelved book has that title. Pick its ByteLight book id once in the plugin.');
-  throw new BookBridgeError(404, 'That book is not in the ByteLight Library. Upload the same EPUB there first.');
+  if (hits.length > 1) throw new BookBridgeError(409, 'More than one shelved book has that title. Pick its Virelle book id once in the plugin.');
+  throw new BookBridgeError(404, 'That book is not in the Virelle Library. Upload the same EPUB there first.');
 }
 
 export function bookBridgeMode(bookId: number, root = libraryDir()): BookBridgeMode {
@@ -175,7 +175,7 @@ export function bookBridgeMode(bookId: number, root = libraryDir()): BookBridgeM
 
 export function setBookBridgeMode(bookId: number, mode: BookBridgeMode, root = libraryDir()): BookBridgeMode {
   if (mode !== 'live' && mode !== 'ahead') throw new BookBridgeError(400, 'Reading mode must be live or ahead.');
-  if (!readBook(bookId, root)) throw new BookBridgeError(404, 'That book is not in the ByteLight Library.');
+  if (!readBook(bookId, root)) throw new BookBridgeError(404, 'That book is not in the Virelle Library.');
   const state = readState(root);
   state.modes[String(bookId)] = mode;
   writeState(state, root);
@@ -192,7 +192,7 @@ export function ingestBookBridgeEvent(input: unknown, root = libraryDir(), now =
   let fraction = Number(body.position?.fraction);
   const overall = Number(body.position?.overallFraction);
   // KOReader's stable cross-layout coordinate is whole-book progress. Map it
-  // onto the exact parsed EPUB ByteLight keeps, weighted by chapter text size.
+  // onto the exact parsed EPUB Virelle keeps, weighted by chapter text size.
   if (Number.isFinite(overall) && overall >= 0 && overall <= 1) {
     const sizes = book.chapters.map((c) => Math.max(1, c.text.length));
     const total = sizes.reduce((a, b) => a + b, 0);

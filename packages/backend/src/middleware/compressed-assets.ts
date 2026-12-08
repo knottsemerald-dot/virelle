@@ -1,6 +1,12 @@
 import type {RequestHandler} from 'express';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
+/** A build file whose name carries its content hash (index-Dgdt_wZi.js) can
+ * never change, so a phone may keep it for a year without asking again.
+ * Anything else is re-checked on every load, as before. */
+export function assetCaching(path:string):{maxAge:number|string;immutable?:boolean} {
+ return /-[A-Za-z0-9_-]{8}\.(js|css)$/.test(path)?{maxAge:'1y',immutable:true}:{maxAge:0};
+}
 /** Public build assets only. Never compress API responses or chat streams. */
 export function compressedAssets(root:string):RequestHandler {
  return (req,res,next)=>{
@@ -15,6 +21,6 @@ export function compressedAssets(root:string):RequestHandler {
   if(encoding==='identity')return next();
   res.type(req.path.endsWith('.js')?'application/javascript':'text/css');
   res.setHeader('Content-Encoding',encoding);
-  res.sendFile(file+(encoding==='br'?'.br':'.gz'),{maxAge:0},err=>{if(err)next(err)});
+  res.sendFile(file+(encoding==='br'?'.br':'.gz'),assetCaching(req.path),err=>{if(err)next(err)});
  };
 }

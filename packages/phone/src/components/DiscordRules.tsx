@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { Paginator, usePaged } from './Paginator';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskSwitch } from './DesktopLookCard';
+import { DeskAsk } from './cc/CcDeskBits';
+import { DeskWait } from './IntegrationsDeskBits';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import { Toggle } from './Toggle';
@@ -81,6 +85,10 @@ export function DiscordRules({ themeConfig, themeMode }: DiscordRulesProps) {
   // Our servers and rooms by name, so nothing here asks for an id.
   const directory = useDiscordDirectory();
   const [byId, setById] = useState(false);
+  // Desktop look: deleting a rule asks first.
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
+  // What the last save, add or delete came to, so a failure is never silent (shown in the Desktop look).
+  const [ruleNote, setRuleNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function loadRules() {
     try {
@@ -141,9 +149,10 @@ export function DiscordRules({ themeConfig, themeMode }: DiscordRulesProps) {
           return next;
         });
         await loadRules();
-      }
+        setRuleNote({ ok: true, text: 'Rule saved.' });
+      } else setRuleNote({ ok: false, text: `The house would not save that rule (${res.status}).` });
     } catch {
-      /* ignore */
+      setRuleNote({ ok: false, text: 'Could not reach the house to save that rule.' });
     }
   }
 
@@ -153,9 +162,10 @@ export function DiscordRules({ themeConfig, themeMode }: DiscordRulesProps) {
       if (res.ok) {
         setExpanded(null);
         await loadRules();
-      }
+        setRuleNote({ ok: true, text: 'Rule deleted.' });
+      } else setRuleNote({ ok: false, text: `The house would not delete that rule (${res.status}).` });
     } catch {
-      /* ignore */
+      setRuleNote({ ok: false, text: 'Could not reach the house to delete that rule.' });
     }
   }
 
@@ -183,9 +193,10 @@ export function DiscordRules({ themeConfig, themeMode }: DiscordRulesProps) {
         setById(false);
         setExpanded(`${tab}:${base.id}`);
         await loadRules();
-      }
+        setRuleNote(null);
+      } else setRuleNote({ ok: false, text: `The house would not add that rule (${res.status}).` });
     } catch {
-      /* ignore */
+      setRuleNote({ ok: false, text: 'Could not reach the house to add that rule.' });
     }
   }
 
@@ -348,6 +359,157 @@ export function DiscordRules({ themeConfig, themeMode }: DiscordRulesProps) {
         : [];
   // Twenty rules a page. `items` is derived, not state — usePaged does not care.
   const rulesPage = usePaged(items);
+
+  if (deskLookOn()) {
+    const words: Record<RuleType, { tab: string; one: string }> = { server: { tab: 'servers', one: 'server' }, channel: { tab: 'rooms', one: 'room' }, user: { tab: 'people', one: 'person' } };
+    const gateWord: Record<GateMode, string> = { 'tag-only': 'tag only', 'chime-in': 'chime in', 'read-only': 'read only', ignore: 'ignore' };
+    const signs = (id: string, label: string, d: any) => {
+      const value = shownGate(d);
+      return (
+        <>
+          <div className="dk-lrow">
+            <span className="dk-ig-lab">{label}</span>
+            <span className="dk-ig-signs" role="radiogroup" aria-label={label}>
+              {GATES.map((g) => <button key={g.id} type="button" role="radio" aria-checked={value === g.id} className="dk-ig-sign" data-on={value === g.id || undefined} onClick={() => setField(id, 'gateMode', g.id)}>{gateWord[g.id]}</button>)}
+            </span>
+          </div>
+          <p className="dk-ig-note">{GATES.find((g) => g.id === value)?.hint}</p>
+        </>
+      );
+    };
+    const editor = (id: string, rule: any) => {
+      const d = draftFor(id, rule);
+      const trust = d.trustLevel || 'limited';
+      return (
+        <div className="dk-wk-open">
+          <label className="dk-lrow"><span className="dk-ig-lab">name</span><input className="dk-lfield" value={d.name || ''} onChange={(e) => setField(id, 'name', e.target.value)} /></label>
+          {tab === 'channel' && (
+            <label className="dk-lrow"><span className="dk-ig-lab">server</span>
+              <select className="dk-lfield" value={d.serverId || ''} onChange={(e) => setField(id, 'serverId', e.target.value)}>
+                <option value="">Pick a server…</option>
+                {directory.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                {d.serverId && !directory.some((g) => g.id === d.serverId) && <option value={d.serverId}>{d.serverId}</option>}
+              </select>
+            </label>
+          )}
+          {tab === 'user' && (
+            <>
+              <div className="dk-lrow">
+                <span className="dk-ig-lab">trust</span>
+                <span className="dk-ig-trust" role="radiogroup" aria-label="Trust level">
+                  {(['blocked', 'limited', 'standard', 'full'] as const).map((lv) => <button key={lv} type="button" role="radio" aria-checked={trust === lv} data-on={trust === lv || undefined} data-no={lv === 'blocked' || undefined} onClick={() => setField(id, 'trustLevel', lv)}>{lv}</button>)}
+                </span>
+              </div>
+              <p className="dk-ig-note">{TRUST_NOTES[trust] ?? ''}</p>
+              <label className="dk-lrow"><span className="dk-ig-lab">they are</span><input className="dk-lfield" placeholder="friend, family, a bot…" value={d.relationship || ''} onChange={(e) => setField(id, 'relationship', e.target.value)} /></label>
+            </>
+          )}
+          {tab === 'server' && signs(id, 'rooms start as', d)}
+          {tab === 'channel' && signs(id, 'gate', d)}
+          <textarea className="dk-lb-ruled dk-ig-ruled" rows={3} aria-label="Context" placeholder={tab === 'user' ? 'What we should know about them.' : tab === 'channel' ? 'What this room is for.' : 'What this server is.'} value={d.context || ''} onChange={(e) => setField(id, 'context', e.target.value)} />
+          {tab === 'server' && (
+            <>
+              <NamePicker desk addWord="room" label="rooms we skip" value={d.ignoredChannels || []} options={channelOptions(directory, id)} onChange={(v) => setField(id, 'ignoredChannels', v)} colors={colors} empty="None" noOptions="Turn the gateway on to see this server's rooms." />
+              <div className="dk-lrow"><span className="dk-ig-grow">Allow public responses</span><DeskSwitch on={d.allowPublicResponses ?? false} onChange={(v) => setField(id, 'allowPublicResponses', v)} label="Allow public responses" /></div>
+            </>
+          )}
+          {tab === 'user' && (
+            <>
+              <NamePicker desk addWord="server" label="only in" value={d.allowedServers || []} options={guildOptions(directory)} onChange={(v) => setField(id, 'allowedServers', v)} colors={colors} empty="everywhere we are" noOptions="Turn the gateway on to see your servers." />
+              <NamePicker desk addWord="server" label="never in" value={d.blockedServers || []} options={guildOptions(directory)} onChange={(v) => setField(id, 'blockedServers', v)} colors={colors} empty="None" noOptions="Turn the gateway on to see your servers." />
+            </>
+          )}
+          <div className="dk-ltools">
+            <button type="button" className="dk-jbtn" onClick={() => setDeleting({ id, name: d.name || id })}>delete</button>
+            <button type="button" className="dk-lbig" onClick={() => saveRule(id)}>SAVE ▸</button>
+          </div>
+        </div>
+      );
+    };
+    const sub = (id: string, rule: any): string => {
+      if (tab === 'user') return [rule.trustLevel || 'limited', rule.relationship].filter(Boolean).join(' · ');
+      const gate = gateWord[shownGate(rule)];
+      if (tab === 'channel') return [directory.find((g) => g.id === rule.serverId)?.name, gate].filter(Boolean).join(' · ');
+      const g = directory.find((x) => x.id === id);
+      return [g ? `${g.channels.length} rooms` : null, `${gate} by default`].filter(Boolean).join(' · ');
+    };
+    return (
+      <>
+        <DeskWin title="rules/" slot={5} right={<button type="button" className="dk-wk-more" aria-expanded={open} onClick={toggleOpen}>{open ? 'fold ▴' : 'open ▾'}</button>}>
+          {!open && <p className="dk-bline">How we behave in each server and room, and who we trust.</p>}
+          {open && (
+            <>
+              <div className="dk-ig-sub" role="tablist" aria-label="Kind of rule">
+                {TYPES.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="dk-lchip" data-on={tab === t.id || undefined} onClick={() => { setTab(t.id); setExpanded(null); setAdding(false); }}>{words[t.id].tab}</button>)}
+              </div>
+              {ruleNote && <p className="dk-ig-note" data-bad={!ruleNote.ok ? '' : undefined} role={ruleNote.ok ? 'status' : 'alert'}>{ruleNote.text}</p>}
+              {!rules ? <DeskWait what="the rules" /> : (
+                <>
+                  {tab === 'user' && <p className="dk-bline">People and bots show up here on their own the first time they talk near us: people at limited, bots at blocked.{newFaces > 0 && ` ${newFaces} new.`}</p>}
+                  {items.length === 0 && <p className="dk-ig-note">No {words[tab].one} rules yet.</p>}
+                  {rulesPage.visible.map(([id, rule], i) => {
+                    const key = `${tab}:${id}`;
+                    const isOpen = expanded === key;
+                    const name = rule.name || id;
+                    return (
+                      <React.Fragment key={key}>
+                        <div className="dk-sk-file" style={isOpen ? { borderBottom: 0 } : undefined}>
+                          <span className="dk-sk-doc" data-c={tab === 'user' ? (rule.auto ? 2 : i % 4) : tab === 'channel' ? 1 : 3} aria-hidden>{tab === 'channel' ? '#' : String(name).trim().charAt(0).toUpperCase() || '?'}</span>
+                          <span className="dk-sk-name"><b>{tab === 'channel' ? `#${name}` : name}{tab === 'user' && rule.auto && <span className="dk-ig-stamp">NEW</span>}</b><small>{sub(id, rule)}</small></span>
+                          <button type="button" className="dk-wk-more" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} ${name}`} onClick={() => setExpanded(isOpen ? null : key)}>{isOpen ? 'close ▴' : 'open ▾'}</button>
+                        </div>
+                        {isOpen && editor(id, rule)}
+                      </React.Fragment>
+                    );
+                  })}
+                  <div className="dk-wk-foot">
+                    {rulesPage.pageCount > 1 && (
+                      <span className="dk-ig-left">
+                        <button type="button" className="dk-wk-more" disabled={rulesPage.page <= 1} aria-label="Previous page" onClick={() => rulesPage.setPage(rulesPage.page - 1)}>◂</button>
+                        {' '}page {rulesPage.page} of {rulesPage.pageCount}{' '}
+                        <button type="button" className="dk-wk-more" disabled={rulesPage.page >= rulesPage.pageCount} aria-label="Next page" onClick={() => rulesPage.setPage(rulesPage.page + 1)}>▸</button>
+                      </span>
+                    )}
+                    {!adding && <button type="button" className="dk-jbtn" onClick={() => { setAdding(true); setNewId(''); setNewName(''); }}>+ add a {words[tab].one}</button>}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </DeskWin>
+        {open && adding && (
+          <DeskWin title="new_rule.txt" tilt={0} slot={1} className="dk-bpop" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => { setAdding(false); setById(false); }}>✕</button>}>
+            {!byId && tab !== 'user' && (
+              <>
+                <p className="dk-bline">{words[tab].tab === 'rooms' ? 'Rooms' : 'Servers'} we're in that have no rule yet:</p>
+                <div className="dk-ig-picklist">
+                  {addable.length === 0 && <p className="dk-ig-note">{directory.length ? `Every ${words[tab].one} already has a rule.` : 'Turn the gateway on to see your servers.'}</p>}
+                  {addable.map((a: any) => (
+                    <div key={a.id} className="dk-sk-file">
+                      <span className="dk-sk-doc" data-c={tab === 'channel' ? 1 : 3} aria-hidden>{tab === 'channel' ? '#' : String(a.name).charAt(0).toUpperCase()}</span>
+                      <span className="dk-sk-name"><b>{tab === 'channel' ? `#${a.name}` : a.name}</b><small>{a.sub}</small></span>
+                      <button type="button" className="dk-jbtn" onClick={() => addRule({ id: a.id, name: a.name, serverId: a.serverId })}>add</button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {(byId || tab === 'user') && (
+              <>
+                <label className="dk-lrow"><span className="dk-ig-lab">Discord ID</span><input className="dk-lfield" inputMode="numeric" placeholder={`${words[tab].one} ID`} value={newId} onChange={(e) => setNewId(e.target.value)} /></label>
+                <label className="dk-lrow"><span className="dk-ig-lab">name</span><input className="dk-lfield" placeholder="what to call them" value={newName} onChange={(e) => setNewName(e.target.value)} /></label>
+              </>
+            )}
+            <div className="dk-ltools">
+              {tab !== 'user' ? <button type="button" className="dk-wk-more" onClick={() => setById((v) => !v)}>{byId ? 'pick from the list' : 'add by ID instead'}</button> : <span />}
+              {(byId || tab === 'user') && <button type="button" className="dk-lbig" onClick={() => addRule()}>ADD ▸</button>}
+            </div>
+          </DeskWin>
+        )}
+        {deleting && <DeskAsk title={`Delete the rule for ${deleting.name}?`} detail="We go back to the defaults there." yes="DELETE" onYes={() => { const id = deleting.id; setDeleting(null); void deleteRule(id); }} onNo={() => setDeleting(null)} />}
+      </>
+    );
+  }
 
   return (
     <div data-appearance-card="" className={card}>

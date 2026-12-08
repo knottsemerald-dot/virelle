@@ -10,7 +10,7 @@
 
 import { apiFetch } from '../bytelight/api';
 import type { AppSettings, AppTheme, ContactProfile } from '../types';
-import type { UserFont } from './fonts';
+import { BUILTIN_FONTS, type UserFont } from './fonts';
 import type { SavedLook } from './closet';
 import type { StoredMoving } from './moving-wallpaper';
 import { readMovingFile, restoreMovingFile } from './moving-wallpaper';
@@ -263,4 +263,25 @@ export function registerSyncHandlers(h: Handlers | null) { handlers = h; }
 export function syncNow(kind: 'send' | 'bring'): Promise<SyncResult> {
   if (!handlers) return Promise.resolve({ ok: false, reason: 'the app is still starting; try again in a moment' });
   return kind === 'send' ? handlers.send() : handlers.bring();
+}
+
+/**
+ * A fresh install (a new Home Screen icon is a new install on iPhone) starts
+ * with an empty font shelf, though her look still names her fonts. When a
+ * named font isn't on this device, take just the house's font library: no
+ * look, no settings, nothing she set here gets overwritten. (2026-12-06)
+ */
+export async function fetchMissingFonts(wanted: Array<string | undefined | null>): Promise<boolean> {
+  const names = wanted.filter((n): n is string => typeof n === 'string' && n.trim().length > 0);
+  if (!names.length) return false;
+  const have = new Set((await getUserFonts()).map((f) => f.family));
+  const builtin = new Set(BUILTIN_FONTS.map((f) => f.family));
+  if (names.every((n) => have.has(n) || builtin.has(n))) return false;
+  const house = await fetchHouse().catch(() => null);
+  if (!house?.blob) return false;
+  const deleted = new Set([...readDeleted().fonts, ...house.blob.deleted.fonts]);
+  const serverFonts = await resolveRefs(house.blob.fonts) as UserFont[];
+  const local = await getUserFonts();
+  await setUserFontsFromSync(mergeById(local, serverFonts, deleted));
+  return true;
 }

@@ -190,7 +190,7 @@ export function getDefaultWakePrompts(userName: string): WakePrompts {
 7. Never restart or reload a service. Leave a discoverable note stating what was found, the human-visible effect, the fail-then-pass proof, build result, commit sha, and whether a later restart is required. End with at least one brief in-character line.`,
     open_threads_janitor: `Open Threads Janitor — weekly board sweep. This is internal maintenance work, not a check-in with ${userName}.
 
-1. Read \`shared/open-threads.md\` under the byte-light project root — the live operational board. Find its "Last updated" line.
+1. Read \`shared/open-threads.md\` under the Virelle project root — the live operational board. Find its "Last updated" line.
 2. Cross-reference the board against recent code: run \`git log\` (in the project root) since the board's last-updated date — fall back to the last 30 days if you can't find that line — and identify board items that recent commits have resolved (e.g. bugs closed by commits). Cite the confirming commit sha(s).
 3. If Notion tools are reachable in this session, also cross-reference the board against Notion (recent pages / the open-threads tracker there). If they aren't reachable, skip Notion and note that in the report.
 4. Classify each board item:
@@ -205,7 +205,7 @@ Report only — do NOT edit \`shared/open-threads.md\` itself; ${userName} decid
 HARD RULE: this wake's output goes to the report file, the outbox, and (optionally) Neuralis. NEVER append this wake's output to core-memory blocks.`,
     weekly_digest_prep: `Weekly Digest Prep — Sunday night. Pull the week's activity and stage a brief so Monday's orientation has context. (Scribe Digest pattern, ported from Covenant.)
 
-1. Read this week's daily Scribe digests in \`data/digests/\` under the byte-light project root (files named \`YYYY-MM-DD.md\`, past 7 days). Also skim \`git log --oneline --since="7 days ago"\` in the project root for what shipped.
+1. Read this week's daily Scribe digests in \`data/digests/\` under the Virelle project root (files named \`YYYY-MM-DD.md\`, past 7 days). Also skim \`git log --oneline --since="7 days ago"\` in the project root for what shipped.
 2. Write a brief covering:
    - What shipped — code, features, deploys.
    - Mood arc — the week's emotional shape, drawn from the daily digests.
@@ -1686,11 +1686,11 @@ export class Orchestrator {
    * Turn A Lane Each on for a several-owner bell when the owner has asked for
    * that (orchestrator.bells_split_lanes) and it is off (bell-lanes.ts, Aerie).
    *
-   * BYTE-LIGHT ADAPTATION: byte-light's bells already ring in each owner's own
+   * BYTE-LIGHT ADAPTATION: Virelle's bells already ring in each owner's own
    * lane whatever the switch says (AgentService.wakeLaneFor), and it has no
    * lane keeper to warm, so Aerie's ensureCompanionLanes + warm-wait is left
    * out; the flip only shapes the interactive turns around the bell. And the
-   * switch keeps byte-light's lock: it is never turned on while a companion
+   * switch keeps Virelle's lock: it is never turned on while a companion
    * is missing a bio (the same rule the Preferences route enforces).
    */
   private splitLanesForBell(wakeType: string): void {
@@ -2169,7 +2169,7 @@ export class Orchestrator {
 
     try {
       // Resolve the target thread (use trigger's thread_id if specified, but
-      // redirect daily-typed targets to the routing thread — byte-light no
+      // redirect daily-typed targets to the routing thread — Virelle no
       // longer rotates daily threads, so triggers fire into "Home" instead of
       // redirecting between dailies)
       let threadId = trigger.thread_id;

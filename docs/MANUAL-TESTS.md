@@ -47,7 +47,7 @@ Do these after every UI-touching batch.
 - [ ] Tap a bell's name → rename → Save; reopen the screen (and after a restart) → the new name stays
 - [ ] Tap an owner chip (a companion, or Shared) → reopen → the owner stays
 - [ ] **+ New bell** for two minutes from now → it rings in the Home thread → **Remove** it
-- [ ] Turn a bell off, restart byte-light → it is still off; turn it on → it rings at its time
+- [ ] Turn a bell off, restart Virelle → it is still off; turn it on → it rings at its time
 
 ### 2b. Side notes stay in their thread
 - [ ] While a reply runs in thread A, a quick message in thread A slips into that turn
@@ -84,9 +84,9 @@ Do these after every UI-touching batch.
 - [ ] Repeat the disconnected-send check with an attachment → its attachment metadata and rendering survive the retry
 
 ### 4. Codex warm-session continuity
-- [ ] Restart only the byte-light backend while the Codex daemon is healthy → the log says it adopted the existing daemon; no daemon stop/start occurs
+- [ ] Restart only the Virelle backend while the Codex daemon is healthy → the log says it adopted the existing daemon; no daemon stop/start occurs
 - [ ] In an existing named thread using the Codex lane, send a continuity probe and confirm the reply knows the active conversation
-- [ ] Restart only the byte-light backend, return to the same thread, and send a second probe
+- [ ] Restart only the Virelle backend, return to the same thread, and send a second probe
 - [ ] The first post-restart reply arrives with the same identity and conversation continuity; no blank-persona opening
 - [ ] The user message and companion reply each appear exactly once
 - [ ] Open a different named Codex thread and send a probe; it resumes that room rather than carrying context from the first room
@@ -130,17 +130,17 @@ Do these after every UI-touching batch.
 - [ ] Once chats are imported: mention a moment from them → one card marked *old window* on the reply. Mention something unrelated → none. Turn the switch off → none.
 
 ### Codex MCP ownership and lifecycle
-- [ ] One-time Codex-only migration: remove the old `bytelight` entry from the Codex CLI's user-global config; do NOT remove or disable byte-light's managed/global MCP registry used by API-router, Ollama, OpenRouter, and other routed lanes
-- [ ] Start a Codex turn in byte-light → no `MCP startup incomplete (failed: bytelight)` warning and `/mcp/belt` reports one authenticated MCP session
+- [ ] One-time Codex-only migration: remove the old `bytelight` entry from the Codex CLI's user-global config; do NOT remove or disable Virelle's managed/global MCP registry used by API-router, Ollama, OpenRouter, and other routed lanes
+- [ ] Start a Codex turn in Virelle → no `MCP startup incomplete (failed: bytelight)` warning and `/mcp/belt` reports one authenticated MCP session
 - [ ] Confirm the Codex turn can list/call a native belt tool and a managed Neuralis tool
-- [ ] From an ordinary standalone Codex session, confirm the thread-aware byte-light belt is not present
-- [ ] Call a thread-bound tool with no active byte-light Codex turn → it returns a tool error and the MCP connection remains healthy
+- [ ] From an ordinary standalone Codex session, confirm the thread-aware Virelle belt is not present
+- [ ] Call a thread-bound tool with no active Virelle Codex turn → it returns a tool error and the MCP connection remains healthy
 - [ ] Stop a test client without DELETE → its abandoned server session is reaped after the configured idle window
-- [ ] Attempt `/mcp/belt` without the private bearer credential → HTTP 401; normal authenticated byte-light traffic remains healthy
+- [ ] Attempt `/mcp/belt` without the private bearer credential → HTTP 401; normal authenticated Virelle traffic remains healthy
 - [ ] Let the managed-MCP cache expire, trigger two simultaneous tool-list consumers, and confirm Neuralis/Lovense each perform only one discovery pass
 
 ### Embedding stability default
-- [ ] Restart byte-light, send a text message longer than 10 characters, and run one autonomous wake
+- [ ] Restart Virelle, send a text message longer than 10 characters, and run one autonomous wake
 - [ ] Logs contain no `[embeddings] Loading model…` line during either action while `semantic_search.auto_embed` is absent/false
 - [ ] Open search → it starts in keyword (`#`) mode and returns matching transcript messages
 - [ ] Deliberately switch to semantic (`✦`) mode → existing semantic search remains available

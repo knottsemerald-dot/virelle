@@ -73,7 +73,7 @@ export async function cortexRemember(
 /**
  * One scored hit from the archive, when the worker exposes structured results.
  *
- * SHIVER ADAPTATION: byte-light's Cortex is a REMOTE worker (Neuralis over
+ * SHIVER ADAPTATION: Virelle's Cortex is a REMOTE worker (Neuralis over
  * HTTP), unlike reference implementation's LOCAL vector index which hands the whisper
  * `{id, similarity}[]` directly. The déjà-vu near-miss mechanic needs a
  * confidence score, and the prose endpoint (`/api/cortex/thoughts`) does not

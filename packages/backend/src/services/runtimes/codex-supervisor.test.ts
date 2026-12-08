@@ -59,7 +59,7 @@ describe('Codex daemon lifecycle', () => {
     assert.notEqual(a, codexLaunchFingerprint('/opt/codex', ['app-server', '-c', 'mcp_servers={bytelight={url="x"}}']));
   });
 
-  test('finds only the app-server bound to byte-light\'s private socket', () => {
+  test('finds only the app-server bound to Virelle\'s private socket', () => {
     const proc = mkdtempSync(join(tmpdir(), 'fake-proc-'));
     tempDirs.push(proc);
     const write = (pid: string, args: string[]) => {

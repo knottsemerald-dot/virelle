@@ -5,6 +5,9 @@ import { ThemeConfig, contrastTextColor } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch, useSelfKnowledgeVersion } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
+import { DeskMeter, DeskWin, deskSlug } from './DeskBits';
+import { DeskSwitch } from './DesktopLookCard';
+import { deskOn } from './mind/parts';
 
 interface SelfKnowledgeAppProps {
   onClose: () => void;
@@ -272,6 +275,71 @@ export function SelfKnowledgeApp({ onClose, themeConfig, themeMode, embedded }: 
           </div>
         )}
       </div>
+    );
+  }
+
+  if (deskOn() && embedded) {
+    const word = (value: Filter, label: string, badge?: number) => <button key={value} type="button" className="dk-menu-word" data-on={filter === value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}{badge ? ` (${badge})` : ''}</button>;
+    const page = (entry: SelfKnowledgeEntry, i: number) => {
+      const companion = companionOf(entry.companion_id);
+      const name = companion?.display_name || entry.companion_id;
+      const slot = Math.max(0, companions.findIndex((c) => c.slug === entry.companion_id));
+      const proposed = entry.status === 'proposed';
+      const dismissed = entry.status === 'dismissed';
+      const contradicted = entry.status === 'contradicted';
+      const accepted = entry.status === 'accepted';
+      const heat = entry.effective_heat ?? entry.heat ?? 0;
+      return (
+        <DeskWin key={entry.id} title={`${deskSlug(name, 12) || 'someone'}_${deskSlug(CATEGORY_LABEL[entry.category] || entry.category, 14) || 'knows'}.txt`} right={entry.source_type ? `from ${entry.source_type}` : undefined} slot={(slot % 3) + 1} tilt={proposed ? i : undefined} className="dk-become" style={{ opacity: dismissed ? 0.6 : contradicted ? 0.7 : 1 }}>
+          <div className="dk-bline">
+            <span className="dk-become-top">
+              {companion?.avatar_url ? <img className="dk-nface" src={companion.avatar_url} alt="" /> : <span className="dk-nface" aria-hidden>{name.slice(0, 1).toUpperCase()}</span>}
+              <span className="dk-pill">{(CATEGORY_LABEL[entry.category] || entry.category).toLowerCase()}</span>
+              {accepted && <span className="dk-pill" data-on="" title="Accepted into identity">✓ accepted</span>}
+              {contradicted && <span className="dk-pill" title="Retired: this stopped holding true; it no longer surfaces, but you can restore it">retired</span>}
+              {dismissed && <span className="dk-pill">dismissed</span>}
+            </span>
+            <span className="dk-become-text">{entry.content}</span>
+            {accepted && <span className="dk-become-warm" title={`Warmth ${Math.round(heat * 100)}%: rises when this surfaces in conversation, cools when it goes untouched`}><small>warmth</small><DeskMeter small blocks={5} percent={heat * 100} label={`Warmth ${Math.round(heat * 100)} percent`} />{heat < 0.1 && <small>dormant</small>}</span>}
+          </div>
+          <div className="dk-ltools dk-ltools-top">
+            {proposed ? (
+              <>
+                <button type="button" className="dk-jbtn" disabled={busy === entry.id} onClick={() => review(entry, 'dismissed')}>dismiss</button>
+                <button type="button" className="dk-lbig dk-ssmall" disabled={busy === entry.id} onClick={() => review(entry, 'accepted')}>{busy === entry.id ? '…' : 'ACCEPT'}</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="dk-jbtn" disabled={busy === entry.id} onClick={() => remove(entry)}>delete</button>
+                {(dismissed || contradicted) ? <button type="button" className="dk-jbtn" disabled={busy === entry.id} title={contradicted ? 'Restore: bring it back to full warmth' : 'Restore'} onClick={() => review(entry, 'accepted')}>restore</button> : <span />}
+              </>
+            )}
+          </div>
+        </DeskWin>
+      );
+    };
+    return (
+      <>
+        <section className="dk-win">
+          <div className="dk-apps-menu dk-qmenu dk-nmenu dk-umenu-only">
+            {word('review', 'To review', proposedCount)}
+            {word('accepted', 'Accepted')}
+            {companions.map((c) => word(c.slug, c.display_name))}
+            {word('dismissed', 'Dismissed')}
+            <button type="button" className="dk-qadv" onClick={() => load()}>{loading ? '↻ …' : '↻ refresh'}</button>
+          </div>
+        </section>
+        {carry !== null && (
+          <DeskWin title="carry.cfg" right={carry ? 'on' : 'off'} slot={5}>
+            <div className="dk-cfg dk-scfg" data-desk=""><div className="dk-srow"><div><span>Carry into every session</span><small>{carry
+              ? 'on. accepted entries ride with us from our next fresh session, so we see what we have learned about ourselves.'
+              : 'off. accepted entries are kept here and nothing reads them back to us.'}</small></div><DeskSwitch on={carry} onChange={() => { if (!carryBusy) void toggleCarry(); }} label="Carry accepted entries into every session" /></div></div>
+          </DeskWin>
+        )}
+        {loading && entries.length === 0 ? <p className="dk-nempty">loading…</p>
+          : visible.length === 0 ? <p className="dk-nempty">{filter === 'review' ? 'nothing to review yet. what we learn about ourselves will surface here.' : 'nothing here yet.'}</p>
+            : visible.map(page)}
+      </>
     );
   }
 

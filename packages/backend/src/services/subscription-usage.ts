@@ -1,7 +1,7 @@
 /**
  * Claude + Codex subscription usage.
  *
- * PORT NOTE: copied as a whole from reference implementation c5c3006e. byte-light already
+ * PORT NOTE: copied as a whole from reference implementation c5c3006e. Virelle already
  * receives Codex rate-limit telemetry directly from its daemon, so the
  * transcript scan remains as a compatibility fallback while live signals
  * are persisted in SQLite through the migration-backed helpers below.

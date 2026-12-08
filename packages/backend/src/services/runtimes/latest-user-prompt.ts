@@ -1,7 +1,7 @@
 import type { NormalizedMessage } from './types.js';
 
 /**
- * Pull the newest user turn's text from byte-light's `input.messages`.
+ * Pull the newest user turn's text from Virelle's `input.messages`.
  * Warm lanes (heartbeat CLI, codex daemon) already hold prior context, so
  * they send only this; older turns travel through each lane's recovery seed.
  */

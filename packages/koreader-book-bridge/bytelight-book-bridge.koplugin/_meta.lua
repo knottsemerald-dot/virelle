@@ -1,5 +1,5 @@
 return {
     name = "bytelightbookbridge",
-    fullname = "ByteLight Book Bridge",
-    description = "Keeps ByteLight beside your KOReader book and delivers spoiler-safe companion notes.",
+    fullname = "Virelle Book Bridge",
+    description = "Keeps Virelle beside your KOReader book and delivers spoiler-safe companion notes.",
 }

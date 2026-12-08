@@ -164,6 +164,36 @@ export function strayFrom(seed: string): BirdTraits {
   };
 }
 const plain = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+/** One thing an arriving bird carried that this house did not keep. */
+export interface TurnedAway { what: 'trinket' | 'picture' | 'portrait' | 'extra'; name?: string }
+const DELIVER_FIELDS = ['letterId', 'bird', 'body', 'signer', 'sentAt', 'arrivesAt', 'trinket', 'portrait', 'picture'];
+const RETURN_FIELDS = ['letterId', 'birdId', 'body', 'signer', 'sentAt', 'arrivesAt', 'snack', 'trinket', 'replyTo', 'picture'];
+/**
+ * What an arrival carried that was dropped at the door: a trinket not on this house's list, a picture
+ * (or bird portrait) it could not accept, and any part of the delivery it has no place for (named only,
+ * never its contents). Another house's words: plain text, short, stored and shown, nothing else.
+ */
+export function turnedAwayFrom(b: any, known: readonly string[], kept: { trinket: string | null; picture: boolean; portrait?: boolean }): TurnedAway[] {
+  const out: TurnedAway[] = [];
+  if (b?.trinket != null && b.trinket !== '' && !kept.trinket) out.push({ what: 'trinket', name: plain(typeof b.trinket === 'string' ? b.trinket : '', 60) || undefined });
+  if (b?.picture != null && !kept.picture) out.push({ what: 'picture' });
+  if (kept.portrait !== undefined && b?.portrait != null && !kept.portrait) out.push({ what: 'portrait' });
+  for (const key of Object.keys(b && typeof b === 'object' ? b : {}).filter((k) => !known.includes(k)).slice(0, 5)) {
+    const name = plain(key, 30);
+    if (name) out.push({ what: 'extra', name });
+  }
+  return out;
+}
+/** The same notes as sentences for the owner to read. */
+export function turnedAwayLines(raw: string | null | undefined): string[] {
+  let notes: TurnedAway[] = [];
+  try { const parsed = JSON.parse(raw || '[]'); if (Array.isArray(parsed)) notes = parsed; } catch { /* unreadable note: show nothing */ }
+  return notes.slice(0, 8).map((n) => n.what === 'trinket' ? `a trinket this house did not recognise${n.name ? `: "${plain(n.name, 60)}"` : ''}`
+    : n.what === 'picture' ? 'a picture this house could not accept'
+    : n.what === 'portrait' ? 'a portrait of the bird this house could not accept'
+    : `something this house has no place for yet${n.name ? ` ("${plain(n.name, 30)}")` : ''}`);
+}
+
 function traitsFrom(raw: any): BirdTraits {
   const one = (v: unknown) => typeof v === 'string' ? v.replace(/[^\w .,'!?-]/g, '').slice(0, 60) : '';
   const quirks = Array.isArray(raw?.quirks) ? raw.quirks : [];
@@ -238,7 +268,7 @@ type PendingRow = { birdId: string; letterId: string; peerId: string; body: stri
 type PeerRow = { id: string; houseId: string; name: string; url: string; outToken: string; inTokenHash: string; pairedAt: number };
 type LetterRow = {
   id: string; peerId: string; direction: 'in' | 'out'; kind: 'letter' | 'reply'; birdId: string; bird: string | null; body: string; signer: string;
-  sentAt: number; arrivesAt: number; readAt: number | null; returnedAt: number | null; snack: string | null; trinket: string | null; replyTo: string | null;
+  sentAt: number; arrivesAt: number; readAt: number | null; returnedAt: number | null; snack: string | null; trinket: string | null; replyTo: string | null; refused?: string | null;
   shownAt: number | null;
 };
 
@@ -267,6 +297,11 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       sentAt INTEGER NOT NULL, arrivesAt INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS pigeon_trinkets (id TEXT PRIMARY KEY, name TEXT NOT NULL, peerId TEXT, birdName TEXT NOT NULL DEFAULT '', foundAt INTEGER NOT NULL);
   `);
+  // Her ask (2026-12-07): when a bird arrives carrying something this house will not take, keep a note
+  // of it on the letter, so "it came back with nothing" can be answered. Short plain text, shown only.
+  if (!(db.prepare('PRAGMA table_info(pigeon_letters)').all() as Array<{ name: string }>).some((c) => c.name === 'refused')) {
+    db.exec('ALTER TABLE pigeon_letters ADD COLUMN refused TEXT');
+  }
   // The arrival bell: each landing is announced once. Flights that landed before
   // the bell existed are marked as already announced, so it does not ring for old mail.
   if (!(db.prepare('PRAGMA table_info(pigeon_letters)').all() as Array<{ name: string }>).some((c) => c.name === 'notifiedAt')) {
@@ -444,13 +479,13 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
       guests: arrived.filter((l) => l.kind === 'letter' && !l.returnedAt).map((l) => ({
         letterId: l.id, from: peerName(l.peerId), peerId: l.peerId, bird: JSON.parse(l.bird || '{}') as BirdCard,
         portrait: guestKey(l.peerId, l.birdId), body: l.body, signer: l.signer, arrivedAt: l.arrivesAt, read: !!l.readAt, trinket: shownTrinket(l.trinket),
-        picture: hasPicture(l.id), shown: !!l.shownAt,
+        picture: hasPicture(l.id), shown: !!l.shownAt, turnedAway: turnedAwayLines(l.refused),
       })),
       // Only the fact of a flight is shown before it lands; never its contents.
       incoming: letters.filter((l) => l.direction === 'in' && l.arrivesAt > t).map((l) => ({ from: peerName(l.peerId), kind: l.kind, arrivesAt: l.arrivesAt })),
       inbox: arrived.map((l) => ({
         id: l.id, kind: l.kind, from: peerName(l.peerId), peerId: l.peerId, body: l.body, signer: l.signer, arrivedAt: l.arrivesAt,
-        read: !!l.readAt, snack: l.snack, taste: l.kind === 'reply' && l.snack ? tasteOf(l.birdId, l.snack) : null, trinket: shownTrinket(l.trinket), replyTo: l.replyTo,
+        read: !!l.readAt, snack: l.snack, taste: l.kind === 'reply' && l.snack ? tasteOf(l.birdId, l.snack) : null, trinket: shownTrinket(l.trinket), replyTo: l.replyTo, turnedAway: turnedAwayLines(l.refused),
         birdName: l.kind === 'letter' ? (JSON.parse(l.bird || '{}').name ?? '') : (birds.find((b) => b.id === l.birdId)?.name ?? ''),
         picture: hasPicture(l.id), shown: !!l.shownAt,
       })),
@@ -771,7 +806,10 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
         // A picture from another house is only ever shown as a picture.
         const portrait = portraitFrom(b.portrait);
         if (portrait) savePortrait(`guest:${from.id}:${bird.id}`, portrait);
-        setPicture(id, portraitFrom(b.picture, MAX_PICTURE_BYTES));
+        const picture = portraitFrom(b.picture, MAX_PICTURE_BYTES);
+        setPicture(id, picture);
+        const refused = turnedAwayFrom(b, DELIVER_FIELDS, { trinket, picture: !!picture, portrait: !!portrait });
+        if (refused.length) db.prepare('UPDATE pigeon_letters SET refused=? WHERE id=?').run(JSON.stringify(refused), id);
       })();
       return { ok: true, picture: !!pictureOf(id) };
     },
@@ -795,7 +833,10 @@ export function createPigeonPost(db: Database.Database, options: PigeonOptions =
           .run(text(b.letterId, 80, 'a letter id'), from.id, bird.id, text(b.body, MAX_BODY, 'a reply', true), text(b.signer, MAX_NAME, 'a signature', true),
             now(), arrivesAt, snack.id, trinket, typeof b.replyTo === 'string' ? b.replyTo.slice(0, 80) : null);
         db.prepare("UPDATE pigeon_birds SET state='returning', dueAt=? WHERE id=?").run(arrivesAt, bird.id);
-        setPicture(text(b.letterId, 80, 'a letter id'), portraitFrom(b.picture, MAX_PICTURE_BYTES));
+        const picture = portraitFrom(b.picture, MAX_PICTURE_BYTES);
+        setPicture(text(b.letterId, 80, 'a letter id'), picture);
+        const refused = turnedAwayFrom(b, RETURN_FIELDS, { trinket, picture: !!picture });
+        if (refused.length) db.prepare('UPDATE pigeon_letters SET refused=? WHERE id=?').run(JSON.stringify(refused), text(b.letterId, 80, 'a letter id'));
       })();
       return { ok: true, picture: !!pictureOf(String(b.letterId)) };
     },

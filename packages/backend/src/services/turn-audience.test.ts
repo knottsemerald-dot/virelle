@@ -49,7 +49,7 @@ test('the lane is handed the audience in the inbox record', () => {
   assert.match(runtime, /session\.appendInbox\(inboxLine\(/);
 });
 
-// byte-light runs its engines from agent.ts rather than a router module, so
+// Virelle runs its engines from agent.ts rather than a router module, so
 // the same promises are checked where they live here.
 test('agent.ts reads the audience once and hands it to every engine', () => {
   const agent = readFileSync(join(HERE, 'agent.ts'), 'utf-8');

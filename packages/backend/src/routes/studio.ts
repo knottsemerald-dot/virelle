@@ -624,7 +624,7 @@ async function codexEnhance(prompt: string, model: string, mode: 'game' | 'enhan
   const codexBin = findCodexBin();
   if (!codexBin) throw new Error('Codex not installed');
 
-  const outputFile = join(tmpdir(), `byte-light-enhance-${crypto.randomUUID()}.txt`);
+  const outputFile = join(tmpdir(), `Virelle-enhance-${crypto.randomUUID()}.txt`);
   const fullPrompt = promptWritingInstruction(mode, prompt, stylePrompt);
 
   return new Promise((resolve, reject) => {

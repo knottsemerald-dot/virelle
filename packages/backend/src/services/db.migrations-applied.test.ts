@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// byte-light has no migration tracking table — db.ts wires every .sql in
+// Virelle has no migration tracking table — db.ts wires every .sql in
 // migrations/ by hand, one existsSync + exec block each. That means a new
 // migration file that nobody wires in is applied on no database, ever, and
 // nothing fails: the build is green, the .sql sits there looking finished,

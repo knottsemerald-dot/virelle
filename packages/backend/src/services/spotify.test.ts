@@ -264,7 +264,7 @@ test('the server is found in the house\'s own MCP list, and one switched off the
   assert.equal(none.reason, 'unset');
 });
 
-// byte-light adaptation: integrations.spotify_server names the server by id or name.
+// Virelle adaptation: integrations.spotify_server names the server by id or name.
 test('a server chosen by name or id is used even when nothing in it says Spotify, and auto-detect is the fallback', () => {
   const row = (over: Partial<McpServerRow>): McpServerRow => ({
     id: 1, name: 'SpotifyMCP', url: SERVER, api_key: null, enabled: 1, tools_cache: null, last_discovered: null, created_at: '', ...over,

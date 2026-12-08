@@ -81,7 +81,7 @@ function BookBridge:showPairCode(server)
             { text = "Pair", is_enter_default = true, callback = function()
                 local code = dialog:getInputText(); UIManager:close(dialog)
                 local ok, err = self:pair(server, code)
-                UIManager:show(InfoMessage:new { text = ok and "ByteLight is paired. You won't enter this again." or ("Pairing failed: " .. tostring(err)) })
+                UIManager:show(InfoMessage:new { text = ok and "Virelle is paired. You won't enter this again." or ("Pairing failed: " .. tostring(err)) })
             end },
         }},
     }
@@ -91,7 +91,7 @@ end
 function BookBridge:showSetup()
     local dialog
     dialog = InputDialog:new {
-        title = "ByteLight server", input = self.settings:readSetting("server") or "https://",
+        title = "Virelle server", input = self.settings:readSetting("server") or "https://",
         input_hint = "https://your-bytelight-address",
         buttons = {{
             { text = "Cancel", callback = function() UIManager:close(dialog) end },
@@ -105,12 +105,12 @@ end
 
 function BookBridge:disconnect()
     self.settings:delSetting("token"); self.settings:flush()
-    UIManager:show(InfoMessage:new { text = "This BOOX forgot its ByteLight pairing." })
+    UIManager:show(InfoMessage:new { text = "This BOOX forgot its Virelle pairing." })
 end
 
 function BookBridge:addToMainMenu(menu_items)
     menu_items.bytelight_book_bridge = {
-        text = "ByteLight Book Bridge",
+        text = "Virelle Book Bridge",
         -- User plugins are not assigned to a tab automatically on every
         -- KOReader build.  Without this hint the plugin can be enabled and
         -- loaded while remaining absent from the visible Tools menu.

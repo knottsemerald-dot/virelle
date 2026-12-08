@@ -1,4 +1,4 @@
-// Bytelight phone — push service worker, scope / (the front door).
+// Virelle phone — push service worker, scope / (the front door).
 //
 // Notifications only. It never intercepts fetches and never forwards push
 // events to the page: an earlier web-push worker was pulled because the app
@@ -22,7 +22,7 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : '' }; }
   const target = pushTarget(data);
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Bytelight', {
+    self.registration.showNotification(data.title || 'Virelle', {
       body: data.body || '',
       icon: new URL('icon-192.png', SCOPE).href,
       badge: new URL('icon-192.png', SCOPE).href,

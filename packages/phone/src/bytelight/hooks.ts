@@ -1,4 +1,4 @@
-// React hooks over the Bytelight store. Each useBytelight() call selects a
+// React hooks over the Virelle store. Each useBytelight() call selects a
 // single slice so useSyncExternalStore sees stable references.
 
 import { useMemo } from 'react';

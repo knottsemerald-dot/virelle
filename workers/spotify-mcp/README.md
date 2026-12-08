@@ -22,7 +22,7 @@ which one is running; this worker has no BUILD marker).
    same redirect as step 1.
 3. Open `/auth` on the worker once and say yes. The sign-in is kept in the
    worker's KV, so if it ever lapses, opening `/auth` again is the whole fix.
-4. In Bytelight, add the worker's `/mcp` address under Integrations > MCP. Any name
+4. In Virelle, add the worker's `/mcp` address under Integrations > MCP. Any name
    with "spotify" in it (or in the address) is how the Spotify app finds it.
 
 ## Locking it
@@ -40,7 +40,7 @@ secret, `MCP_SECRET`, to any long random string, and from then on:
 
 Then give the key to everything that calls the worker:
 
-- In Bytelight, put it in the Spotify server's API key field under
+- In Virelle, put it in the Spotify server's API key field under
   Integrations > MCP. The house sends it with every call and carries it onto
   the sign-in link the Spotify app shows you.
 - A Claude Code lane's `.mcp.json`: add
@@ -103,10 +103,10 @@ Deploying: read the live code and settings first and keep a copy, upload
 with `keep_bindings: ["secret_text"]`, bump the version in `initialize`,
 then read back the settings, the live code and the front door.
 
-## Bytelight's changes to this file
+## Virelle's changes to this file
 
 This is Aerie's worker 1.2.0, with three changes. Each one is marked
-`byte-light:` in index.js:
+`Virelle:` in index.js:
 
 - Any address the worker doesn't know answers 404 (Aerie's answers 200).
   With a 200, claude.ai's connector takes its sign-in discovery probes as a

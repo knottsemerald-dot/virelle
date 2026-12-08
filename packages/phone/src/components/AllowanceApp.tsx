@@ -5,6 +5,8 @@ import {ExternalLink,KeyRound,LockKeyhole,MapPin,Plus,RotateCcw,Search,ShoppingB
 import {apiFetch} from '../bytelight';
 import {cn} from '../lib/utils';
 import type {ThemeConfig} from '../lib/theme';
+import {DeskShellContext} from './DeskChrome';
+import {AllowanceDesk} from './AllowanceDesk';
 
 type Account={companionSlug:string;balanceCents:number;refillCents:number;refillCadence:'none'|'weekly'|'monthly';nextRefillAt:string|null;singlePurchaseLimitCents:number;frozen:boolean};
 type Ledger={id:string;companion_id:string;kind:string;amount_cents:number;title:string;merchant:string|null;item_url:string|null;status:string;gift_hidden:number;concealed?:boolean;managed?:boolean;revealed_at?:string|null;created_at:string};
@@ -12,7 +14,8 @@ type State={globalFrozen:boolean;checkoutMode:'secure_handoff'|'autonomous_jobs'
 const money=(c:number)=>new Intl.NumberFormat(undefined,{style:'currency',currency:'USD'}).format(c/100);
 const isConcealed=(x:Ledger)=>x.concealed ?? Boolean(x.gift_hidden&&!x.revealed_at);
 const names:Record<string,string>={'companion-a':'Companion A','companion-b':'Companion B','companion-a-b':'Companion A & Companion B'};
-export function AllowanceApp({themeConfig,themeMode}:{themeConfig:ThemeConfig;themeMode:'light'|'dark'}){
+export function AllowanceApp({themeConfig,themeMode,onClose}:{themeConfig:ThemeConfig;themeMode:'light'|'dark';onClose?:()=>void}){
+ const deskShell=React.useContext(DeskShellContext);
  const colors=themeConfig[themeMode], [state,setState]=useState<State|null>(null),[error,setError]=useState(''),[fund,setFund]=useState<Record<string,string>>({}),[privacyKey,setPrivacyKey]=useState(''),[privacyConfigured,setPrivacyConfigured]=useState(false),[privacyMessage,setPrivacyMessage]=useState(''),[shopQuery,setShopQuery]=useState(''),[shopper,setShopper]=useState('companion-a'),[products,setProducts]=useState<any[]>([]),[shopping,setShopping]=useState(false),[profileConfigured,setProfileConfigured]=useState(false),[profile,setProfile]=useState({email:'',firstName:'',lastName:'',address1:'',address2:'',city:'',region:'',postalCode:'',country:'US',phone:''});
  const load=useCallback(async()=>{const r=await apiFetch('/api/allowance');const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not open allowance vault');setState(d)},[]);
  useEffect(()=>{apiFetch('/api/allowance/privacy/status').then(r=>r.ok?r.json():null).then(d=>setPrivacyConfigured(Boolean(d?.configured))).catch(()=>{});apiFetch('/api/allowance/checkout-profile/status').then(r=>r.ok?r.json():null).then(d=>setProfileConfigured(Boolean(d?.configured))).catch(()=>{})},[load]);
@@ -22,7 +25,9 @@ export function AllowanceApp({themeConfig,themeMode}:{themeConfig:ThemeConfig;th
  const connectPrivacy=async()=>{setError('');setPrivacyMessage('');const saved=await apiFetch('/api/secrets/allowance_privacy_api_key',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:privacyKey})});if(!saved.ok){const d=await saved.json().catch(()=>({}));setError(d.error||'Could not save Privacy key');return;}const tested=await apiFetch('/api/allowance/privacy/test',{method:'POST'});const d=await tested.json().catch(()=>({}));if(!tested.ok){setError(d.error||'Privacy connection failed');return;}setPrivacyKey('');setPrivacyConfigured(true);setPrivacyMessage('Privacy connected.');};
  const saveProfile=async()=>{setError('');for(const k of ['email','firstName','lastName','address1','city','region','postalCode','country'] as const)if(!profile[k].trim()){setError(`Delivery profile needs ${k}`);return;}const r=await apiFetch('/api/secrets/allowance_checkout_profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:JSON.stringify(profile)})});if(!r.ok){const d=await r.json().catch(()=>({}));setError(d.error||'Could not encrypt delivery profile');return;}setProfileConfigured(true);setProfile({...profile,address1:'',address2:'',city:'',region:'',postalCode:'',phone:''});};
  const searchShopify=async()=>{if(!shopQuery.trim())return;setShopping(true);setError('');try{const cap=state?.accounts.find(x=>x.companionSlug===shopper)?.balanceCents||0;const r=await apiFetch(`/api/allowance/shopify/search?q=${encodeURIComponent(shopQuery)}&max_cents=${cap}&limit=8`);const d=await r.json();if(!r.ok)throw new Error(d.error||'Shopify search failed');setProducts(Array.isArray(d.products)?d.products:[])}catch(e:any){setError(e.message)}finally{setShopping(false)}};
- return <div className="mx-auto max-w-xl space-y-4 p-4 pb-24">
+ // Desktop look: the bank drawn in AllowanceDesk, given these same handlers. It needs onClose because it is its own window.
+ if(deskShell&&onClose)return <AllowanceDesk onClose={onClose} state={state} error={error} call={call} ensure={ensure} fund={fund} setFund={setFund} privacyKey={privacyKey} setPrivacyKey={setPrivacyKey} privacyConfigured={privacyConfigured} privacyMessage={privacyMessage} connectPrivacy={connectPrivacy} shopQuery={shopQuery} setShopQuery={setShopQuery} shopper={shopper} setShopper={setShopper} products={products} shopping={shopping} searchShopify={searchShopify} profileConfigured={profileConfigured} profile={profile} setProfile={setProfile} saveProfile={saveProfile}/>;
+ return <div className="dk-allow mx-auto max-w-xl space-y-4 p-4 pb-24">
   <section data-appearance-card="" className={cn('rounded-2xl border p-4',colors.panelBg,colors.panelBorder)}>
    <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Companion Allowance</h2></div><button aria-label="Freeze all spending" onClick={()=>call('/api/allowance/freeze','PATCH',{frozen:!state?.globalFrozen})} className="rounded-xl border px-3 py-2 text-xs font-semibold" style={{borderColor:colors.accent,color:colors.accent}}><Snowflake size={16} className="inline mr-1"/>{state?.globalFrozen?'Frozen':'Live'}</button></div>
 

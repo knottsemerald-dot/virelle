@@ -93,7 +93,7 @@ export class SpotifyError extends Error {
 // ─── Where the server is ─────────────────────────────────────────────
 
 /**
- * byte-light adaptation: the owner can name her Spotify server outright, by its
+ * Virelle adaptation: the owner can name her Spotify server outright, by its
  * id or its name in Integrations > MCP, with `integrations.spotify_server` in
  * bytelight.yaml (e.g. "Jukebox", whose name does not say Spotify).
  * Unset (the default) is null, and the auto-detect below is all there is.

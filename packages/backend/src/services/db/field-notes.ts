@@ -20,10 +20,10 @@ import { getDb } from './init.js';
 import { listCompanions } from './rooms.js';
 import { getBytelightConfig } from '../../config.js';
 
-// byte-light adaptations: a companion is a row in our companions registry
+// Virelle adaptations: a companion is a row in our companions registry
 // (rooms.ts listCompanions; Aerie has getCompanionBySlug), and today on the
 // owner's calendar is read with Intl, as util/time.ts and the orchestrator do —
-// Aerie's todayLocal() needs moment-timezone, which byte-light does not carry.
+// Aerie's todayLocal() needs moment-timezone, which Virelle does not carry.
 function todayLocal(tz: string, at: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(at);

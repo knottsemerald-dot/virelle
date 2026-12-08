@@ -44,7 +44,7 @@ export const MODEL_VARIANTS: ModelVariant[] = [
   { id: 'haiku-4-5',     label: 'Haiku 4.5',       modelApiId: 'claude-haiku-4-5-20251001',   contextWindow:   200_000, betas: [], family: 'haiku' },
 ];
 
-// NOTE: byte-light keeps prod default at claude-sonnet-4-6. Do not change without
+// NOTE: Virelle keeps prod default at claude-sonnet-4-6. Do not change without
 // explicit owner approval. 1M variants are selectable but must not be default.
 export const DEFAULT_VARIANT_ID = 'sonnet-4-6';
 

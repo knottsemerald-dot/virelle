@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { History, RefreshCw, Loader2 } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { DeskShellContext } from './DeskChrome';
+import { DeskMeter, DeskWin } from './DeskBits';
 import { ThemeConfig } from '../lib/theme';
 import { Paginator, usePaged } from './Paginator';
 import { cn } from '../lib/utils';
@@ -36,6 +38,8 @@ export function SessionsApp({ onClose, themeConfig, themeMode, embedded }: Sessi
   const sessionsPage = usePaged(sessions);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const deskShell = React.useContext(DeskShellContext);
+  const desk = embedded ? deskShell : null;
 
   async function load() {
     setLoading(true);
@@ -57,6 +61,42 @@ export function SessionsApp({ onClose, themeConfig, themeMode, embedded }: Sessi
   }, []);
 
   const card = cn('rounded-2xl border p-3', colors.panelBg, colors.panelBorder);
+
+  if (desk) {
+    if (loading) return <p className="dk-nempty">loading sessions…</p>;
+    if (error) return <p className="dk-nempty">{error}</p>;
+    if (sessions.length === 0) return <p className="dk-nempty">no sessions found.</p>;
+    return (
+      <>
+        <div className="dk-nlabel"><span>sessions</span><span>newest first</span></div>
+        {sessionsPage.visible.map((s, i) => (
+          <DeskWin key={s.key} title={`session_${s.shortId || i + 1}.log`} right={formatDate(s.startedMs)} slot={(i % 3) + 1} className="dk-bsmall">
+            <div className="dk-bline">
+              {s.title}
+              <small>
+                {s.outputTokens != null && `${fmtTokens(s.outputTokens)} written · `}
+                {s.turns} {s.turns === 1 ? 'turn' : 'turns'}
+                {s.costUsd != null && ` · $${s.costUsd.toFixed(2)}`}
+                {s.contextTokens != null && ` · ${fmtTokens(s.contextTokens)} context`}
+              </small>
+              {s.contextPercent != null && <DeskMeter small percent={s.contextPercent} label={`Context ${Math.round(s.contextPercent)} percent`} />}
+              <span className="dk-bpills">
+                <span className="dk-pill" data-on={s.open || undefined}>{s.open ? 'open' : `ended${s.endReason ? `: ${s.endReason}` : ''}`}</span>
+                {s.platform && <span className="dk-pill">{s.platform}</span>}
+              </span>
+            </div>
+          </DeskWin>
+        ))}
+        {sessionsPage.pageCount > 1 && (
+          <div className="dk-npager">
+            <button type="button" aria-label="Previous page" disabled={sessionsPage.page <= 1} onClick={() => sessionsPage.setPage(sessionsPage.page - 1)}>◂</button>
+            <span>page {sessionsPage.page} of {sessionsPage.pageCount}</span>
+            <button type="button" aria-label="Next page" disabled={sessionsPage.page >= sessionsPage.pageCount} onClick={() => sessionsPage.setPage(sessionsPage.page + 1)}>▸</button>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <AppShell

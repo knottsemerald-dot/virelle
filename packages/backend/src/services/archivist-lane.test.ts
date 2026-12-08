@@ -31,6 +31,6 @@ test('a nonsense interval falls back rather than becoming a tight loop', () => {
 });
 
 // Aerie's fourth test (the SDK lane is not a pickable model) reads Aerie's
-// model-catalog.ts, which byte-light does not have; byte-light's ProviderId
+// model-catalog.ts, which Virelle does not have; Virelle's ProviderId
 // union (packages/shared/src/model-manifest.ts) has no 'sdk' member, so the
 // picker cannot offer it by construction.

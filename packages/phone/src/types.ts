@@ -159,6 +159,9 @@ export interface AppTheme {
   // the grid always packed them (layoutWidgets in lib/home-widgets.ts).
   homeWidgetSpots?: Partial<Record<'companions' | 'note' | 'weather' | 'letter' | 'day' | 'status' | 'soundtrack', { col: number; row: number }>>;
   homeQuietLine?: boolean;
+  // The Desktop look (lib/desktop-look.ts): Home as retro windows on grid
+  // paper, colored from a palette she picks and can shuffle. Unset is off.
+  desktopLook?: import('./lib/desktop-look').DesktopLook;
 }
 
 export interface ContactProfile {

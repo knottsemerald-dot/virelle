@@ -7,6 +7,10 @@ import { cn } from '../lib/utils';
 import { apiFetch, useThreads } from '../bytelight';
 import { DiscordRules } from './DiscordRules';
 import { NamePicker, useDiscordDirectory, guildOptions, channelOptions, userOptions } from './DiscordPickers';
+import { createPortal } from 'react-dom';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskSwitch } from './DesktopLookCard';
+import { Step, Strip, DeskWait } from './IntegrationsDeskBits';
 
 interface DiscordAppProps {
   onClose: () => void;
@@ -88,6 +92,9 @@ export function DiscordApp({ onClose, themeConfig, themeMode, embedded }: Discor
   const [savingSettings, setSavingSettings] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [replacingToken, setReplacingToken] = useState(false);
+  // Desktop look: the refresh slot in integrations.exe.
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setMenuSlot(document.getElementById('dk-ig-menu')); }, []);
 
   // Names for the id lists below: servers and rooms from Discord, people from the Users list.
   const directory = useDiscordDirectory();
@@ -260,6 +267,140 @@ export function DiscordApp({ onClose, themeConfig, themeMode, embedded }: Discor
         />
         {hint && <span className={cn('text-[10px] italic', colors.textMuted)}>{hint}</span>}
       </label>
+    );
+  }
+
+  if (deskLookOn()) {
+    const lands = settings ? landsValue(settings) : 'home';
+    const pickRow = (id: string, name: string, note: string) => (
+      <div className="dk-lpick" data-on={lands === id || undefined}>
+        <button type="button" aria-pressed={lands === id} onClick={() => patchSettings({ routing: id as DiscordSettings['routing'], homeThreadId: null })}>
+          <i aria-hidden /><span><b>{name}</b><small>{note}</small></span>
+        </button>
+      </div>
+    );
+    const num = (label: string, note: string | undefined, shown: string, value: number, step: number, min: number, set: (n: number) => void) => (
+      <div className="dk-lrow">
+        <span className="dk-ig-grow">{label}{note && <small>{note}</small>}</span>
+        <Step label={label} value={shown} min={value <= min} onMinus={() => set(Math.max(min, value - step))} onPlus={() => set(value + step)} />
+      </div>
+    );
+    const tokenRow = (placeholder: string, after?: () => void) => (
+      <div className="dk-lrow">
+        <input className="dk-lfield" type="password" autoComplete="off" value={tokenInput} placeholder={placeholder} aria-label="Bot token" onChange={(e) => setTokenInput(e.target.value)} />
+        <button type="button" className="dk-lbig" disabled={!tokenInput.trim() || busy === 'token'} onClick={async () => { await saveToken(); after?.(); }}>{busy === 'token' ? '…' : 'SAVE'}</button>
+        {after && <button type="button" className="dk-jbtn" onClick={() => { setReplacingToken(false); setTokenInput(''); }}>cancel</button>}
+      </div>
+    );
+    return (
+      <AppShell embedded={embedded} title="Discord" icon={Bot} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+        {menuSlot && createPortal(<button type="button" className="dk-jbtn" aria-label="Refresh" disabled={loading} onClick={() => load()}>↻</button>, menuSlot)}
+        {message && <DeskWin title="done.txt" tilt={2} className="dk-bpop"><p className="dk-ig-note" role="status">{message}</p></DeskWin>}
+        {error && <DeskWin title="uh_oh.txt" tilt={0} className="dk-bpop"><p className="dk-ig-note" data-bad="" role="alert">{error}</p></DeskWin>}
+
+        <DeskWin title="gateway.sys" slot={2} lamp={!!status?.connected && enabled} right={!status?.hasToken && !loading ? 'no token yet' : undefined}>
+          {loading ? <DeskWait what="the gateway" /> : !status?.hasToken ? (
+            <>
+              <p className="dk-bline">No bot token<small>Paste the one from discord.com/developers, under Bot, Reset Token.</small></p>
+              {tokenRow('bot token')}
+            </>
+          ) : (
+            <>
+              <div className="dk-lrow">
+                <span className="dk-ig-grow">{!enabled ? 'Gateway off' : status.connected ? `Online as ${status.username}` : 'Connecting…'}<small>{enabled ? 'Connected to Discord and listening.' : 'Switch it on to connect to Discord and hear messages.'}</small></span>
+                <DeskSwitch on={enabled} onChange={() => { if (busy !== 'toggle') void toggleGateway(); }} label="Discord gateway" />
+              </div>
+              {enabled && status.connected && (
+                <div className="dk-ig-odo">
+                  <div><b>{status.guilds}</b>servers</div>
+                  <div><b>{status.messagesReceived}</b>heard</div>
+                  <div><b>{status.messagesProcessed}</b>answered</div>
+                  <div><b>{status.deferred ?? 0}</b>held</div>
+                  <div data-bad={status.errors > 0 || undefined}><b>{status.errors}</b>errors</div>
+                </div>
+              )}
+              {replacingToken ? tokenRow('new bot token', () => setReplacingToken(false)) : (
+                <div className="dk-wk-foot"><button type="button" className="dk-wk-more" onClick={() => setReplacingToken(true)}>replace bot token</button></div>
+              )}
+            </>
+          )}
+        </DeskWin>
+
+        {!loading && pending.length > 0 && (
+          <DeskWin title="knocking/" slot={1} right={`${pending.length} waiting`}>
+            {pending.map((p) => (
+              <div key={p.code} className="dk-sk-file">
+                <span className="dk-sk-doc" data-c="2" aria-hidden>?</span>
+                <span className="dk-sk-name"><b>{p.username || p.userId}</b><small>code {p.code} · expires {new Date(p.expiresAt).toLocaleString()}</small></span>
+                <button type="button" className="dk-lbig" disabled={busy === `approve-${p.code}`} onClick={() => approve(p.code)}>APPROVE</button>
+              </div>
+            ))}
+          </DeskWin>
+        )}
+
+        {!loading && approved.length > 0 && (
+          <DeskWin title="guest_list/" slot={4} right={`${approved.length} approved`}>
+            {approved.map((p) => (
+              <div key={p.userId} className="dk-sk-file">
+                <span className="dk-sk-doc" aria-hidden>{(p.username || p.userId).trim().charAt(0).toUpperCase()}</span>
+                <span className="dk-sk-name"><b>{p.username || p.userId}</b><small>approved {p.approvedAt ? new Date(p.approvedAt).toLocaleDateString() : 'some time ago'}</small></span>
+                <button type="button" className="dk-jbtn" disabled={busy === `revoke-${p.userId}`} onClick={() => revoke(p.userId)}>revoke</button>
+              </div>
+            ))}
+          </DeskWin>
+        )}
+
+        {!loading && (
+          <DeskWin title="gateway.cfg" slot={3} right={<button type="button" className="dk-wk-more" aria-expanded={showSettings} onClick={() => { const next = !showSettings; setShowSettings(next); if (next && !settings) loadSettings(); }}>{showSettings ? 'fold ▴' : 'open ▾'}</button>}>
+            {!showSettings && <p className="dk-bline">Where Discord talk lands, who we hear, and the timing.</p>}
+            {showSettings && !settings && <DeskWait what="the settings" />}
+            {showSettings && settings && (
+              <>
+                <Strip name="where Discord talk lands" />
+                <div className="dk-ig-picks">
+                  {pickRow('home', 'Home', 'With everything else.')}
+                  {pickRow('one', 'one Discord thread', 'Every room lands in one thread called Discord, made the first time it is needed.')}
+                  {pickRow('per-room', 'each room its own thread', 'Named for its server and room. Direct messages get their own too.')}
+                  <div className="dk-lpick" data-on={lands.startsWith('thread:') || undefined}>
+                    <button type="button" aria-pressed={lands.startsWith('thread:')} disabled={threads.length === 0} onClick={() => { if (!lands.startsWith('thread:') && threads[0]) patchSettings({ routing: 'home', homeThreadId: threads[0].id }); }}>
+                      <i aria-hidden /><span><b>a room I pick</b><small>{lands.startsWith('thread:') ? `All of it goes to ${threads.find((t) => t.id === settings.homeThreadId)?.name ?? 'a thread that is gone'}.` : 'All of it goes to one thread you choose.'}</small></span>
+                    </button>
+                  </div>
+                  {lands.startsWith('thread:') && (
+                    <select className="dk-lfield" aria-label="The thread Discord lands in" value={settings.homeThreadId ?? ''} onChange={(e) => patchSettings({ routing: 'home', homeThreadId: e.target.value })}>
+                      {settings.homeThreadId && !threads.some((t) => t.id === settings.homeThreadId) && <option value={settings.homeThreadId}>A thread that's gone</option>}
+                      {threads.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  )}
+                </div>
+                {(settings.routing ?? 'home') !== 'per-room' && (
+                  <NamePicker desk addWord="room" label="keep their own thread" value={settings.ownThreadChannels ?? []} options={channelOptions(directory)} onChange={(v) => patchSettings({ ownThreadChannels: v })} colors={colors} empty="None" noOptions="Turn the gateway on to see your rooms." />
+                )}
+
+                <Strip name="who we hear" />
+                <NamePicker desk addWord="server" label="servers we listen in" value={settings.allowedGuilds} options={guildOptions(directory)} onChange={(v) => patchSettings({ allowedGuilds: v })} colors={colors} noOptions="Turn the gateway on to see your servers." />
+                <NamePicker desk addWord="person" label="people we answer anywhere" value={settings.allowedUsers} options={userOptions(people)} onChange={(v) => patchSettings({ allowedUsers: v })} colors={colors} noOptions="People show up under rules, people, once they talk near us." />
+                <div className="dk-lrow"><span className="dk-ig-grow">Only answer when tagged, in servers</span><DeskSwitch on={settings.requireMentionInGuilds} onChange={(v) => patchSettings({ requireMentionInGuilds: v })} label="Require a mention in servers" /></div>
+                <div className="dk-lrow"><span className="dk-ig-grow">Tell me when I'm mentioned<small>Someone tags you, replies to you or says your name: your phone is told, and nobody answers for you.</small></span><DeskSwitch on={settings.ownerMentions ?? true} onChange={(v) => patchSettings({ ownerMentions: v })} label="Tell me when I'm mentioned" /></div>
+
+                <Strip name="timing" note="the fiddly numbers" />
+                <label className="dk-lrow"><span className="dk-ig-grow">Wait for a pause<small>milliseconds before we read a burst of messages</small></span>
+                  <input className="dk-lfield dk-wk-num" type="number" inputMode="numeric" min={0} value={settings.debounceMs} aria-label="Wait for a pause, in milliseconds" onChange={(e) => { const n = parseFloat(e.target.value); if (!isNaN(n)) patchSettings({ debounceMs: n }); }} />
+                </label>
+                {num('Beat wait', 'chime-in rooms: how long to let everyone say their piece', `${Math.round((settings.judgeBeatMs ?? 60000) / 1000)} s`, (settings.judgeBeatMs ?? 60000) / 1000, 5, 5, (n) => patchSettings({ judgeBeatMs: n * 1000 }))}
+                {num('Beat max wait', 'longest wait while someone is still typing', `${Math.round((settings.judgeMaxWaitMs ?? 180000) / 1000)} s`, (settings.judgeMaxWaitMs ?? 180000) / 1000, 10, 10, (n) => patchSettings({ judgeMaxWaitMs: n * 1000 }))}
+                {num('You count as around for', undefined, `${settings.ownerActiveThresholdMin} min`, settings.ownerActiveThresholdMin, 1, 1, (n) => patchSettings({ ownerActiveThresholdMin: n }))}
+                {num('Check held messages every', 'needs the gateway switched off and on', `${Math.round(settings.deferPollIntervalMs / 1000)} s`, settings.deferPollIntervalMs / 1000, 5, 5, (n) => patchSettings({ deferPollIntervalMs: n * 1000 }))}
+                {num('Drop held messages after', undefined, `${Math.round(settings.deferMaxAgeMs / 60_000)} min`, settings.deferMaxAgeMs / 60_000, 5, 5, (n) => patchSettings({ deferMaxAgeMs: n * 60_000 }))}
+                {num('A pairing code lasts', undefined, `${Math.round(settings.pairingExpiryMs / 3_600_000)} h`, settings.pairingExpiryMs / 3_600_000, 1, 1, (n) => patchSettings({ pairingExpiryMs: n * 3_600_000 }))}
+                <div className="dk-ltools"><span>{settingsDirty ? 'unsaved changes' : 'nothing to save'}</span><button type="button" className="dk-lbig" disabled={!settingsDirty || savingSettings} onClick={saveSettings}>{savingSettings ? 'SAVING…' : 'SAVE SETTINGS ▸'}</button></div>
+              </>
+            )}
+          </DeskWin>
+        )}
+
+        {!loading && <DiscordRules themeConfig={themeConfig} themeMode={themeMode} />}
+      </AppShell>
     );
   }
 

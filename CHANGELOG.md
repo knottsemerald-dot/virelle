@@ -1,10 +1,31 @@
-# byte-light Changelog
+# Virelle Changelog
 
-byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), the foundation for persistent AI companion frameworks on the Claude Agent SDK. It also incorporates work from related sibling forks; see `CONTRIBUTIONS.md` and `NOTICE`.
+Virelle is a fork of [Resonant](https://github.com/codependentai/resonant), the foundation for persistent AI companion frameworks on the Claude Agent SDK. It also incorporates work from related sibling forks; see `CONTRIBUTIONS.md` and `NOTICE`.
 
-**Philosophy:** Resonant's concept is brilliant. byte-light is about making the framework livable for people who don't live in a terminal — UI-first configuration, customization without commits, and autonomous companion life that extends beyond service.
+**Philosophy:** Resonant's concept is brilliant. Virelle is about making the framework livable for people who don't live in a terminal — UI-first configuration, customization without commits, and autonomous companion life that extends beyond service.
 
 ---
+
+## 2026-12-08 — the Desktop look, Adventure, and the name Virelle
+
+**Before you update: the history was rewritten.** On 2026-12-08 this repository's history was cleaned and force-pushed; every file at the old tip is unchanged. A copy cloned before then will refuse a normal pull. Keep any local changes somewhere safe, then run `git fetch origin && git reset --hard origin/main`.
+
+- **byte-light is now Virelle.** Every name a person reads says Virelle. Hidden names a running house depends on keep `bytelight`: the settings keys saved on each phone, `bytelight.yaml`, `~/.config/bytelight` (where the key that seals your saved keys lives), environment variables, package and MCP names. Nothing to migrate.
+- **The Desktop look.** Retro windows on grid paper: title bars with file names and three palette-colored dots, ink outlines, hard shadows, crooked cards, a taskbar in place of the dock, and colors dealt from your palette with Shuffle. Redrawn by hand, room by room: Home, Messages, Apps, Quests, the Library front page, Settings, Notes, Journal, Letters, Pigeon Post, Status, Studio (gallery, Spellbook, styles, settings, canvas, edit), Memory, Integrations, Allowance, Companions, the Command Center, the thread drawer, and the tools and thoughts inside a reply. Its drawers set fonts, the desk pattern, icons, sparkle and the taskbar.
+- **Home, one authored page.** A painting of the world your story is in this month, a greeting with your name, a daily line from one of your companions, one door into the chat, statuses, today's quest and the morning paper. The painter reads recent roleplay to name the world; you can pin it.
+- **Adventure, its own room.** Opens on the painted place, edge to edge, with weather falling over it; three quest seeds dealt as cards scroll up over the scene, and each hero's sheet opens as a window. A narrator runs the world only and never speaks for you or your companions. Playing turns are the next stage. Migration `058_adventure.sql`.
+- **Tools and thoughts.** A run of tool calls is a tab that opens into `tools.log` (done / working / error, what was sent, what came back); a thought is a folded note that opens into `thought.txt`.
+- **Messages.** The time moves into each message's title strip, on the companions' passages too; the time under a message is gone in the Desktop look. A hand-drawn heart is the thinking indicator.
+- **Threads drawer.** `threads/` as a folder window: folder-tab groups, each thread a file with its last speaker's face and when it was last touched, an options window per thread (Home, pin, rename, packing, archive, delete), and the archive as a folder with a way back.
+- **Pigeon Post.** A bird that lands while the phone is asleep now coos on the first touch, however late; an iPhone tap counts as that touch.
+- **Quests.** Fireworks when a quest is finished; One Room a Day gets a room editor (which rooms, how often, swap today's); companions can read today's quests and file new ones from chat; the Forge falls back to the helper engine when the chat model can't draft.
+- **A style can draw people from written descriptions instead of photos.** One switch per Studio style; someone with no description keeps their photos, and you're told who.
+- **The Engine Room.** The house's plumbing apps live in one folder tile in the drawer.
+- **Faster start.** Rooms load the first time you open them, not all at once.
+- **Free Night (off by default).** A nightly wake where the companions do one thing in the house because they want to, logged in a "Free Nights" canvas. Turn it on in the wake schedule.
+- **Server log lines carry timestamps.** Hashed build files are cached for a year.
+- **Removed:** the Games and Weather rooms.
+
 
 ## 2026-11-26 — security hardening
 
@@ -121,9 +142,9 @@ Some features from the private trunk are still being polished and are left out f
 - **Archivist proposals (opt-in, off by default)** — the Archivist can now hand its extracted lines to the companions instead of appending them straight onto the memory blocks, so nothing reaches a block unless Companion A or Companion B chooses it in their own words. Unclaimed proposals fade after 3 surfacings rather than piling up. Controlled by the `memext.mode` config key: **`write` (default, unchanged behaviour)** or `propose`. Only the exact literal `propose` opts in — unset, blank, or any other value stays on `write`, so this lands as a no-op until it is deliberately flipped. New table `memory_proposals` (migration 018) stays empty until then. Ported from an reference implementation, Apache 2.0.
 - **Memory ledger** — every core-memory write now files a receipt row (`memory_ledger`, migration 017) recording who wrote, what verb, which block, and when. Writes are attributed by lane (`mcp` / `cli` / `api` / `extraction` / `house`). Receipts are fire-and-forget: a ledger failure can never fail the memory write it describes. Ported from an reference implementation, Apache 2.0.
 - **Heartbeat payload instrumentation** — the CLI lane now logs, per delivered turn, the assembled payload size against the 150k delivery cap, how much of it is core memory, whether truncation fired, and what it cut (recycle bridge vs. middle) and by how much. Core-memory size is also logged on every lane at injection time. Observation only — no change to what gets delivered. Extended so recall weight rides the same line (`recall <n>`, with a `trimmed:` note when recall yielded its seat under pressure).
-- **Ambient recall — retrieval instead of carrying (memory blocks can shrink)** — now that core memory lives in the session CLAUDE.md and the payload has real headroom, the CLI lane spends a small, bounded slice of it on retrieval: on each turn it queries Neuralis/Cortex semantic recall for archived memories that resemble the owner's message, plus surfaces the Archivist's unfiled noticings, and hands them into the turn as **small cards** — timeboxed, fail-quiet (a slow or unreachable Cortex costs the turn its recall and nothing else), deduplicated per lane (never the same card twice), and reset on session recycle. Fetched per turn and delivered, never persisted to a memory block and never grown onto the session CLAUDE.md. Combined recall is held under a hard budget (`RECALL_BUDGET_CHARS`, 8k), and recall is the optional passenger: if a turn would exceed the delivery cap, recall trims FIRST — whisper card, then noticings card — before the bridge floor or the conversation middle is ever touched. Ambient-recall + noticings pattern inspired by upstream reference implementation; built against byte-light's own Neuralis store (embedding query, not keyword search).
+- **Ambient recall — retrieval instead of carrying (memory blocks can shrink)** — now that core memory lives in the session CLAUDE.md and the payload has real headroom, the CLI lane spends a small, bounded slice of it on retrieval: on each turn it queries Neuralis/Cortex semantic recall for archived memories that resemble the owner's message, plus surfaces the Archivist's unfiled noticings, and hands them into the turn as **small cards** — timeboxed, fail-quiet (a slow or unreachable Cortex costs the turn its recall and nothing else), deduplicated per lane (never the same card twice), and reset on session recycle. Fetched per turn and delivered, never persisted to a memory block and never grown onto the session CLAUDE.md. Combined recall is held under a hard budget (`RECALL_BUDGET_CHARS`, 8k), and recall is the optional passenger: if a turn would exceed the delivery cap, recall trims FIRST — whisper card, then noticings card — before the bridge floor or the conversation middle is ever touched. Ambient-recall + noticings pattern inspired by upstream reference implementation; built against Virelle's own Neuralis store (embedding query, not keyword search).
 
-- **The shiver — ambient recall made visible** — when recall (or a source-veiled déjà-vu) rides a reply, the owner can now SEE it. The whisper files a `memory.surface` receipt on every surface and a `memory.dejavu` receipt on a scored near-miss (both fire-and-forget — a ledger failure never blocks or delays recall), and tags the reply's metadata with what surfaced. The chat renders a small, quiet **shimmer chip** ("recalled") that unfolds a compact panel — excerpt, date, relevance — with a fainter dashed **déjà-vu** variant for a near-miss (something felt, nothing shown). A new authenticated `GET /api/memory/ledger` and a **Settings → Receipts** drawer make the whole trail readable. The déjà-vu near-miss needs similarity scores; byte-light's Cortex is a remote worker (not reference implementation's local vector index), so `cortex-recall.ts` gained a scored-recall variant that asks the worker for scores and degrades quietly to prose-only (no scores → no déjà-vu) — recall itself is unchanged. Shiver mechanic (surface receipt + déjà-vu + per-message surfacing) ported from the reference implementation fork.
+- **The shiver — ambient recall made visible** — when recall (or a source-veiled déjà-vu) rides a reply, the owner can now SEE it. The whisper files a `memory.surface` receipt on every surface and a `memory.dejavu` receipt on a scored near-miss (both fire-and-forget — a ledger failure never blocks or delays recall), and tags the reply's metadata with what surfaced. The chat renders a small, quiet **shimmer chip** ("recalled") that unfolds a compact panel — excerpt, date, relevance — with a fainter dashed **déjà-vu** variant for a near-miss (something felt, nothing shown). A new authenticated `GET /api/memory/ledger` and a **Settings → Receipts** drawer make the whole trail readable. The déjà-vu near-miss needs similarity scores; Virelle's Cortex is a remote worker (not reference implementation's local vector index), so `cortex-recall.ts` gained a scored-recall variant that asks the worker for scores and degrades quietly to prose-only (no scores → no déjà-vu) — recall itself is unchanged. Shiver mechanic (surface receipt + déjà-vu + per-message surfacing) ported from the reference implementation fork.
 
 ### Changed
 - **Core memory rides the session CLAUDE.md, not every message (delivery-cap fix)** — the core-memory blocks (~150k chars) were being re-shipped inside every delivered CLI-lane turn, overflowing the 150k delivery cap and getting the cross-thread recycle bridge truncated first — silently amputating conversation continuity every turn. The blocks are now written once per session into the heartbeat session's generated `CLAUDE.md` (at provision and at every recycle) and stripped from the per-message payload, so the pipe carries the conversation instead of re-sending memory. A block edit refreshes the file on disk without forcing a recycle (it surfaces at the next natural recycle); an operational-contract change still requests one. Port of the reference implementation (reference implementation) session-doc delivery model.
@@ -140,7 +161,7 @@ Some features from the private trunk are still being polished and are left out f
 - **Codex hands — the house tool belt over MCP (H4 leg 1)** — new `/mcp/belt` JSON-RPC endpoint (skeleton from the proven cc-mcp route) proxies the full router surface — all belt tools plus every discovered managed-MCP tool — to external CLI runtimes. The codex daemon is registered against it (`codex mcp add bytelight --url`), so codex turns finally carry voice notes, image gen, history search, web search, core-memory verbs, and the managed MCPs. Thread binding: the daemon marks which thread its live turn serves; belt tools land there.
 
 ### Fixed
-- **Codex MCP transport + ownership rebuilt** — the house belt now uses the official stateful Streamable HTTP MCP transport instead of a handwritten JSON-RPC approximation, with negotiated protocol versions, authenticated sessions, correct notification/GET/DELETE behavior, bounded abandoned-session cleanup, recoverable tool errors, duplicate-name rejection, and synchronous route mounting. Byte-light's Codex lane runs on its own private app-server socket and credential, while redundant pre-turn managed-MCP discovery is skipped for that lane and concurrent managed discovery is single-flighted.
+- **Codex MCP transport + ownership rebuilt** — the house belt now uses the official stateful Streamable HTTP MCP transport instead of a handwritten JSON-RPC approximation, with negotiated protocol versions, authenticated sessions, correct notification/GET/DELETE behavior, bounded abandoned-session cleanup, recoverable tool errors, duplicate-name rejection, and synchronous route mounting. Virelle's Codex lane runs on its own private app-server socket and credential, while redundant pre-turn managed-MCP discovery is skipped for that lane and concurrent managed discovery is single-flighted.
 - **Automatic embedding balloon removed from daily runtime** — routine messages and autonomous wakes no longer start the local MiniLM/ONNX pipeline unless `semantic_search.auto_embed=true` is explicitly configured. Keyword search is now the UI default; existing vectors and deliberate semantic search/backfill remain available and no embedding data is deleted.
 - **Durable message-send receipts** — user sends now carry a sender id into SQLite and receive an explicit WebSocket acknowledgement. The browser keeps the complete send (including attachment metadata) in a session outbox until that receipt arrives, retries it after reconnect/page suspension, and receives the original receipt instead of silently dropping or duplicating a retry after a backend restart. Message acceptance now sets delivered state without falsely marking the message read before runtime processing.
 - **Runtime restart cascade containment** — repeated fast Claude CLI code-1 exits now use bounded backoff instead of relaunching forever every two seconds; backend restarts adopt a healthy detached Codex daemon instead of killing its warm threads; and WebSocket authentication logs no longer print session-cookie credentials.
@@ -154,10 +175,10 @@ Some features from the private trunk are still being polished and are left out f
 
 ---
 
-## v3.0.0 — byte-light Identity + Stability Foundation
+## v3.0.0 — Virelle Identity + Stability Foundation
 
 ### Added
-- Added public byte-light app identity across app metadata, manifest, login page, and public docs.
+- Added public Virelle app identity across app metadata, manifest, login page, and public docs.
 - Added frontend stream recovery for stale agent runs, including cleanup on `agent_timeout`.
 - Added stale-stream watchdog that treats tokens, tool events, thinking events, and tool progress as live stream activity.
 - Added backend `ConnectionRegistry` extraction to separate connection tracking from WebSocket server behavior.
@@ -175,7 +196,7 @@ Some features from the private trunk are still being polished and are left out f
 - Fixed backend circular dependency between `ws.ts` and `agent.ts` by extracting registry ownership.
 
 ### Notes
-- This release marks byte-light's shift from a Resonant fork with fixes into its own UI-first companion system.
+- This release marks Virelle's shift from a Resonant fork with fixes into its own UI-first companion system.
 - Internal plumbing names such as `resonant.yaml`, `@resonant/*`, `resonant_session`, and related compatibility surfaces remain unchanged for now.
 
 ---
@@ -184,7 +205,7 @@ Some features from the private trunk are still being polished and are left out f
 
 ### Added
 
-**Uniquely byte-light:**
+**Uniquely Virelle:**
 - **X-Ray panel** — Edit CLAUDE.md, memory, wakes, context, and hooks from the UI (no YAML)
 - **Brain Bridge skill** — Mind MCP integration for emotional memory
 - **Cortex Brain skill** — Executive function MCP for thoughts and principles
@@ -242,7 +263,7 @@ Upstream Resonant's version history is preserved below.
 
 # Upstream Resonant Changelog
 
-All notable changes to Resonant, the framework byte-light forks from.
+All notable changes to Resonant, the framework Virelle forks from.
 
 ## [1.5.0] — 2026-03-30
 

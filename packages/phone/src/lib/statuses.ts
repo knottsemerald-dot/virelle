@@ -65,7 +65,7 @@ export function liveOwner(snapshot: StatusSnapshot, now: number): OwnerStatus | 
   return o;
 }
 
-// Mood colors: byte-light's own. A few words that come up all the time get a
+// Mood colors: Virelle's own. A few words that come up all the time get a
 // color picked by hand; any other word gets a steady one from its letters, so
 // the same word always paints the same.
 const MOOD_COLORS: Record<string, string> = {

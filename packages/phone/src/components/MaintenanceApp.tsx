@@ -3,6 +3,8 @@ import { CheckCircle2, Clock3, RefreshCw, ShieldCheck, Wrench } from 'lucide-rea
 import { apiFetch } from '../bytelight';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { DeskShellContext } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 
 type Stage = 'found' | 'fixed' | 'built' | 'waiting_for_restart' | 'verified_live' | 'blocked';
 interface Entry {
@@ -35,6 +37,27 @@ export function MaintenanceApp({ themeConfig, themeMode }: { themeConfig: ThemeC
   const card = cn('rounded-2xl border p-4 mb-3', colors.panelBg, colors.panelBorder);
   const latestStartup = entries.find((entry) => entry.kind === 'startup');
   const pending = entries.filter((entry) => entry.stage === 'waiting_for_restart').length;
+
+  const desk = React.useContext(DeskShellContext);
+  if (desk) {
+    const headline = latestStartup?.stage === 'verified_live' ? 'latest startup verified ✓' : latestStartup ? 'latest startup needs attention' : 'waiting for first startup check';
+    return <>
+      <div className="dk-nlabel"><span>maintenance{pending ? ` · ${pending} waiting for restart` : ''}</span><span>{loading ? 'loading…' : headline}</span></div>
+      {error && <DeskWin title="uh_oh.txt" tilt={0} className="dk-bpop" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}><p className="dk-bline">{error}</p></DeskWin>}
+      {!loading && !error && entries.length === 0 && <p className="dk-nempty">no maintenance receipts yet.</p>}
+      {entries.map((entry, i) => (
+        <DeskWin key={entry.id} title={`receipt_${deskSlug(entry.kind, 18) || 'repair'}.txt`} right={new Date(entry.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} slot={entry.stage === 'verified_live' ? 4 : entry.stage === 'blocked' ? 2 : 5} tilt={i} className="dk-rcpt">
+          <div className="dk-bline">
+            <b>{entry.title}</b>
+            <span className="dk-bpills"><span className="dk-pill" data-on={entry.stage === 'verified_live' || undefined} data-warn={entry.stage === 'blocked' || undefined}>{STAGE_LABEL[entry.stage].toLowerCase()}</span></span>
+            <span className="dk-rcpt-sum">{entry.summary}</span>
+            {entry.checks.length > 0 && <ul>{entry.checks.map((check, index) => <li key={index}>✓ {check}</li>)}</ul>}
+            {entry.commit && <code>commit {entry.commit.slice(0, 12)}</code>}
+          </div>
+        </DeskWin>
+      ))}
+    </>;
+  }
 
   return <div>
     <div data-appearance-card="" className={card}>

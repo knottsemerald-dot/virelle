@@ -217,7 +217,7 @@ function ensureInit() {
 
 // ---------------------------------------------------------------------------
 // Persistent MCP disable list — survives between queries, layered onto
-// Bytelight's filterMcpServers above. Toggle UI writes here; query-start
+// Virelle's filterMcpServers above. Toggle UI writes here; query-start
 // enforcement and getMcpStatus() read here.
 // ---------------------------------------------------------------------------
 
@@ -235,7 +235,7 @@ function setDisabledMcpServers(disabled: Set<string>): void {
 
 // ---------------------------------------------------------------------------
 // Model + thinking-effort resolution — checks DB config, YAML config, env, then defaults
-// (MCP keyword-gating from reference implementation/587af7d + ee9bd89 skipped — Bytelight's
+// (MCP keyword-gating from reference implementation/587af7d + ee9bd89 skipped — Virelle's
 //  filterMcpServers above is the architecture-of-record for dynamic MCP filtering.
 //  The disable-list above is layered into filterMcpServers, not into a parallel
 //  buildMcpServersForQuery.)
@@ -1093,7 +1093,7 @@ export class AgentService {
    * his own lane, as him — the sibling fork's owned-bell door — whatever The
    * Room is set to. See wakeLaneFor for which door.
    */
-  async processAutonomous(threadId: string, prompt: string, ownerId?: string): Promise<string> {
+  async processAutonomous(threadId: string, prompt: string, ownerId?: string, opts?: { offTheRecord?: boolean }): Promise<string> {
     assertNativeThreadWritable(threadId);
     if (!hasResidentSeat(threadId)) {
       console.warn(`[Agent] Wake in thread ${threadId} skipped — no resident seated, no model call`);
@@ -1101,7 +1101,8 @@ export class AgentService {
     }
     return queryQueue.enqueue(PRIORITIES.autonomous, async () => {
       const lane = ownerId ? this.wakeLaneFor(ownerId) : null;
-      return this._processQuery(threadId, prompt, true, undefined, lane ? { lane: { companionId: lane } } : undefined);
+      const offTheRecord = opts?.offTheRecord === true ? { offTheRecord: true } : null;
+      return this._processQuery(threadId, prompt, true, undefined, lane || offTheRecord ? { ...(lane ? { lane: { companionId: lane } } : {}), ...(offTheRecord ?? {}) } : undefined);
     }, AUTONOMOUS_QUEUE_TIMEOUT_MS);
   }
 
@@ -1146,6 +1147,9 @@ export class AgentService {
     lane?: { companionId: string; historyBefore?: string };
     audience?: TurnAudience;
     passLeavesNothing?: boolean;
+    /** The answer goes back to the caller and is NOT kept as a chat message, and no push is sent
+     *  (her rule, 2026-12-07: a game's question and answer must not show up in her chats). */
+    offTheRecord?: boolean;
   }, _retryWithoutResume = false): Promise<string> {
     assertNativeThreadWritable(threadId);
     ensureInit();
@@ -2428,7 +2432,7 @@ export class AgentService {
       passLeavesNothing: platformOpts?.passLeavesNothing === true,
     });
 
-    if (isEmptyStreamEnd) {
+    if (isEmptyStreamEnd || platformOpts?.offTheRecord === true) {
       registry.broadcast({
         type: 'stream_end',
         messageId: streamMsgId,
@@ -2464,7 +2468,7 @@ export class AgentService {
     }
 
     // Push notification for offline user
-    if (this.pushService && fullResponse) {
+    if (this.pushService && fullResponse && platformOpts?.offTheRecord !== true) {
       const preview = fullResponse.substring(0, 120).replace(/\n/g, ' ');
       this.pushService.sendIfOffline({
         title: isAutonomous ? `${cfg.identity.companion_name} (autonomous)` : cfg.identity.companion_name,

@@ -1,4 +1,4 @@
-// Copyright 2026 Byte-light contributors. Licensed under the Apache License 2.0.
+// Copyright 2026 Virelle contributors. Licensed under the Apache License 2.0.
 /**
  * The one way a spontaneous wake delivers its picture, shared by the wake
  * outcome contract (appended at fire time) and the Codex operating contract,

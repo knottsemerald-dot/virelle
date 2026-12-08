@@ -1,3 +1,4 @@
+import './log-timestamps.js';
 import { compressedAssets } from './middleware/compressed-assets.js';
 import './load-env.js';
 import cookieParser from 'cookie-parser';
@@ -111,7 +112,7 @@ try {
 
 // Seed core-memory blocks (Slice 3, ported from reference implementation). The 013 migration
 // (run inside initDb) creates the table; this fills in the starter blocks so
-// the companions have something to see + edit from turn one. byte-light has no
+// the companions have something to see + edit from turn one. Virelle has no
 // listCompanions module (single house, two-in-one-brain), so the companion set
 // was static; it is now read from the registry. seedDefaultBlocks is seed-if-empty (no-ops once
 // any block exists) and ensureCompanionBlocks is per-companion idempotent — so
@@ -425,6 +426,15 @@ server.listen(PORT, HOST, () => {
       owner: () => getBytelightConfig().identity.user_name || 'The owner',
     }),
   ).catch((error) => console.error('[pigeon-post] the companions could not be reached for postscripts:', error));
+  // Questing drafts on the Claude subscription lane are handed to the warm conversation itself
+  // (her choice, 2026-12-07), by the same door as a wake, but off the record: nothing is saved to any chat.
+  void Promise.all([import('./services/boss-companion.js'), import('./services/db/routing.js')]).then(([questing, routing]) =>
+    questing.setWarmDraftVoice({
+      busy: () => agentService.isProcessing(),
+      // Off the record: the answer goes back to the game and is never saved into a chat or pushed to her phone.
+      ask: (prompt) => agentService.processAutonomous(routing.resolveRoutingThread('wake', registry).id, prompt, undefined, { offTheRecord: true }),
+    }),
+  ).catch((error) => console.error('[questing] the companions could not be reached for game drafts:', error));
   console.log(`Server running at http://${HOST}:${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`Auth enabled: ${config.auth.password ? 'yes' : 'no'}`);

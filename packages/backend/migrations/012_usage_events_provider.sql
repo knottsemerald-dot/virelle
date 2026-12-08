@@ -7,7 +7,7 @@
 -- All columns are nullable and additive — existing rows backfill as NULL.
 -- companion_id was added in migration 008 (Phase 2 P0 foundation patch).
 --
--- byte-light's migration runner (services/db.ts) wraps ALTER TABLE in
+-- Virelle's migration runner (services/db.ts) wraps ALTER TABLE in
 -- try/catch around "duplicate column" errors so this stays idempotent
 -- across restarts, matching the pattern used for 008.
 --

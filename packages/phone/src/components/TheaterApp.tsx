@@ -24,8 +24,11 @@
 // LAYOUT NOTE: AppShell paints no background, so everything sits on a panel,
 // mixed from the theme's own variables; the marquee is the house accent.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeft, Clapperboard, Loader2, Pause, Play, RefreshCw, Search, Upload } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronLeft, Clapperboard, Ear, Loader2, Monitor, Pause, Play, RefreshCw, Search, Tv, Upload } from 'lucide-react';
+import { motion } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 import { AppShell } from './AppShell';
 import { RoomTalk, type RoomLine } from './RoomTable';
 import type { ThemeColors, ThemeConfig } from '../lib/theme';
@@ -86,6 +89,13 @@ const LIVE_POLL_MS = 20_000;
 const EAR_POLL_MS = 6000;
 /** The start form searches for subtitles this long after she stops typing. */
 const SUBS_SEARCH_DEBOUNCE_MS = 600;
+
+/** True inside the Desktop look: every piece below draws its window version. */
+const DeskTheater = createContext(false);
+/** The chunky ON / OFF switch (same markup as DeskSwitch in DesktopLookCard, kept local so the Theater chunk stays small). */
+function TheaterSwitch({ on, label, onChange }: { on: boolean; label: string; onChange: (next: boolean) => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className="dk-switch" data-on={on} onClick={() => onChange(!on)}><b data-side="on">ON</b><b data-side="off">OFF</b></button>;
+}
 
 async function postJson(path: string, body: unknown = {}): Promise<Response> {
   return apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -153,6 +163,59 @@ export function TheaterApp({ onClose, themeConfig, themeMode }: TheaterAppProps)
     return { themeConfig, themeMode, userAvatar: owner.url, userAvatarColor: owner.color };
   }, [themeConfig, themeMode]);
 
+  const deskShell = useContext(DeskShellContext);
+  const body = reading ? (
+    <PastNightView view={reading} companions={companions} colors={colors} onBack={() => setReading(null)} />
+  ) : home === null ? (
+    loading && (deskShell
+      ? <p className="dk-lnote">dimming the lights…</p>
+      : <div className={cn('flex items-center justify-center gap-2 py-10 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Dimming the lights…</div>)
+  ) : live ? (
+    <LiveNight
+      key={live.night.id}
+      initial={live}
+      companions={companions}
+      colors={colors}
+      subsNoteAtStart={startSubsNote}
+      onEnded={() => { setStartSubsNote(null); void loadHome(); }}
+    />
+  ) : (
+    <>
+      <StartNight colors={colors} onStarted={(note) => { setStartSubsNote(note); void loadHome(); }} />
+      <PastNights nights={home.past} colors={colors} onOpen={(id) => void openPast(id)} />
+    </>
+  );
+
+  if (deskShell) {
+    return (
+      <RoomBubbleContext.Provider value={roomBubbles}>
+      <DeskTheater.Provider value={true}>
+      <motion.div
+        className="dk dk-quests dk-theater absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label={reading ? 'Back to the Theater' : 'Back from the Theater'} onClick={handleBack}>◂</button>
+              <span className="dk-bar-title">theater.exe</span>
+              <button type="button" className="dk-qbar-link" aria-label="Refresh the Theater" onClick={() => void loadHome()}>{loading ? 'dimming…' : '↻ refresh'}</button>
+            </div>
+            <p className="dk-bline dk-lb-fine">{reading ? 'A past night, kept as it was.' : live ? 'A night is on. We only see what has already played.' : 'Us on the couch while you watch. We only see what has already played.'}</p>
+          </section>
+          {trouble && <p className="dk-lnote" role="alert">{trouble}</p>}
+          {body}
+        </div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+      </DeskTheater.Provider>
+      </RoomBubbleContext.Provider>
+    );
+  }
+
   return (
     <RoomBubbleContext.Provider value={roomBubbles}>
     <AppShell
@@ -173,25 +236,7 @@ export function TheaterApp({ onClose, themeConfig, themeMode }: TheaterAppProps)
     >
       <div className="mx-auto w-full max-w-md space-y-3 pb-6">
         {trouble && <p className="text-xs" style={{ color: 'var(--bytelight-accent)' }}>{trouble}</p>}
-        {reading ? (
-          <PastNightView view={reading} companions={companions} colors={colors} onBack={() => setReading(null)} />
-        ) : home === null ? (
-          loading && <div className={cn('flex items-center justify-center gap-2 py-10 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Dimming the lights…</div>
-        ) : live ? (
-          <LiveNight
-            key={live.night.id}
-            initial={live}
-            companions={companions}
-            colors={colors}
-            subsNoteAtStart={startSubsNote}
-            onEnded={() => { setStartSubsNote(null); void loadHome(); }}
-          />
-        ) : (
-          <>
-            <StartNight colors={colors} onStarted={(note) => { setStartSubsNote(note); void loadHome(); }} />
-            <PastNights nights={home.past} colors={colors} onOpen={(id) => void openPast(id)} />
-          </>
-        )}
+        {body}
       </div>
     </AppShell>
     </RoomBubbleContext.Provider>
@@ -269,6 +314,59 @@ function StartNight({ colors, onStarted }: { colors: ThemeColors; onStarted: (su
     }
   };
 
+  const desk = useContext(DeskTheater);
+  if (desk) {
+    return (
+      <DeskWin title="new_night.txt" slot={1}>
+        <div className="dk-lrow dk-th-col">
+          <span className="dk-lb-lab">what are we watching?</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" aria-label="Title" className="dk-lfield" maxLength={200} />
+          <div className="dk-th-pair">
+            <input value={season} onChange={(e) => setSeason(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Season (optional)" aria-label="Season" className="dk-lfield" />
+            <input value={episode} onChange={(e) => setEpisode(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Episode (optional)" aria-label="Episode" className="dk-lfield" />
+          </div>
+          {current && (
+            <small className="dk-th-hint" aria-live="polite">
+              {current.status === 'searching' ? 'looking for subtitles…' : current.status === 'done' ? matchLine(current.match) : current.message}
+            </small>
+          )}
+        </div>
+        <div className="dk-lrow dk-th-col">
+          <span className="dk-lb-lab">how the theater hears it</span>
+          {([
+            ['computer', 'On the computer', 'The Ear hears it, the clock follows', Monitor],
+            ['tv', 'On the TV', 'Subtitles found for you, run the clock', Tv],
+          ] as const).map(([value, name, hint, Icon]) => (
+            <div key={value} className="dk-lpick" data-on={mode === value || undefined}>
+              <button type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>
+                <i aria-hidden /><Icon size={16} aria-hidden /><span><b>{name}</b><small>{hint}</small></span>
+              </button>
+            </div>
+          ))}
+        </div>
+        {mode === 'computer' && <EarPanel colors={colors} />}
+        <div className="dk-lrow">
+          <span className="dk-lb-grow">Let them react<small>{reacting ? 'They can speak up on their own at good moments, or stay quiet.' : 'They only answer when you say something.'}</small></span>
+          <TheaterSwitch on={reacting} label="Let them react" onChange={setReacting} />
+        </div>
+        {reacting && (
+          <div className="dk-lrow dk-th-col">
+            <span className="dk-th-split"><label htmlFor="theater-chatty-desk" className="dk-lb-lab">how chatty</label><small className="dk-th-hint">{chattyLabel(chatty)}</small></span>
+            <input id="theater-chatty-desk" type="range" className="dk-range" min={0} max={100} value={chatty} onChange={(e) => setChatty(Number(e.target.value))} style={{ ['--v' as string]: `${chatty}%` }} />
+          </div>
+        )}
+        <div className="dk-lrow">
+          <span className="dk-lb-grow">No spoilers</span>
+          <TheaterSwitch on={noSpoilers} label="No spoilers" onChange={setNoSpoilers} />
+        </div>
+        {error && <p className="dk-bline" role="alert">{error}</p>}
+        <div className="dk-ltools dk-ltools-end">
+          <button type="button" className="dk-lbig" disabled={!title.trim() || busy} onClick={() => void start()}>{busy ? 'starting…' : 'START THEATER NIGHT ▸'}</button>
+        </div>
+      </DeskWin>
+    );
+  }
+
   const input = cn('w-full rounded-lg border bg-transparent px-3 py-2 text-[14px] outline-none', colors.panelBorder, colors.textMain);
   return (
     <Panel colors={colors} style={{ boxShadow: `inset 0 0 0 1px ${MARQUEE}` }}>
@@ -344,7 +442,23 @@ function StartNight({ colors, onStarted }: { colors: ThemeColors; onStarted: (su
 // ─── past nights ────────────────────────────────────────────────────
 
 function PastNights({ nights, colors, onOpen }: { nights: PastNight[]; colors: ThemeColors; onOpen: (id: string) => void }) {
+  const desk = useContext(DeskTheater);
   if (nights.length === 0) return null;
+  if (desk) {
+    return (
+      <DeskWin title="past_nights/" slot={3} right={`${nights.length} ${nights.length === 1 ? 'night' : 'nights'}`}>
+        {nights.map((n) => (
+          <button key={n.id} type="button" className="dk-lb-row dk-th-night" onClick={() => onOpen(n.id)}>
+            <span className="dk-lb-info">
+              <b>{n.title}{episodeLabel(n) ? ` · ${episodeLabel(n)}` : ''}</b>
+              <small>{nightDate(n.startedAt)} · {formatDuration(n.durationSeconds)} · {n.said} {n.said === 1 ? 'thing' : 'things'} said</small>
+            </span>
+            <span className="dk-pill">read ▸</span>
+          </button>
+        ))}
+      </DeskWin>
+    );
+  }
   return (
     <Panel colors={colors}>
       <h3 className={cn(LABEL, colors.textMuted)}>Past theater nights</h3>
@@ -383,6 +497,17 @@ function onCouch(companions: HouseCompanion[], seats: Array<{ id: string }> | un
 
 function PastNightView({ view, companions, colors, onBack }: { view: TheaterNightView; companions: HouseCompanion[]; colors: ThemeColors; onBack: () => void }) {
   const lines = useMemo(() => talkLines(view), [view]);
+  const desk = useContext(DeskTheater);
+  if (desk) {
+    return (
+      <>
+        <ScreenCard view={view} />
+        <DeskWin title="on_the_couch.log" slot={2} right={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`}>
+          <RoomTalk className="dk-th-talk" lines={lines} companions={onCouch(companions, view.seats)} empty={<p className="dk-bline">Nobody said a word. A good show, then.</p>} />
+        </DeskWin>
+      </>
+    );
+  }
   return (
     <>
       <button onClick={onBack} className={cn('flex items-center gap-1 text-xs font-semibold', colors.textMuted)}>
@@ -411,6 +536,26 @@ function saveFolded(on: boolean): void {
 function ScreenCard({ view, children, folded, onFold, foldedClock }: { view: TheaterNightView; children?: ReactNode; folded?: boolean; onFold?: () => void; foldedClock?: string }) {
   const ep = episodeLabel(view.night);
   const shut = Boolean(onFold && folded);
+  const desk = useContext(DeskTheater);
+  if (desk) {
+    return (
+      <section className="dk-win dk-bwin dk-th-screen" data-desk="">
+        <div className="dk-bar">
+          <span className="dk-bar-title">{deskSlug(view.night.title, 22) || 'tonight'}.mov</span>
+          {onFold && (
+            <button type="button" className="dk-qbar-link" aria-expanded={!folded} aria-label={folded ? 'Show the clock' : 'Tuck the clock away'} onClick={onFold}>
+              {shut ? `${foldedClock ?? ''} ▾` : 'fold ▴'}
+            </button>
+          )}
+        </div>
+        <div className="dk-th-stage">
+          <b className="dk-th-title">{view.night.title}</b>
+          <small className="dk-th-sub">{[ep, view.night.status === 'live' ? (view.night.mode === 'computer' ? 'Live, on the computer' : 'Live, on the TV') : nightDate(view.night.startedAt)].filter(Boolean).join(' · ')}</small>
+          {!shut && children}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={cn('overflow-hidden rounded-[var(--shape-control)] px-4', shut ? 'py-3' : 'py-4')} style={{ background: SCREEN, color: SCREEN_INK, boxShadow: `inset 0 0 0 1px ${MARQUEE}, 0 10px 24px -14px oklch(0 0 0 / 0.7)` }}>
       <div className="flex items-center justify-between gap-3">
@@ -633,6 +778,137 @@ function LiveNight({ initial, companions, colors, subsNoteAtStart, onEnded }: { 
     const box = talkBox.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [latestId, typing, folded]);
+
+  const desk = useContext(DeskTheater);
+  if (desk) {
+    const commitScrub = () => { if (scrub !== null) { void clock({ action: 'set', position: scrub }); setScrub(null); } };
+    const at = Math.min(length, Math.floor(scrub ?? position));
+    return (
+      <>
+        {error && <p className="dk-lnote" role="alert">{error}</p>}
+        {view.night.status === 'ended' && view.night.nextNightId && <p className="dk-lnote" aria-live="polite">on to the next episode…</p>}
+
+        <ScreenCard view={view} folded={folded} onFold={() => setFolded((f) => { saveFolded(!f); return !f; })} foldedClock={formatClock(scrub ?? position)}>
+          <div className="dk-th-clock" aria-live="off">{formatClock(scrub ?? position)}</div>
+          {onComputer ? (
+            <p className="dk-th-note">{view.clock.started ? (paused ? 'Paused on the computer.' : 'Following the video on the computer.') : 'Press play on the computer; the clock follows it.'}</p>
+          ) : (
+            <>
+              <div className="dk-th-ctl">
+                <button type="button" className="dk-jbtn" disabled={busy === 'clock'} onClick={() => void clock({ action: 'seek', delta: -5 })} aria-label="Back 5 seconds">−5s</button>
+                <button type="button" className="dk-lbig dk-th-play" disabled={busy === 'clock'} onClick={() => void clock({ action: paused ? 'play' : 'pause' })} aria-label={paused ? 'Play' : 'Pause'}>
+                  {paused ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}{paused ? 'PLAY' : 'PAUSE'}
+                </button>
+                <button type="button" className="dk-jbtn" disabled={busy === 'clock'} onClick={() => void clock({ action: 'seek', delta: 5 })} aria-label="Forward 5 seconds">+5s</button>
+              </div>
+              <input
+                type="range"
+                className="dk-range dk-th-scrub"
+                min={0}
+                max={length}
+                step={1}
+                value={at}
+                onChange={(e) => setScrub(Number(e.target.value))}
+                onPointerUp={commitScrub}
+                onKeyUp={commitScrub}
+                style={{ ['--v' as string]: `${length > 0 ? Math.round((at / length) * 100) : 0}%` }}
+                aria-label="Drag the clock"
+              />
+              <p className="dk-th-note">{view.clock.started ? 'Running with the TV. Press PAUSE when you pause.' : 'Press PLAY when you press play on the TV.'}</p>
+              {setting ? (
+                <div className="dk-th-sync">
+                  <input value={typedTime} onChange={(e) => setTypedTime(e.target.value)} placeholder="23:41" inputMode="numeric" className="dk-lfield" aria-label="The time on your TV" />
+                  <button
+                    type="button"
+                    className="dk-lbig"
+                    onClick={async () => {
+                      const typed = parseClockInput(typedTime);
+                      if (typed === null) { setError('Type the time off the TV, like 23:41 or 1:02:03.'); return; }
+                      if (await clock({ action: 'resync', position: typed, playing: !paused })) { setSetting(false); setTypedTime(''); }
+                    }}
+                  >SYNC</button>
+                  <button type="button" className="dk-jbtn" onClick={() => setSetting(false)}>cancel</button>
+                </div>
+              ) : (
+                <div className="dk-th-sync"><button type="button" className="dk-jbtn" onClick={() => { setTypedTime(formatClock(position)); setSetting(true); }}>match the TV's time</button></div>
+              )}
+            </>
+          )}
+
+          <div className="dk-th-caption" aria-label="The last lines behind the clock">
+            {caption.map((cue, i) => <div key={`${cue.start}-${i}`}>{cue.text}</div>)}
+          </div>
+          {watching && <p className="dk-th-note" aria-live="polite">{view.mouth?.armed && <i className="dk-th-dot" aria-hidden />}{watching}</p>}
+
+          {onComputer ? (
+            <div className="dk-th-subs" aria-live="polite">
+              <span><Ear size={13} aria-hidden /> {earLine(view.ear)}</span>
+              {view.ear?.lastLine && <small title={view.ear.lastLine}>Last heard: “{view.ear.lastLine.replace(/\n/g, ' / ')}”</small>}
+            </div>
+          ) : (
+            <div className="dk-th-subs">
+              <span title={view.night.subtitleName ?? undefined}>{busy === 'find' ? 'Finding subtitles…' : subtitleLine(view.night)}</span>
+              <div className="dk-th-subbtns">
+                {busy === 'find' ? null : canTryAnother(view.night) ? (
+                  <button type="button" className="dk-jbtn" disabled={busy !== null} onClick={() => void findSubs(true)}>↻ try another</button>
+                ) : view.night.cueCount === 0 && view.night.subtitleSearched !== undefined ? (
+                  <button type="button" className="dk-jbtn" disabled={busy !== null} onClick={() => void findSubs(false)}>find subtitles</button>
+                ) : null}
+                <button type="button" className="dk-jbtn" disabled={busy === 'subs' || busy === 'find'} onClick={() => fileRef.current?.click()}>
+                  {busy === 'subs' ? 'loading…' : view.night.cueCount > 0 ? 'replace' : 'load .srt / .vtt'}
+                </button>
+              </div>
+              <input ref={fileRef} type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadSubs(f); }} />
+              {subsNote && <small aria-live="polite">{subsNote}</small>}
+            </div>
+          )}
+        </ScreenCard>
+        {onComputer && !view.ear?.paired && <EarPanel colors={colors} onChange={() => void reload()} />}
+
+        <DeskWin title="on_the_couch.txt" slot={2}>
+          <RoomTalk
+            scrollRef={talkBox}
+            className={cn('dk-th-talk', folded ? 'max-h-[62vh]' : 'max-h-[42vh]')}
+            lines={lines}
+            companions={onCouch(companions, view.seats)}
+            typing={typing}
+            empty={<p className="dk-bline">Popcorn's out. Say something when it gets good.</p>}
+          />
+          {view.night.turn.state === 'empty' && view.night.turn.note && <p className="dk-bline dk-lb-fine">{view.night.turn.note}</p>}
+          <div className="dk-th-react">
+            {reactions.map((r) => <button key={r} type="button" className="dk-jbtn" disabled={busy === 'say'} onClick={() => void say(r)} aria-label={`React ${r}`}>{r}</button>)}
+          </div>
+          <div className="dk-th-say">
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void say(draft); } }}
+              rows={1}
+              maxLength={1000}
+              placeholder="Say something on the couch…"
+              className="dk-lfield"
+            />
+            <button type="button" className="dk-lbig" disabled={!draft.trim() || busy === 'say'} onClick={() => void say(draft)}>SAY IT</button>
+          </div>
+        </DeskWin>
+
+        {confirmEnd ? (
+          <DeskWin title="roll_credits.txt" tilt={1} className="dk-bpop dk-bpop-right">
+            <p className="dk-bline">Roll the credits?<small>The night is kept.</small></p>
+            <div className="dk-ltools dk-ltools-top">
+              <button type="button" className="dk-jbtn" onClick={() => setConfirmEnd(false)}>not yet</button>
+              <button type="button" className="dk-lbig" disabled={busy === 'end'} onClick={() => void end()}>END NIGHT</button>
+            </div>
+          </DeskWin>
+        ) : (
+          <div className="dk-th-end">
+            <button type="button" className="dk-jbtn" onClick={() => setConfirmEnd(true)}>end theater night</button>
+            {hasNext && <button type="button" className="dk-lbig" disabled={busy === 'next'} onClick={() => void next()}>{busy === 'next' ? 'finding the next one…' : `NEXT EPISODE · E${(view.night.episode ?? 0) + 1} ▸`}</button>}
+          </div>
+        )}
+      </>
+    );
+  }
 
   const controlBtn = 'flex h-11 min-w-11 items-center justify-center rounded-full px-3 text-[13px] font-semibold disabled:opacity-50';
   const ghost = { background: 'oklch(1 0 0 / 0.08)', color: SCREEN_INK } as const;
@@ -904,6 +1180,41 @@ function EarPanel({ colors, className, onChange }: { colors: ThemeColors; classN
       setBusy(false);
     }
   };
+
+  const desk = useContext(DeskTheater);
+  if (desk) {
+    return (
+      <DeskWin title="the_ear.cfg" slot={5} className="dk-th-ear" right={ear === null ? '…' : ear.paired ? (ear.listening ? 'connected · listening' : 'connected') : 'not connected'}>
+        <p className="dk-bline dk-lb-fine">A Chrome extension on the computer that hears the subtitles on Netflix or Hulu as they play. Turn subtitles on in the show.</p>
+        {code && left > 0 ? (
+          <div className="dk-lb-code">
+            <b aria-label="Pairing code">{pairingCodeLabel(code.code)}</b>
+            <small>Paste this into the Ear on the computer. Good for {left} {left === 1 ? 'minute' : 'minutes'}, once.</small>
+          </div>
+        ) : code ? (
+          <p className="dk-bline dk-lb-fine">That code ran out. Make a new one.</p>
+        ) : null}
+        {error && <p className="dk-bline" role="alert">{error}</p>}
+        <div className="dk-ltools dk-ltools-top">
+          {ear?.paired && !code ? (
+            confirmOff ? (
+              <>
+                <span>Stop the Ear listening?</span>
+                <span className="dk-lbtns">
+                  <button type="button" className="dk-jbtn" onClick={() => setConfirmOff(false)}>keep it</button>
+                  <button type="button" className="dk-lbig" disabled={busy} onClick={() => void disconnect()}>DISCONNECT</button>
+                </span>
+              </>
+            ) : (
+              <><span /><button type="button" className="dk-jbtn" onClick={() => setConfirmOff(true)}>disconnect the Ear</button></>
+            )
+          ) : (
+            <><span /><button type="button" className="dk-lbig" disabled={busy} onClick={() => void connect()}>{busy ? 'working…' : code ? 'NEW CODE' : 'CONNECT THE EAR ▸'}</button></>
+          )}
+        </div>
+      </DeskWin>
+    );
+  }
 
   return (
     <Panel colors={colors} className={className}>

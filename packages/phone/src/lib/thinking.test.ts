@@ -35,7 +35,7 @@ test('an empty authored thought renders no card at all', () => {
   assert.equal(thinkingCards([thinking('   \n\n  '), text('Here.')]).length, 0);
 });
 
-test('the Bytelight routing marker is stripped from the visible reflection', () => {
+test('the Virelle routing marker is stripped from the visible reflection', () => {
   assert.equal(plainThinkingText('[BYTELIGHT_THOUGHT]\nMine.'), 'Mine.');
 });
 

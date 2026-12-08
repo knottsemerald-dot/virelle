@@ -566,6 +566,8 @@ export interface GenerateInput {
   subjects?: string[];
   descriptionSubjects?: string[];
   subjectDescriptions?: SubjectDescription[];
+  /** Set while preparing: people a written-subjects style had to take from photos, because no description is saved for them. */
+  subjectsWithoutWords?: string[];
   size?: string;
   customWidth?: number;
   customHeight?: number;
@@ -590,6 +592,8 @@ export interface GenerateResult {
   costUsd: number;
   costSource?: 'actual' | 'estimate';
   accountingWarning?: string;
+  /** People a written-subjects style drew from photos because they have no saved description. */
+  subjectsWithoutWords?: string[];
 }
 
 export class ImageGenError extends Error {}
@@ -1463,6 +1467,24 @@ export function prepareStudioGeneration(input: GenerateInput): GenerateInput {
   for (const refs of [input.subjects, input.oneOffRefs]) if (refs !== undefined && (!Array.isArray(refs) || refs.length > 16 || refs.some(r => typeof r !== 'string' || !r))) throw new ImageGenError('Invalid reference selection.');
   const style = input.transformation ? undefined : snapshotStyle(input.styleId ?? (input.styleRefs !== undefined ? '' : undefined));
   const model = resolveImageModel(input.imageModelId ?? (input.backend === 'openai' || input.backend === 'openrouter' ? input.openaiModel || getImageGenSettings().openaiModel : undefined) ?? getConfig('studio.chat_image_model') ?? 'subscription-auto');
+  // A style set to written subjects (her ask, 2026-12-08): wherever the caller named
+  // people and made no choice of its own between photos and words, each person with
+  // a saved description is given as words and sends no photos. Studio always makes
+  // that choice itself (it sends descriptionSubjects, even empty), so its per-picture
+  // pick still wins. Someone with no saved description keeps their photos, and is
+  // named in subjectsWithoutWords so the caller can say so.
+  let subjectsWithoutWords: string[] | undefined;
+  if (style?.subjects === 'written' && input.descriptionSubjects === undefined && input.subjectDescriptions === undefined && Array.isArray(input.subjects) && input.subjects.length > 0) {
+    const drawers = listDrawers();
+    const photos: string[] = [], words: string[] = [], missing: string[] = [];
+    for (const subject of input.subjects) {
+      const drawer = findSubjectDrawer(subject, drawers);
+      if (drawer && getDrawerDescription(drawer.slug)) { if (!words.includes(drawer.slug)) words.push(drawer.slug); }
+      else { photos.push(subject); if (drawer && !missing.includes(drawer.label)) missing.push(drawer.label); }
+    }
+    if (words.length > 0) input = { ...input, subjects: photos, descriptionSubjects: words };
+    if (missing.length > 0) subjectsWithoutWords = missing;
+  }
   const sourcePrompt = input.sourcePrompt ?? input.prompt;
   let subjectDescriptions: SubjectDescription[] | undefined;
   let scene = sourcePrompt;
@@ -1490,13 +1512,14 @@ export function prepareStudioGeneration(input: GenerateInput): GenerateInput {
       scene = `${sourcePrompt.trim()}\n\nWritten subject references (appearance):\n${subjectDescriptions.map(ref => `${names.get(ref.slug)}: ${ref.description}`).join('\n\n')}`;
     }
   }
-  return { ...input, sourcePrompt, subjectDescriptions, prompt: composeStyledPrompt(scene, style), styleId: style?.id ?? '', styleSnapshot: style, styleResolved: true, imageModelId: model.id, backend: model.backend, ...(model.metered ? { openaiModel: model.id } : {}) };
+  return { ...input, sourcePrompt, subjectDescriptions, subjectsWithoutWords, prompt: composeStyledPrompt(scene, style), styleId: style?.id ?? '', styleSnapshot: style, styleResolved: true, imageModelId: model.id, backend: model.backend, ...(model.metered ? { openaiModel: model.id } : {}) };
 }
 
 export async function generateImage(input: GenerateInput): Promise<GenerateResult> {
   const prepared = prepareStudioGeneration(input);
   resolveImageModel(prepared.imageModelId);
   const result = await renderImage(prepared);
+  if (prepared.subjectsWithoutWords?.length) result.subjectsWithoutWords = prepared.subjectsWithoutWords;
   if (prepared.usageOrigin === 'studio') {
     const receipt = recordStudioImageSpend({ filename: result.filename, model: result.model, backend: result.backend, costUsd: result.costUsd, costSource: result.costSource });
     if (!receipt.recorded) result.accountingWarning = receipt.warning;

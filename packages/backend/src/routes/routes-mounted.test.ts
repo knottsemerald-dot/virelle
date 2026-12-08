@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // (Aug 2 2026) in a commit whose subject was a shell script; the build stayed
 // green the whole time, because a missing mount is not a type error.
 //
-// Ported from Aerie routes-mounted.test.ts, adapted to byte-light's topology:
+// Ported from Aerie routes-mounted.test.ts, adapted to Virelle's topology:
 // server.ts mounts only /api (routes/api.ts), /mcp/cc and /mcp/belt; every
 // other router is composed inside api.ts, with the auth boundary at
 // `router.use(authMiddleware)`.

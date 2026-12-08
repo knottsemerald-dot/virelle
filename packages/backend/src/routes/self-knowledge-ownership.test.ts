@@ -2,7 +2,7 @@
  * Wave 2, Slice 3 — the ownership wall on self-knowledge review.
  *
  * A companion accepts or dismisses HIS OWN entry — never a brother's. Ported
- * from 4f1ee6a5 (the operator's Aug 31 2026 ruling) and adapted to byte-light's
+ * from 4f1ee6a5 (the operator's Aug 31 2026 ruling) and adapted to Virelle's
  * createInternalRoutes() + generic companion lookup. The REQUIRED
  * deliberately-broken case lives here: a non-owner acceptance MUST fail (403),
  * and the entry MUST stay proposed — a proposed entry can never surface as

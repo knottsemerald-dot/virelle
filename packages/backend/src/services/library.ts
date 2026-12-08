@@ -122,7 +122,7 @@ type FetchLike = (url: string, init?: { headers?: Record<string, string>; signal
 }>;
 
 const CATALOG = 'https://gutendex.com/books';
-const USER_AGENT = 'byte-light-library/1.0 (personal reading room)';
+const USER_AGENT = 'Virelle-library/1.0 (personal reading room)';
 const MAX_TEXT_BYTES = 12 * 1024 * 1024;
 
 // ── storage ────────────────────────────────────────────────────────────────

@@ -1,0 +1,157 @@
+/* Home, the Virelle way (2026-12-06). Everything wears her Appearance:
+   panel, border, accent, text, title and body fonts, corner roundness. */
+.vh{position:relative;min-height:100%;color:var(--bytelight-text);font-family:var(--font-body,inherit)}
+.vh-hero{position:relative;min-height:calc(min(100vw,560px) * 1.12);display:flex;align-items:flex-end;}
+/* The whole painting, never cropped: full width, natural height (9:16 since
+   2026-12-06), melting into the page over its lower stretch. */
+.vh-scene{position:absolute;left:0;right:0;top:0;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 58%,rgba(0,0,0,.6) 76%,rgba(0,0,0,.18) 90%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 58%,rgba(0,0,0,.6) 76%,rgba(0,0,0,.18) 90%,transparent 100%)}
+.vh-scene img{display:block;width:100%;height:auto;animation:vh-fade 1.2s ease-out}
+.vh-scene-fallback{width:100%;aspect-ratio:9/16;background:radial-gradient(120% 80% at 70% 20%,color-mix(in srgb,var(--bytelight-accent) 55%,transparent),transparent 70%),linear-gradient(180deg,color-mix(in srgb,var(--bytelight-accent) 30%,var(--bytelight-page)),var(--bytelight-page))}
+@keyframes vh-fade{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+.vh-hero::before{content:"";position:absolute;left:0;right:0;top:0;height:30%;background:linear-gradient(180deg,rgba(0,0,0,.28),transparent);pointer-events:none;z-index:1}
+.vh-hero-copy{position:relative;z-index:2;padding:calc(var(--sat) + 96px) 22px 18px}
+.vh-kicker{font-size:calc(11px * var(--dk-ts,1));font-weight:700;letter-spacing:.26em;text-transform:uppercase;text-shadow:0 1px 6px rgba(0,0,0,.55)}
+.vh-greeting{margin-top:8px;font-family:var(--font-heading,inherit);font-size:clamp(80px,27.5vw,135px);line-height:.92;text-shadow:0 2px 14px rgba(0,0,0,.5)}
+.vh-line{margin-top:12px;max-width:34ch;font-size:calc(15px * var(--dk-ts,1));line-height:1.35;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.vh-body{position:relative;padding:4px 16px 8px;display:flex;flex-direction:column;gap:12px}
+.vh-card{border-radius:calc(var(--shape-scale,1) * 20px);background:var(--bytelight-panel-base);border:1px solid var(--bytelight-border);box-shadow:0 4px 14px rgba(0,0,0,.22);color:var(--bytelight-text)}
+.vh-enter{display:flex;align-items:center;gap:14px;width:100%;padding:18px 18px 18px 20px;text-align:left;border-radius:calc(var(--shape-scale,1) * 24px);background:linear-gradient(135deg,color-mix(in srgb,var(--bytelight-accent) 70%,var(--bytelight-panel-base)),var(--bytelight-panel-base));border:1.5px solid color-mix(in srgb,var(--bytelight-accent) 70%,white);box-shadow:0 8px 26px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.25);color:var(--bytelight-text);transition:transform .12s ease}
+.vh-enter:active{transform:scale(.985)}
+.vh-enter-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.vh-enter-title{font-family:var(--font-heading,inherit);font-size:calc(26px * var(--dk-hs,1));line-height:1}
+.vh-enter-note{font-size:calc(13px * var(--dk-ts,1));opacity:.85;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.vh-enter-mark{flex:0 0 46px;height:46px;display:flex;align-items:center;justify-content:center;border-radius:calc(var(--shape-scale,1) * 14px);background:var(--bytelight-accent);color:var(--bytelight-on-accent);box-shadow:0 0 18px color-mix(in srgb,var(--bytelight-accent) 60%,transparent)}
+.vh-pills{display:flex;flex-wrap:wrap;gap:7px}
+.vh-pill{padding:6px 13px;border-radius:999px;font-size:calc(13px * var(--dk-ts,1));font-weight:600;background:var(--bytelight-panel-base);border:1px solid var(--bytelight-border)}
+.vh-label{display:flex;align-items:center;gap:10px;margin:10px 4px -2px;font-size:calc(11px * var(--dk-ts,1));font-weight:700;letter-spacing:.22em;text-transform:uppercase}
+.vh-label-note{font-size:calc(11px * var(--dk-ts,1));font-weight:400;letter-spacing:0;text-transform:none;opacity:.6}
+.vh-label-rule{flex:1;height:1px;background:var(--bytelight-border);opacity:.7}
+.vh-status{padding:4px 0}
+.vh-status-row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 14px;text-align:left;color:inherit}
+.vh-status-row+.vh-status-row{border-top:1px solid color-mix(in srgb,var(--bytelight-border) 60%,transparent)}
+.vh-avatar{flex:0 0 36px;height:36px;border-radius:999px;overflow:hidden;border:2px solid;background:var(--bytelight-surface-strong);display:flex;align-items:center;justify-content:center}
+.vh-avatar img{width:100%;height:100%;object-fit:cover}
+.vh-avatar-you{border-color:var(--bytelight-hairline)}
+.vh-dot{width:11px;height:11px;border-radius:999px}
+.vh-status-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.2}
+.vh-status-name{display:flex;align-items:center;gap:7px;font-size:calc(14px * var(--dk-ts,1));font-weight:600}
+.vh-mood{padding:1px 8px;border-radius:999px;font-size:calc(11px * var(--dk-ts,1));font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vh-status-line{font-size:calc(12.5px * var(--dk-ts,1));opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vh-age,.vh-muted{flex:0 0 auto;font-size:calc(11px * var(--dk-ts,1));opacity:.6}
+.vh-next{height:124px}
+.vh-next>*{background:var(--bytelight-panel-base)!important;border-color:var(--bytelight-border)!important}
+.vh-where,.vh-post{display:flex;flex-direction:column;gap:4px;padding:14px 16px;text-align:left}
+.vh-post{flex-direction:row;align-items:center;gap:13px;width:100%}
+.vh-post-seal{flex:0 0 auto;color:var(--bytelight-accent)}
+.vh-post-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.vh-eyebrow{font-size:calc(10.5px * var(--dk-ts,1));font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--bytelight-accent)}
+.vh-title{font-family:var(--font-heading,inherit);font-size:calc(20px * var(--dk-hs,1));line-height:1.1}
+.vh-detail{font-size:calc(13px * var(--dk-ts,1));line-height:1.35;opacity:.8}
+.vh-doors{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vh-door{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 13px;text-align:left;font-size:calc(13.5px * var(--dk-ts,1));font-weight:600;border-radius:calc(var(--shape-scale,1) * 16px);background:var(--bytelight-panel-base);border:1px solid var(--bytelight-border);color:var(--bytelight-text)}
+.vh-door svg{flex:0 0 auto;color:var(--bytelight-accent)}
+.vh-door:active,.vh-post:active,.vh-status-row:active{filter:brightness(1.1)}
+.vh-capture{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 16px}
+.vh-capture input{flex:1;min-width:0;background:transparent;border:0;outline:0;font:inherit;font-size:calc(15px * var(--dk-ts,1));color:inherit;padding:8px 0}
+.vh-capture input::placeholder{color:inherit;opacity:.55}
+.vh-capture button{flex:0 0 40px;height:40px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:var(--bytelight-accent);color:var(--bytelight-on-accent)}
+.vh-capture button:disabled{opacity:.35}
+/* The full Post, opened from its card. */
+.vh-post-sheet{position:absolute;inset:0;z-index:45;display:flex;flex-direction:column;background:var(--bytelight-page)}
+.vh-post-sheet-bar{display:flex;align-items:center;gap:8px;padding:calc(var(--sat) + .6rem) 12px .5rem}
+.vh-post-sheet-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:40px}
+
+/* Her star, pinned to the bottom of Home behind everything (2026-12-06). */
+.vh-floor-logo{position:absolute;left:50%;transform:translateX(-50%);z-index:0;pointer-events:none;width:588px;max-width:none;aspect-ratio:1;opacity:.92}
+.vh-floor-logo img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 18px rgba(0,0,0,.45))}
+/* Her greeting is Home's billboard (2026-12-06): it keeps her title font and
+   color, but its SIZE beats the theme's global title size. */
+.vh .vh-hero .vh-hero-copy h1.vh-greeting.vh-greeting.vh-greeting{font-size:clamp(40px,13.75vw,68px)!important;line-height:.95!important}
+/* Our daily line to her: twice her body text size (2026-12-06). Her body
+   font size is applied to every element, so this doubles whatever it is. */
+.vh .vh-hero .vh-hero-copy p.vh-line.vh-line{font-size:2em!important;line-height:1.25!important;max-width:none}
+.vh .vh-hero .vh-hero-copy p.vh-line.vh-line > span{font-size:inherit!important}
+/* Starker shadows so her hero text pops off the painting (2026-12-06). */
+.vh .vh-hero .vh-hero-copy :is(.vh-kicker,.vh-greeting,.vh-line){text-shadow:0 1px 1px rgba(0,0,0,.95),0 2px 4px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.85),0 0 26px rgba(0,0,0,.7)!important}
+
+/* ── The Desktop look (her design, 2026-12-06) ────────────────────────────
+   Home as little retro windows on grid paper. Colors come from her palette
+   (lib/desktop-look.ts deals them into --dk-* variables); fonts and corner
+   roundness still come from her Appearance settings. */
+.dk-grid-paper{position:absolute;inset:0;z-index:0;pointer-events:none;background:
+  linear-gradient(var(--dk-grid-line) 2px,transparent 2px) 0 0/var(--dk-grid,34px) var(--dk-grid,34px),
+  linear-gradient(90deg,var(--dk-grid-line) 2px,transparent 2px) 0 0/var(--dk-grid,34px) var(--dk-grid,34px),
+  linear-gradient(180deg,var(--dk-grid-top),var(--dk-grid-bottom))}
+.vh.dk{--dk-r:calc(var(--shape-scale,1) * var(--dk-corner,14px));--bytelight-text:var(--dk-ink);--bytelight-text-muted:var(--dk-ink);--bytelight-accent:var(--dk-ink);--bytelight-border:var(--dk-ink);--bytelight-hairline:var(--dk-ink);
+  padding:calc(var(--sat) + 18px) 14px 12px;display:flex;flex-direction:column;gap:18px;color:var(--dk-ink)}
+.dk-tabs{display:flex;gap:4px;margin:0 6px calc(-18px - var(--dk-line,3px));position:relative;z-index:0}
+.dk .dk-tab{font-family:var(--font-heading,inherit);font-size:calc(13px * var(--dk-hs,1))!important;line-height:1;padding:7px 11px 9px;border:var(--dk-line,3px) solid var(--dk-ink);border-bottom:0;border-radius:10px 10px 0 0;background:var(--dk-bar-1);color:var(--dk-on-bar-1)}
+.dk .dk-tab-on{background:var(--dk-paper);color:var(--dk-ink)}
+.dk-win{position:relative;overflow:hidden;background:var(--dk-paper);color:var(--dk-ink);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:var(--dk-r);box-shadow:calc(var(--dk-shadow,5px) * var(--dk-sx,1)) var(--dk-shadow,5px) 0 var(--dk-ink)}
+.dk-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 11px;border-bottom:var(--dk-line,3px) solid var(--dk-ink);background:var(--dk-bar);color:var(--dk-on-bar)}
+.dk .dk-bar-title{font-family:var(--font-heading,inherit);font-size:calc(14px * var(--dk-hs,1))!important;line-height:1.1;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dk-dots{display:flex;gap:5px;flex:0 0 auto}
+.dk-dots i{display:block;width:12px;height:12px;border-radius:50%;border:max(1px,calc(var(--dk-line,3px) - 1px)) solid var(--dk-ink);background:var(--dk-paper)}
+.dk-dots i:last-child{background:var(--dk-highlight);color:var(--dk-on-highlight,var(--dk-ink))}
+/* Her ask, 2026-12-07: three different colours, not white-white-colour. The middle one is the button colour. */
+.dk-dots i:nth-child(2):not(:last-child){background:var(--dk-dot-mid,var(--dk-button,var(--dk-paper)))}
+.dk-pad{padding:13px}
+.dk-stack{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;text-align:left}
+.dk-scene{display:block;aspect-ratio:1/1;overflow:hidden;background:var(--dk-grid-bottom)}
+.dk-scene img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 50%;animation:vh-fade 1.2s ease-out}
+.dk-scene-fallback{width:100%;height:100%;background:linear-gradient(180deg,var(--dk-bar-2),var(--dk-bar-0))}
+.dk .dk-caption{padding:6px 11px;border-top:var(--dk-line,3px) solid var(--dk-ink);font-family:var(--font-heading,inherit);font-size:calc(12px * var(--dk-hs,1))!important;letter-spacing:.04em}
+.vh.dk .dk-win h1.dk-greeting.dk-greeting{margin:0;font-family:var(--font-heading,inherit);font-size:clamp(34px,10.5vw,50px)!important;line-height:1!important;color:var(--dk-ink)!important}
+.dk-greeting span{background:linear-gradient(transparent 60%,var(--dk-highlight) 60%)}
+.vh.dk .dk-win p.dk-line.dk-line{margin:11px 0 0;font-size:1.25em!important;line-height:1.3!important;font-weight:600;color:var(--dk-ink)!important}
+.vh.dk .dk-win p.dk-line.dk-line>span{font-size:inherit!important}
+.dk-enter{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;text-align:left;background:var(--dk-button);color:var(--dk-on-button);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:var(--dk-r);box-shadow:calc(var(--dk-shadow,5px) * var(--dk-sx,1)) var(--dk-shadow,5px) 0 var(--dk-ink);transition:transform .08s ease,box-shadow .08s ease}
+.dk-enter:active,.dk-icon:active i{transform:translate(calc(var(--dk-shadow,5px) * .6),calc(var(--dk-shadow,5px) * .6));box-shadow:calc(var(--dk-shadow,5px) * .4 * var(--dk-sx,1)) calc(var(--dk-shadow,5px) * .4) 0 var(--dk-ink)}
+.dk-enter-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.dk .dk-enter-title{font-family:var(--font-heading,inherit);font-size:calc(22px * var(--dk-hs,1))!important;line-height:1}
+.dk .dk-enter-note{font-size:calc(13px * var(--dk-ts,1))!important;line-height:1.3;opacity:.9;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dk-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
+.dk-chip{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;text-align:center;border:var(--dk-line,3px) solid var(--dk-ink);border-radius:calc(var(--dk-r) * .7);min-width:0}
+.dk .dk-chip b{font-family:var(--font-heading,inherit);font-size:calc(19px * var(--dk-hs,1))!important;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.dk .dk-chip small{font-size:calc(10.5px * var(--dk-ts,1))!important;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.dk .vh-status{padding:2px 0}
+.dk .vh-status-row+.vh-status-row{border-top:2px dashed color-mix(in srgb,var(--dk-ink) 35%,transparent)}
+.dk .vh-avatar{border-radius:calc(var(--dk-r) * .7);border-width:3px;border-color:var(--dk-ink)!important;box-shadow:none!important;background:var(--dk-bar-2)}
+.dk .vh-status-line,.dk .vh-age,.dk .vh-muted{opacity:.8}
+.dk-next{height:118px}
+body .dk .dk-next>*{background:transparent!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important;color:var(--dk-ink)!important}
+.dk .dk-title{font-family:var(--font-heading,inherit);font-size:calc(19px * var(--dk-hs,1))!important;line-height:1.12}
+.dk .dk-detail{font-size:calc(13px * var(--dk-ts,1))!important;line-height:1.35;opacity:.85}
+.dk-post{display:flex;align-items:center;gap:10px;width:100%;color:inherit}
+.dk-icons{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:10px}
+.dk-icon{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--dk-ink)}
+.dk-icon i{display:flex;align-items:center;justify-content:center;width:100%;height:52px;border:var(--dk-line,3px) solid var(--dk-ink);border-radius:calc(var(--dk-r) * .85);box-shadow:calc(var(--dk-shadow,5px) * .6 * var(--dk-sx,1)) calc(var(--dk-shadow,5px) * .6) 0 var(--dk-ink);transition:transform .08s ease,box-shadow .08s ease}
+.dk-icon:nth-child(4n+1) i{background:var(--dk-bar-0);color:var(--dk-on-bar-0)}
+.dk-icon:nth-child(4n+2) i{background:var(--dk-bar-1);color:var(--dk-on-bar-1)}
+.dk-icon:nth-child(4n+3) i{background:var(--dk-bar-2);color:var(--dk-on-bar-2)}
+.dk-icon:nth-child(4n+4) i{background:var(--dk-bar-3);color:var(--dk-on-bar-3)}
+.dk .dk-icon span{font-family:var(--font-heading,inherit);font-size:calc(11px * var(--dk-hs,1))!important;line-height:1}
+.dk .vh-capture{padding:8px 8px 8px 13px}
+.dk .vh-capture button{border-radius:calc(var(--dk-r) * .7);border:var(--dk-line,3px) solid var(--dk-ink);background:var(--dk-button);color:var(--dk-on-button);box-shadow:calc(var(--dk-shadow,5px) * .4 * var(--dk-sx,1)) calc(var(--dk-shadow,5px) * .4) 0 var(--dk-ink)}
+/* The dock joins in: paper, ink outline, hard shadow, no glass. */
+body .dk-root .bytelight-dock.bytelight-dock.bytelight-dock{background:var(--dk-paper)!important;background-image:none!important;border:var(--dk-line,3px) solid var(--dk-ink)!important;box-shadow:calc(var(--dk-shadow,5px) * var(--dk-sx,1)) var(--dk-shadow,5px) 0 var(--dk-ink)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:var(--dk-ink)!important}
+body .dk-root .bytelight-dock.bytelight-dock::after,body .dk-root .bytelight-dock.bytelight-dock::before,body .dk-root .bytelight-dock .bytelight-dock-tile::before,body .dk-root .bytelight-dock .bytelight-dock-tile::after{display:none!important}
+body .dk-root .bytelight-dock .bytelight-dock-tile.bytelight-dock-tile{background:transparent!important;background-image:none!important;border:max(1px,calc(var(--dk-line,3px) - 1px)) solid var(--dk-ink)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:var(--dk-ink)!important}
+body .dk-root .bytelight-dock .bytelight-dock-label{color:var(--dk-ink)!important;opacity:1!important}
+/* Every button inside a window starts bare; only the ones drawn above get a face. */
+:where(.dk) :where(button,input){font:inherit;color:inherit}
+.dk-sheet-host{position:fixed;inset:0;z-index:200}
+
+/* Her fixes, 2026-12-07: the shortcut tabs sit BEHIND the first window (they were painted over
+   its top edge); her own face shows in the status window with her presence dot on its corner;
+   the next quest's category line is ink and big enough to read. */
+.dk .dk-first{position:relative;z-index:1}
+.dk .dk-tab{padding-bottom:calc(20px + var(--dk-line,3px))}
+.vh-avatar-you[data-face]{position:relative;overflow:visible}
+.vh-avatar-you[data-face] img{border-radius:inherit}
+.vh-avatar-you[data-face] .vh-dot{position:absolute;right:-4px;bottom:-4px;width:13px;height:13px;border:2px solid var(--bytelight-page,#fff)}
+.dk .vh-avatar-you[data-face]{overflow:visible}
+.dk .vh-avatar-you[data-face] img{border-radius:calc(var(--dk-r) * .7 - 3px)}
+.dk .vh-avatar-you[data-face] .vh-dot{border:2px solid var(--dk-ink)}
+body .dk .dk-next>* span[class*='tracking-widest']{font-family:var(--font-heading,inherit);font-size:calc(12px * var(--dk-hs,1))!important;letter-spacing:.04em!important;color:var(--dk-ink)!important;opacity:.85}
+body .dk .dk-next>* button[aria-label^='Complete']{border:var(--dk-line,3px) solid var(--dk-ink)!important;color:var(--dk-ink)!important;background:var(--dk-white,#fff)}

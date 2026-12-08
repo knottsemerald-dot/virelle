@@ -3,10 +3,10 @@
  *
  * Backs the resolver in services/companion-resolver.ts. Schema lives in
  * migrations/007_companion_settings.sql. companion_id is a string identifier
- * validated at the service layer — byte-light has NO `companions` table, so
+ * validated at the service layer — Virelle has NO `companions` table, so
  * the FK is to threads(id) only (for thread-scope rows).
  *
- * Style matches byte-light's existing flat-service pattern in services/db.ts:
+ * Style matches Virelle's existing flat-service pattern in services/db.ts:
  * prepared statements per call (better-sqlite3 caches them internally), plain
  * row → typed object casts at the boundary. No transaction wrappers in P0 —
  * single-row writes are atomic in SQLite.
@@ -44,7 +44,7 @@ export interface CompanionSettingsKey {
 /**
  * Validate companion_id at the service layer. Today this is purely a
  * non-empty / printable check — there's no `companions` table to FK
- * against. If/when byte-light grows one, replace with an existence check.
+ * against. If/when Virelle grows one, replace with an existence check.
  */
 function assertCompanionId(companionId: string): void {
   if (typeof companionId !== 'string' || companionId.trim().length === 0) {

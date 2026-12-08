@@ -3,7 +3,7 @@
 // `<dsticker:<name>:<id>.<ext>>` tokens (sticker-content.ts, Aerie) so batches
 // no longer store as blank content, the phone can draw the sticker, and channel
 // history no longer mislabels stickers as '[embed]'. Lottie stickers (no image
-// form) keep byte-light's readable `[sticker: <Name>]` token.
+// form) keep Virelle's readable `[sticker: <Name>]` token.
 //
 // Run with: npx tsx --test packages/backend/src/services/discord/utils.sticker.test.ts
 

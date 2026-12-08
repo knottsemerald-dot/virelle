@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { categoryLevel, createLifeQuestStore } from './life-quests.js';
+import { categoryLevel, createLifeQuestStore, lifeQuestStoreFor, questContextLine, spreadRooms } from './life-quests.js';
 
 test('category levels follow the 50, 75, 100 XP curve', () => {
   assert.deepEqual(categoryLevel(49), { level: 0, current: 49, needed: 50 });
@@ -104,4 +104,28 @@ test('skipping a room for the day does not bring it back until tomorrow', () => 
   store.change(first.id, 'delete', {});
   assert.equal(store.state().quests.filter((q) => q.roomADay).length, 0);
   db.close();
+});
+
+test('the line the companions are shown counts open quests, names the room, and lists the rest', () => {
+  const db = new Database(':memory:');
+  const store = lifeQuestStoreFor(db);
+  assert.equal(lifeQuestStoreFor(db), store);
+  assert.equal(questContextLine(store.state()), '**Quests:** none open today');
+
+  store.setRooms({ enabled: true, rooms: ['Kitchen'] });
+  store.add([
+    { title: 'Bind the Bear', task: 'Rebind the Arden book', category: 'artistry', xp: 20 },
+    { title: 'Leaf Patrol', task: 'Water the milkweed', category: 'vitality', xp: 5 },
+  ]);
+  const line = questContextLine(store.state());
+  assert.match(line, /^\*\*Quests:\*\* 3 open today \| today's room: Kitchen \| /);
+  assert.match(line, /Bind the Bear \(artistry 20\), Leaf Patrol \(vitality 5\)$/);
+  assert.doesNotMatch(line, /Room of the Day/);
+
+  assert.match(questContextLine(store.state(), 1), /Bind the Bear \(artistry 20\), and 1 more$/);
+
+  const room = store.state().quests.find((q) => q.roomADay)!;
+  const after = questContextLine(store.change(room.id, 'complete', undefined));
+  assert.match(after, /2 open today \| today's room is settled \| /);
+  assert.match(after, /1 reward vault waiting|Leaf Patrol/);
 });

@@ -8,6 +8,8 @@ import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
 import { useHouseRoster } from '../lib/house';
 import { apiFetch, useThreads } from '../bytelight';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskWait } from './IntegrationsDeskBits';
 
 type RoutingSource = 'discord' | 'telegram' | 'wake';
 
@@ -84,6 +86,46 @@ export function RoutingPanel({ themeConfig, themeMode }: RoutingPanelProps) {
     } finally {
       setSaving(null);
     }
+  }
+
+  if (deskLookOn()) {
+    const names: Record<RoutingSource, string> = { discord: 'discord', telegram: 'telegram', wake: 'our wakes' };
+    const notes: Record<RoutingSource, string> = {
+      discord: 'Set on the discord tab. This one only shows it.',
+      telegram: 'Telegram messages, voice notes included.',
+      wake: `Where ${castLabels.companions || 'the companions'}' own scheduled wakes drop. Leave on Home to keep everything in one place.`,
+    };
+    return (
+      <DeskWin title="patch_bay.cfg" slot={1}>
+        <p className="dk-bline">Everything lands in Home unless you run its cable somewhere else.</p>
+        {loading && <DeskWait what="the cables" />}
+        {!loading && error && <p className="dk-ig-note" data-bad="" role="alert">{error}</p>}
+        {!loading && sources.map((src, i) => (
+          <React.Fragment key={src.key}>
+            <div className="dk-ig-patch">
+              <span className="dk-ig-src">{names[src.key]}</span>
+              <i className="dk-ig-jack" aria-hidden />
+              <i className="dk-ig-wire" data-c={i} aria-hidden />
+              {src.key === 'discord' ? (
+                <span className="dk-ig-dest" data-fixed="">{discordLands(discordMode, perSource.discord, threads)}</span>
+              ) : (
+                <select
+                  className="dk-ig-dest"
+                  aria-label={`Where ${src.label} lands`}
+                  value={perSource[src.key] ?? '__home__'}
+                  disabled={saving === src.key}
+                  onChange={(e) => void setSource(src.key, e.target.value === '__home__' ? null : e.target.value)}
+                >
+                  <option value="__home__">Home</option>
+                  {threads.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              )}
+            </div>
+            <p className="dk-ig-note">{saving === src.key ? 'Moving the cable…' : notes[src.key]}</p>
+          </React.Fragment>
+        ))}
+      </DeskWin>
+    );
   }
 
   return (

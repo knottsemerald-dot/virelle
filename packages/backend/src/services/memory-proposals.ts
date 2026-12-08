@@ -31,9 +31,9 @@
 // (`approveProposalForOwner` writes the line and closes it 'filed' by her,
 // `rejectProposalForOwner` closes it 'dropped' by her). Nothing is deleted.
 //
-// Ported from an reference implementation, Apache 2.0 — adapted for byte-light.
+// Ported from an reference implementation, Apache 2.0 — adapted for Virelle.
 // Adaptations vs. the source:
-//   (a) DDL ownership moved to migrations/018_memory_proposals.sql (byte-light's
+//   (a) DDL ownership moved to migrations/018_memory_proposals.sql (Virelle's
 //       canonical numbered-migration pattern). `initMemoryProposals` stays
 //       exported as an idempotent belt-and-braces no-op, mirroring how
 //       `initMemoryBlocks` is kept in memory-blocks.ts.

@@ -97,7 +97,7 @@ export async function loadStickers(force = false): Promise<BackendStickerPack[]>
       loaded = true;
       return cachedPacks;
     } catch (err) {
-      console.warn('[Bytelight] Stickers fetch failed:', err);
+      console.warn('[Virelle] Stickers fetch failed:', err);
       return cachedPacks;
     } finally {
       inflight = null;

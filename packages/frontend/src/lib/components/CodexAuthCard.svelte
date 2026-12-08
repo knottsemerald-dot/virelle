@@ -5,7 +5,7 @@
   // (that lands in 6B-C after 6B-B's runtime arrives).
   //
   // Ported from reference implementation/main lib/components/CodexAuthCard.svelte
-  // (SHA 8d93d5f). Script + markup ported; CSS rewritten using byte-light's
+  // (SHA 8d93d5f). Script + markup ported; CSS rewritten using Virelle's
   // card / action-btn / status-dot vocabulary (matches ProvidersPanel).
   //
   // No tokens / no auth codes are persisted client-side. The manual-code

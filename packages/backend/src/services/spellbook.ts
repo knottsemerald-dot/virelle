@@ -261,7 +261,7 @@ export function readerModel(): string {
 export async function runCodex(prompt: string, images: string[] = [], timeoutMs = 180_000): Promise<string> {
   const bin = codexBin();
   if (!bin) throw new SpellbookError('Codex is not installed on the server, so the reader cannot run.');
-  const outFile = join(tmpdir(), `byte-light-spell-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.txt`);
+  const outFile = join(tmpdir(), `Virelle-spell-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.txt`);
   const args = ['exec', '-m', readerModel(), '--ephemeral', '--skip-git-repo-check', '-o', outFile];
   for (const img of images) args.push('-i', img);
   args.push('-');

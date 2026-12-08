@@ -4,6 +4,9 @@ import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { BookOpen, RefreshCw, Loader2, Moon, Anchor, HelpCircle } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { journalFileName, journalFolds, vividBlocks } from '../lib/journal-desk';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { Paginator, usePaged } from './Paginator';
@@ -53,6 +56,11 @@ function formatWhen(iso: string): string {
 
 export function JournalApp({ onClose, themeConfig, themeMode, embedded }: JournalAppProps) {
   const colors = themeConfig[themeMode];
+  const deskShell = React.useContext(DeskShellContext);
+  const desk = embedded ? null : deskShell;
+  const present = useIsPresent();
+  // Which long entries she has unfolded (Desktop look).
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   // Twenty entries a page — this one grows every single day.
   const journalPage = usePaged(entries);
@@ -224,6 +232,146 @@ export function JournalApp({ onClose, themeConfig, themeMode, embedded }: Journa
           <div className={cn('mt-1 text-[10px]', colors.textMuted)}>recalling…</div>
         )}
       </div>
+    );
+  }
+
+  if (desk) {
+    const md = (text: string) => (
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        components={{
+          p: ({ children }) => <span className="block">{children}</span>,
+          h6: ({ children }) => <span className="block dk-jwhisper">{children}</span>,
+        }}
+      >
+        {text.replace(/(^|\n)-# +(.*)/g, (_m, brk: string, t: string) => `${brk}###### ${t}`)}
+      </ReactMarkdown>
+    );
+    const toggle = (id: string) => setOpen((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+    const foldButton = (id: string) => (
+      <button type="button" className="dk-jbtn dk-jfold" aria-expanded={open.has(id)} onClick={() => toggle(id)}>{open.has(id) ? 'fold ▴' : 'read more ▾'}</button>
+    );
+    const page = (entry: JournalEntry, i: number) => {
+      const companion = companionOf(entry.companion_id);
+      const slot = Math.max(0, companions.findIndex((c) => c.slug === entry.companion_id));
+      const name = companion?.display_name || entry.companion_id;
+      const isDream = entry.entry_type === 'dream';
+      const lit = vividBlocks(entry.effective_vividness);
+      const folds = journalFolds(entry.content);
+      const shut = folds && !open.has(entry.id);
+      return (
+        <React.Fragment key={entry.id}>
+          <article className="dk-win dk-jentry" data-dream={isDream || undefined} data-tilt={isDream ? i % 3 : undefined} data-faded={(isDream && !entry.anchored_at && lit === 0) || undefined} style={{ ['--dk-bar' as string]: `var(--dk-bar-${(slot % 3) + 1})`, ['--dk-on-bar' as string]: `var(--dk-on-bar-${(slot % 3) + 1})` }}>
+            <div className="dk-bar">
+              {companion?.avatar_url ? <img className="dk-nface" src={companion.avatar_url} alt="" /> : <span className="dk-nface" aria-hidden>{name.slice(0, 1).toUpperCase()}</span>}
+              <span className="dk-bar-title">{journalFileName(name, entry.created_at, isDream)}</span>
+              <span className="dk-apps-count">{isDream && <Moon size={11} className="dk-inl" aria-hidden />}{formatWhen(entry.created_at)}</span>
+            </div>
+            <div className="dk-jbody" data-shut={shut || undefined}>{md(entry.content)}</div>
+            <div className="dk-jfoot">
+              {isDream ? (
+                <>
+                  <span>{entry.anchored_at ? <><Anchor size={12} className="dk-inl" aria-hidden />kept</> : entry.dream_type || 'dream'}</span>
+                  <span className="dk-jmeter" role="img" aria-label={`Vividness ${entry.effective_vividness ?? 0} percent`}>{[0, 1, 2, 3, 4].map((n) => <i key={n} data-on={n < lit || undefined} />)}</span>
+                </>
+              ) : <span className="dk-jtag">journal</span>}
+              <span className="dk-jfoot-end">
+                {folds && foldButton(entry.id)}
+                {isDream && !entry.anchored_at && (
+                  <button type="button" className="dk-jbtn dk-jrecall" disabled={!!recalling} onClick={() => recall(entry)}>{recalling === entry.id ? 'recalling…' : 'RECALL +15'}</button>
+                )}
+              </span>
+            </div>
+          </article>
+          {entry.emerged_question && (
+            <aside className="dk-win dk-jq" data-tilt={(i + 1) % 3}>
+              <div className="dk-bar"><span className="dk-bar-title">question.txt</span><span aria-hidden>?</span></div>
+              <p>{entry.emerged_question}</p>
+            </aside>
+          )}
+        </React.Fragment>
+      );
+    };
+    const mindPage = (mj: any, i: number) => {
+      const id = `mind-${mj.id ?? i}`;
+      const text = String(mj.entry || mj.content || '');
+      const folds = journalFolds(text);
+      return (
+        <article key={id} className="dk-win dk-jentry">
+          <div className="dk-bar">
+            <span className="dk-bar-title">{journalFileName('mind', mj.created_at, false)}</span>
+            <span className="dk-apps-count">{mj.created_at ? formatWhen(mj.created_at) : ''}</span>
+          </div>
+          <div className="dk-jbody dk-jplain" data-shut={(folds && !open.has(id)) || undefined}>{text}</div>
+          <div className="dk-jfoot">
+            <span className="dk-jtag">{mj.emotion || 'mind'}</span>
+            {(mj.tags || []).slice(0, 3).map((t: string) => <span key={t} className="dk-jhash">#{t}</span>)}
+            <span className="dk-jfoot-end">{folds && foldButton(id)}</span>
+          </div>
+        </article>
+      );
+    };
+    const word = (value: Filter, label: string) => <button key={value} type="button" className="dk-menu-word" data-on={filter === value} aria-pressed={filter === value} onClick={() => { setFilter(value); journalPage.setPage(1); }}>{label}</button>;
+    const note = (text: string) => <p className="dk-nempty">{text}</p>;
+    const count = source === 'mind' ? mindJournals.length : entries.length;
+    return (
+      <motion.div
+        className="dk dk-quests dk-journal absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <div className="dk-qtabs" data-desk="" role="tablist" aria-label="Journal source">
+            {(['house', 'mind'] as const).map((s) => (
+              <button key={s} type="button" role="tab" aria-selected={source === s} className="dk-thread-tab" data-on={source === s} onClick={() => setSource(s)}>{s}</button>
+            ))}
+          </div>
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Journal" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">journal.exe</span>
+              <span className="dk-apps-count">{count} {count === 1 ? 'page' : 'pages'}</span>
+              <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+            </div>
+            <div className="dk-apps-menu dk-qmenu dk-nmenu">
+              {source === 'house' ? (
+                <>
+                  {word('all', 'All')}
+                  {companions.map((c) => word(c.slug, c.display_name))}
+                  {word('dreams', 'Dreams')}
+                </>
+              ) : <span className="dk-jmind-note">from the mind</span>}
+              <button type="button" className="dk-qadv" disabled={loading || mindLoading} onClick={() => (source === 'mind' ? loadMindJournals() : load())}>{loading || mindLoading ? '↻ …' : '↻ refresh'}</button>
+            </div>
+          </section>
+
+          {count > 0 && <div className="dk-nlabel"><span>{source === 'mind' ? 'mind pages' : filter === 'dreams' ? 'dreams' : 'the pages'}</span><span>newest first</span></div>}
+
+          {source === 'mind' ? (
+            mindLoading ? note('loading…')
+              : mindJournals.length === 0 ? note(mindNotConnected
+                ? 'No brain is connected yet. Add the Mind Bridge API URL and key under Integrations → Secrets to read its journals here.'
+                : 'No Mind journals surfaced yet.')
+                : mindJournals.map(mindPage)
+          ) : loading && entries.length === 0 ? note('loading…')
+            : entries.length === 0 && houseProblem === 'no-brain' ? note('No brain is connected yet, so there is no journal to read. Add the Mind Bridge API URL and key under Integrations → Secrets, and entries will show here.')
+              : entries.length === 0 && houseProblem === 'unreachable' ? note('Could not reach the brain that holds the journal. Check that it is running, then refresh.')
+                : entries.length === 0 ? note('No entries yet. The pages are waiting.')
+                  : journalPage.visible.map(page)}
+
+          {source === 'house' && journalPage.pageCount > 1 && (
+            <div className="dk-npager">
+              <button type="button" aria-label="Previous page" disabled={journalPage.page <= 1} onClick={() => journalPage.setPage(journalPage.page - 1)}>◂</button>
+              <span>page {journalPage.page} of {journalPage.pageCount}</span>
+              <button type="button" aria-label="Next page" disabled={journalPage.page >= journalPage.pageCount} onClick={() => journalPage.setPage(journalPage.page + 1)}>▸</button>
+            </div>
+          )}
+        </div>
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active={desk.active} onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
     );
   }
 

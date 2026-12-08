@@ -61,7 +61,7 @@ function getRoutingThreadFor(source: RoutingSource): Thread | null {
   const id = getRoutingThreadIdForSource(source);
   if (!id) return null;
   const t = getThread(id);
-  // byte-light deletes threads hard (rows removed), so getThread returning a
+  // Virelle deletes threads hard (rows removed), so getThread returning a
   // row means the thread exists; we only need to skip archived ones.
   if (!t || t.archived_at) return null;
   return t;

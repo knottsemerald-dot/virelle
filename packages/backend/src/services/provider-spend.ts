@@ -1,8 +1,8 @@
 /**
- * Local provider spend meters for byte-light's OpenRouter, xAI, and Groq
+ * Local provider spend meters for Virelle's OpenRouter, xAI, and Groq
  * lanes.
  *
- * HOUSE EXTENSION: reference implementation has no equivalent service. byte-light already
+ * HOUSE EXTENSION: reference implementation has no equivalent service. Virelle already
  * records provider-attributed cost_usd in usage_events, so this deliberately
  * aggregates that ledger instead of calling provider billing APIs or
  * rebuilding token accounting.

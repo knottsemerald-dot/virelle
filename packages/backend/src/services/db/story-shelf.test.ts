@@ -7,9 +7,9 @@
 // on purpose. createMessage embeds anything longer in the background, and on
 // a machine without the model that fetches ninety megabytes mid-test.
 //
-// byte-light adaptations: companions are plain registry rows (the row id IS
+// Virelle adaptations: companions are plain registry rows (the row id IS
 // the slug), seeded with an INSERT the way the other ported tests here seed
-// them, since byte-light has no createCompanion; the shelf's roster is read
+// them, since Virelle has no createCompanion; the shelf's roster is read
 // with getThreadRoster (services/db/rooms.ts), which has no role column, so
 // "nobody leads" is checked as every companion seated.
 import test from 'node:test';

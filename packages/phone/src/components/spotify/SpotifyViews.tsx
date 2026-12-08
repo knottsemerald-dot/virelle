@@ -17,6 +17,7 @@ import { SPOTIFY_SEARCH_LONGEST, type SpotifyNowView, type SpotifyPlaylist, type
 import { resolveThemeColor, type ThemeColors } from '../../lib/theme';
 import { themeInk } from '../../lib/theme-ink';
 import { cn } from '../../lib/utils';
+import { deskLookOn, deskSlug } from '../DeskBits';
 import {
   largerCover,
   playableSong,
@@ -106,7 +107,25 @@ export function Cover({
   );
 }
 
+/** A section's title as a file name in the Desktop look. */
+function sectionFile(title: string): string {
+  if (title === 'Playing now' || title === 'Paused' || title === 'Now playing') return 'now_playing.mp3';
+  if (title === 'Search') return 'search.exe';
+  return `${deskSlug(title) || 'songs'}/`;
+}
+
 function Section({ title, count, colors, children }: { title: string; count?: number; colors: ThemeColors; children: ReactNode }) {
+  if (deskLookOn()) {
+    return (
+      <section className="dk-win dk-bwin dk-nd-sec" data-desk="">
+        <div className="dk-bar">
+          <span className="dk-bar-title">{sectionFile(title)}</span>
+          <span className="dk-apps-count">{title === 'Paused' ? 'paused' : title === 'Playing now' ? 'playing' : typeof count === 'number' && count > 0 ? count : ''}</span>
+        </div>
+        <div className="dk-nd-body">{children}</div>
+      </section>
+    );
+  }
   return (
     <section data-appearance-card="" className={cn('mb-4 rounded-2xl border p-4', colors.panelBg, colors.panelBorder)}>
       <header className="mb-3 flex items-baseline justify-between gap-3">

@@ -47,8 +47,8 @@ function codexServerEntry(name: string, server: McpJsonServer): Record<string, u
 }
 
 /**
- * Override the whole local MCP table for the app-server byte-light owns. This
- * prevents ordinary Codex sessions from inheriting thread-aware byte-light
+ * Override the whole local MCP table for the app-server Virelle owns. This
+ * prevents ordinary Codex sessions from inheriting thread-aware Virelle
  * tools while leaving Codex-owned account/app surfaces in Codex's own layer.
  *
  * The table carries the house belt plus every .mcp.json server the Claude lane

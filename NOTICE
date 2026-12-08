@@ -1,7 +1,7 @@
-Byte-Light
+Virelle
 Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson
 
-Byte-Light is derived from and includes software from the projects
+Virelle is derived from and includes software from the projects
 below. Their attribution notices are reproduced as required by the
 Apache License 2.0.
 
@@ -59,7 +59,7 @@ its rules and page turns, the /api/story-shelf and
 /api/internal/story-shelf routes, its shared contract, the phone's
 shelf, book and table, the scene widget frame and the sealed frame
 runtime, RoomTable and RoomBubble, and the story-shelf skill), shown as
-a shelf inside byte-light's Library. Session resume for the warm Claude
+a shelf inside Virelle's Library. Session resume for the warm Claude
 lanes (the session and room id bank, reopening a room after a backend
 restart, a model change or a first watchdog kill, the stale-id
 fallback, the stderr ring and exit log, persisted handover and turn

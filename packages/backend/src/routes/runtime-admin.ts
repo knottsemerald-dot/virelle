@@ -1,8 +1,8 @@
-// Ported from reference implementation (reference implementation) — adapted for byte-light.
+// Ported from reference implementation (reference implementation) — adapted for Virelle.
 //
 // Mounted at `/runtime` in api.ts, AFTER authMiddleware, so
 // GET /api/runtime/health and POST /api/runtime/update-sdk both sit
-// behind byte-light's auth boundary.
+// behind Virelle's auth boundary.
 
 import { Router, type Request, type Response } from 'express';
 import { spawn } from 'child_process';

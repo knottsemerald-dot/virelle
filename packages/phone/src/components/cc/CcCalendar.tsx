@@ -4,6 +4,9 @@ import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
 import { todayYmd, parseYmd } from '../../lib/local-date';
+import { DeskWin, deskLookOn } from '../DeskBits';
+import { DeskEventForm, Ticket } from './CcDeskBits';
+import { EVENT_KINDS, dayFile, eventTone, likelyPeriodDays, monthCells, monthName } from '../../lib/cc-desk';
 
 const CC_API = '/api/cc';
 
@@ -108,6 +111,76 @@ export function CcCalendar({ themeConfig, themeMode }: CcSubPageProps) {
   }
 
   const dayEvents = events.filter((e) => e.start_date === selectedDate);
+
+  // Desktop look (her approved drawing, 2026-12-07): a ring-bound wall calendar.
+  const desk = deskLookOn();
+  const [soft, setSoft] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (!desk) return;
+    // The days a period is likely get a soft tint. Quietly nothing when there is no cycle data.
+    Promise.all([
+      apiFetch(`${CC_API}/cycle/predict`).then((r) => r.json()),
+      apiFetch(`${CC_API}/cycle/status`).then((r) => r.json()),
+    ]).then(([predict, status]) => setSoft(likelyPeriodDays(predict?.nextPeriod, status?.settings?.average_period_length))).catch(() => {});
+  }, [desk]);
+  if (desk) {
+    const today = todayStr();
+    const cells = monthCells(month.getFullYear(), month.getMonth());
+    const first = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-01`;
+    const sorted = [...dayEvents].sort((a, b) => String(a.start_time || '').localeCompare(String(b.start_time || '')));
+    const hot = { ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' };
+    return (
+      <>
+        <div className="dk-cc-cal">
+          <div className="dk-cc-rings" aria-hidden><i /><i /><i /><i /><i /><i /></div>
+          <section className="dk-win dk-bwin" style={hot}>
+            <div className="dk-bar dk-cc-mon">
+              <button type="button" className="dk-jbtn" aria-label="Month before" onClick={() => shiftMonth(-1)}>◂</button>
+              <b>{monthName(first).toUpperCase()}{month.getFullYear() !== new Date().getFullYear() ? ` ${month.getFullYear()}` : ''}</b>
+              <button type="button" className="dk-jbtn" aria-label="Month after" onClick={() => shiftMonth(1)}>▸</button>
+            </div>
+            <div className="dk-cc-grid" role="grid" aria-label={`${monthName(first)} ${month.getFullYear()}`}>
+              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <span key={i} className="dk-cc-wd" aria-hidden>{d}</span>)}
+              {cells.map((c) => {
+                const on = c.out ? [] : events.filter((e) => e.start_date === c.date).slice(0, 3);
+                return (
+                  <button key={c.date} type="button" className="dk-cc-d" disabled={c.out} data-out={c.out || undefined} data-today={c.date === today || undefined} data-sel={(!c.out && c.date === selectedDate) || undefined} data-soft={(!c.out && soft.has(c.date)) || undefined} aria-pressed={c.date === selectedDate} onClick={() => { setSelectedDate(c.date); setShowAdd(false); }}>
+                    {c.day}
+                    {on.length > 0 && <span className="dk-cc-ds" aria-hidden>{on.map((e) => <i key={e.id} className="dk-cc-dot" data-tone={eventTone(e.category)} />)}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="dk-cc-key">
+              {EVENT_KINDS.map((k) => <span key={k.id}><i className="dk-cc-dot" data-tone={k.tone} aria-hidden />{k.label}</span>)}
+              {soft.size > 0 && <span><i className="dk-cc-dot" data-tone="soft" aria-hidden />period, likely</span>}
+            </div>
+          </section>
+        </div>
+
+        <DeskWin title={dayFile(selectedDate)} slot={1} right={<>{loading ? 'turning the page…' : dayEvents.length === 0 ? 'nothing on' : `${dayEvents.length} ${dayEvents.length === 1 ? 'thing' : 'things'}`} <button type="button" className="dk-jbtn dk-cc-baradd" aria-expanded={showAdd} onClick={() => setShowAdd(!showAdd)}>+ add</button></>}>
+          {sorted.length === 0
+            ? <p className="dk-bline">{loading ? 'Turning to the page…' : selectedDate === today ? 'Nothing on today. The day is yours.' : 'Nothing on this day.'}</p>
+            : <div className="dk-cc-tix">{sorted.map((ev) => <Ticket key={ev.id} event={ev} onRemove={() => deleteEvent(ev.id)} />)}</div>}
+        </DeskWin>
+        {showAdd && (
+          <DeskEventForm
+            dayLabel={selectedDate === today ? 'today' : shortDate(selectedDate).toLowerCase()}
+            onCancel={() => setShowAdd(false)}
+            onSave={async (ev) => {
+              await apiFetch(`${CC_API}/events`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title: ev.title, start_date: selectedDate, start_time: ev.time || undefined, category: ev.category }),
+              });
+              setShowAdd(false);
+              await loadMonth();
+            }}
+          />
+        )}
+      </>
+    );
+  }
   const input = cn('rounded-lg border px-3 py-2 text-sm bg-transparent', colors.panelBorder, colors.textMain);
 
   return (

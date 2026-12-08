@@ -6,7 +6,7 @@ const LOGO = 'data:image/webp;base64,UklGRg==';
 
 test('nothing shows until she gives it something', () => {
   assert.equal(nameplateOf({}), null);
-  assert.equal(nameplateOf({ osName: 'Bytelight OS' }), null); // name is off by default: never forced
+  assert.equal(nameplateOf({ osName: 'Virelle OS' }), null); // name is off by default: never forced
 });
 
 test('a logo shows by default once uploaded; the name only when switched on', () => {

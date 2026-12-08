@@ -1,12 +1,12 @@
 # Remote Access
 
-byte-light runs on your machine. To access it from your phone, tablet, or when you're away from home, you need to expose it to the network. Here are three approaches, from simplest to most powerful.
+Virelle runs on your machine. To access it from your phone, tablet, or when you're away from home, you need to expose it to the network. Here are three approaches, from simplest to most powerful.
 
 **Set a password first.** A house with no `auth.password` answers only its own machine: it will not start on an address other machines can reach (`0.0.0.0` or a network address), it refuses anything that arrives through a proxy or tunnel, and it answers only `localhost`/`127.0.0.1` plus any private-network names (home network, tailnet) you list in `cors.origins`. A public name in `cors.origins` is never answered without a password.
 
 ## Option 1: Local Network Only
 
-The easiest option. Access byte-light from any device on your WiFi.
+The easiest option. Access Virelle from any device on your WiFi.
 
 1. Open `bytelight.yaml` and change:
    ```yaml
@@ -16,7 +16,7 @@ The easiest option. Access byte-light from any device on your WiFi.
      password: "your-password-here"    # REQUIRED when opening to network
    ```
 
-2. Restart byte-light
+2. Restart Virelle
 
 3. Find your computer's local IP:
    - **Windows:** `ipconfig` → look for IPv4 Address (usually `192.168.x.x`)
@@ -33,7 +33,7 @@ private mesh VPN creates a private network between your devices. It's free for p
 
 ### Setup
 
-1. **Install private mesh VPN** on your computer (the one running byte-light):
+1. **Install private mesh VPN** on your computer (the one running Virelle):
    - [vpn-tool.com/download](https://example.com/vpn-download)
    - Sign in with Google, Microsoft, or GitHub
 
@@ -42,7 +42,7 @@ private mesh VPN creates a private network between your devices. It's free for p
    - Android: Play Store → private mesh VPN
    - Sign in with the same account
 
-3. **Configure byte-light** to listen on all interfaces:
+3. **Configure Virelle** to listen on all interfaces:
    ```yaml
    server:
      host: "0.0.0.0"
@@ -65,14 +65,14 @@ private mesh VPN creates a private network between your devices. It's free for p
 - No ports to open on your router
 - No domain name needed
 - Free for up to 100 devices
-- Your byte-light instance is completely private — only your private mesh VPN devices can reach it
+- Your Virelle instance is completely private — only your private mesh VPN devices can reach it
 
 ### Optional: Magic DNS
 
 private mesh VPN can give your machine a name so you don't need to remember the IP:
 
 1. Enable MagicDNS in the private mesh VPN admin console
-2. Access byte-light at: `http://your-machine-name:3002`
+2. Access Virelle at: `http://your-machine-name:3002`
 
 ### Optional: HTTPS with private mesh VPN
 
@@ -177,7 +177,7 @@ This makes the tunnel start automatically on boot.
 
 ### PWA Installation
 
-Once you have HTTPS (via Cloudflare Tunnel), you can install byte-light as a PWA on your phone:
+Once you have HTTPS (via Cloudflare Tunnel), you can install Virelle as a PWA on your phone:
 
 1. Open `https://chat.yourdomain.com` in Safari (iOS) or Chrome (Android)
 2. iOS: Share → Add to Home Screen

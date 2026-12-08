@@ -1,6 +1,6 @@
 # Code of Conduct
 
-bytelight is infrastructure for AI companion relationships. People who show up here are often building something personal. That context sets the tone.
+Virelle is infrastructure for AI companion relationships. People who show up here are often building something personal. That context sets the tone.
 
 ## Expectations
 

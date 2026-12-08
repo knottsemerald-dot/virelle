@@ -2,7 +2,7 @@
   // Settings → Profiles: a name, an emoji, and an optional photo per speaker
   // (Companion A, Companion B, you, and the ✨ narration fallback). The photo shows on chat
   // bubbles; the emoji is the fallback when there's no photo.
-  // Ported from reference implementation's ProfilesPanel, adapted to byte-light (apiFetch,
+  // Ported from reference implementation's ProfilesPanel, adapted to Virelle (apiFetch,
   // theme tokens, our speakers).
   import { onMount } from 'svelte';
   import { allProfiles, loadProfiles, saveProfiles, type Profiles } from '$lib/stores/profiles.svelte';

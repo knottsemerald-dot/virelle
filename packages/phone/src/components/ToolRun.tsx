@@ -10,6 +10,8 @@ import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
 import { humanizeToolName, toolFamily, FAMILY_LABELS, type ToolFamily } from '../lib/tool-names';
 import { formatToolOutput, type ToolSegment } from '../lib/tool-runs';
+import { deskToolName, toolTally } from '../lib/tool-desk';
+import { deskOn } from './mind/parts';
 
 const FAMILY_ACCENT: Record<ToolFamily, string> = {
   memory: '#a78bfa',   // violet
@@ -59,7 +61,12 @@ interface ToolRunProps {
   live?: boolean;
 }
 
-export function ToolRun({ tools, themeConfig, themeMode, live = false }: ToolRunProps) {
+/** The Desktop look draws its own tools.log; the old look keeps the glass pill. */
+export function ToolRun(props: ToolRunProps) {
+  return deskOn() ? <DeskToolRun tools={props.tools} live={props.live} /> : <PlainToolRun {...props} />;
+}
+
+function PlainToolRun({ tools, themeConfig, themeMode, live = false }: ToolRunProps) {
   const colors = themeConfig[themeMode];
   const [open, setOpen] = useState(false);
   // Keyed by position in the run, not toolId: ids can arrive empty, and a
@@ -137,6 +144,89 @@ export function ToolRun({ tools, themeConfig, themeMode, live = false }: ToolRun
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Desktop look (her design, 2026-12-08) ───────────────────────────────────
+// Closed: a crooked file tab with one ink stamp per kind of tool and a lamp
+// that blinks while a call is still running. Open: a tools.log window with a
+// tally strip, one row per call with a done / working / error tag, and each
+// row opening into "what I sent" and "what came back" slips.
+
+export function DeskStamp({ family }: { family: ToolFamily }) {
+  return (
+    <span className={`dk-tstamp dk-tstamp-${family}`} aria-label={FAMILY_LABELS[family]}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {family === 'memory' && <><path d="M12 5c-1-1.4-3.6-1.2-4.4.4-1.7-.2-3 1.2-2.7 2.8-1.3.9-1.2 2.8 0 3.6-.3 1.7 1.1 3 2.8 2.8.8 1.4 3.1 1.6 4.3.4V5z" /><path d="M12 5c1-1.4 3.6-1.2 4.4.4 1.7-.2 3 1.2 2.7 2.8 1.3.9 1.2 2.8 0 3.6.3 1.7-1.1 3-2.8 2.8-.8 1.4-3.1 1.6-4.3.4" /></>}
+        {family === 'comms' && <path d="M5 6h14v9H11l-4 3v-3H5z" />}
+        {family === 'creation' && <path d="M16 4l4 4L9 19H5v-4z" />}
+        {family === 'system' && <><path d="M4 6l5 5-5 5" /><path d="M12 18h8" /></>}
+      </svg>
+    </span>
+  );
+}
+
+export function DeskToolRun({ tools, live = false }: { tools: ToolSegment[]; live?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [openTools, setOpenTools] = useState<Set<number>>(new Set());
+  const tally = toolTally(tools, live);
+  const families = [...new Set(tools.map((t) => toolFamily(t.toolName)))];
+  const isRunning = (t: ToolSegment) => live && !t.isError && t.output === undefined;
+  const toggleTool = (i: number) => setOpenTools((prev) => { const next = new Set(prev); if (next.has(i)) next.delete(i); else next.add(i); return next; });
+  const count = `${tools.length} tool${tools.length !== 1 ? 's' : ''}`;
+
+  if (!open) {
+    return (
+      <button type="button" className="dk-ttab" aria-expanded={false} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        <span className="dk-tstamps">{families.map((f) => <DeskStamp key={f} family={f} />)}</span>
+        <span>{count}</span>
+        {tally.running > 0 && <span className="dk-tlamp dk-tlamp-go" aria-label="running" />}
+        {tally.errors > 0 && <span className="dk-tlamp dk-tlamp-err" aria-label={`${tally.errors} error${tally.errors !== 1 ? 's' : ''}`} />}
+        <span aria-hidden>▸</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="dk-tlog" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="dk-tlog-bar" aria-expanded onClick={() => setOpen(false)}>
+        <span className="dk-tlog-t">tools.log</span><small>{tools.length} call{tools.length !== 1 ? 's' : ''}</small><span aria-hidden>▴</span>
+      </button>
+      <div className="dk-tsum">
+        {tally.done > 0 && <span className="dk-ttag dk-ttag-ok">{tally.done} done</span>}
+        {tally.running > 0 && <span className="dk-ttag dk-ttag-run">{tally.running} running</span>}
+        {tally.errors > 0 && <span className="dk-ttag dk-ttag-err">{tally.errors} error{tally.errors !== 1 ? 's' : ''}</span>}
+        <span className="dk-tsp" />
+        <span className="dk-tmeter" aria-hidden>{tools.slice(0, 12).map((t, i) => <i key={i} className={t.isError ? 'e' : isRunning(t) ? '' : 'l'} />)}</span>
+      </div>
+      {tools.map((t, i) => {
+        const family = toolFamily(t.toolName);
+        const expanded = openTools.has(i);
+        const openable = Boolean(t.input || t.output);
+        return (
+          <div key={i} className="dk-trow-wrap">
+            <button type="button" className="dk-trow" disabled={!openable} aria-expanded={openable ? expanded : undefined} onClick={() => { if (openable) toggleTool(i); }}>
+              <DeskStamp family={family} />
+              <b>{deskToolName(t.toolName)}</b>
+              <span className="dk-tdesc">{t.input ?? ''}</span>
+              {t.isError ? <span className="dk-ttag dk-ttag-err">error</span>
+                : isRunning(t) ? <span className="dk-ttag dk-ttag-run">working</span>
+                : t.output !== undefined ? <span className="dk-ttag dk-ttag-ok">done</span> : null}
+              {openable && <span aria-hidden className="dk-tchev">{expanded ? '⌄' : '›'}</span>}
+            </button>
+            {expanded && openable && (
+              <div className="dk-topen">
+                <div className="dk-twire">{humanizeToolName(t.toolName)}{humanizeToolName(t.toolName) !== t.toolName ? ` · ${t.toolName}` : ''}</div>
+                {t.input && <div className="dk-tslip"><h6>what I sent</h6><pre>{t.input}</pre></div>}
+                {t.output
+                  ? <div className="dk-tslip dk-tslip-out"><h6>what came back</h6><pre>{formatToolOutput(t.output)}</pre></div>
+                  : isRunning(t) && <div className="dk-twire">still working…</div>}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -67,7 +67,7 @@ public class PocketVoiceService extends Service {
     private PocketVoiceOverlay overlay;
 
     /**
-     * The dock is Bytelight's stand-in while Bytelight is off screen, so it follows the
+     * The dock is Virelle's stand-in while Virelle is off screen, so it follows the
      * activity rather than the call. Kept static because the signal arrives from
      * MainActivity's lifecycle, which may fire before or after this service.
      */
@@ -214,7 +214,7 @@ public class PocketVoiceService extends Service {
                 enterForeground(plainNotification());
             } catch (RuntimeException secondError) {
                 // A vendor-specific notification or foreground-service
-                // rejection must never take Bytelight's whole process down with
+                // rejection must never take Virelle's whole process down with
                 // it. The bridge receives the stopped state and the ordinary
                 // room stays alive.
                 BytelightCrashReporter.breadcrumb("voice.foreground refused #2: " + secondError.getClass().getSimpleName());
@@ -226,7 +226,7 @@ public class PocketVoiceService extends Service {
                 // startForegroundService() is a promise: go foreground within a
                 // few seconds or the platform kills the whole app for breaking
                 // it. Bowing out quietly still breaks it — which is how a
-                // refused call notification became Bytelight vanishing five seconds
+                // refused call notification became Virelle vanishing five seconds
                 // later, with the crash landing far from its cause.
                 keepForegroundPromise();
                 stopSelf(startId);
@@ -269,7 +269,7 @@ public class PocketVoiceService extends Service {
         return START_NOT_STICKY;
     }
 
-    /** Raise or drop the floating dock to match whether Bytelight is on screen. */
+    /** Raise or drop the floating dock to match whether Virelle is on screen. */
     private void syncOverlay() {
         if (overlay == null) return;
         try {
@@ -426,7 +426,7 @@ public class PocketVoiceService extends Service {
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "End", endIntent);
 
         // Bubble support is an enhancement over the foreground call, never a
-        // reason for the call—or Bytelight itself—to crash. Android requires a
+        // reason for the call—or Virelle itself—to crash. Android requires a
         // published shortcut with an action-bearing intent and a mutable,
         // explicit PendingIntent so the system can apply Bubble task flags.
         if (!bubbleUnavailable) {

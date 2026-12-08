@@ -18,6 +18,11 @@ import {
   type ProviderDot,
 } from './provider-status';
 import { manualCodeError, type CodexStatus } from './engine-status';
+import { createPortal } from 'react-dom';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskSwitch } from './DesktopLookCard';
+import { DeskAsk } from './cc/CcDeskBits';
+import { Fold, Pass, SockRow, DeskWait, type SockState } from './IntegrationsDeskBits';
 
 interface ProvidersAppProps {
   onClose: () => void;
@@ -70,6 +75,10 @@ export function ProvidersApp({ onClose, themeConfig, themeMode, embedded }: Prov
   // Logging out deletes the stored credentials, so it asks first.
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Desktop look: which socket is unfolded, and the SAVE slot in integrations.exe.
+  const [openSock, setOpenSock] = useState<string | null>(null);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setMenuSlot(document.getElementById('dk-ig-menu')); }, [loading]);
 
   async function loadProviders() {
     try {
@@ -385,6 +394,121 @@ export function ProvidersApp({ onClose, themeConfig, themeMode, embedded }: Prov
     );
   }
 
+
+  if (deskLookOn()) {
+    const sockState = (dot: ProviderDot): SockState => (dot === 'connected' ? 'on' : dot === 'needs-key' ? 'warn' : 'off');
+    const tagPill = (t: 'free' | 'paid') => <span className="dk-pill" data-on={t === 'free' || undefined}>{t === 'free' ? 'free tier' : 'credits'}</span>;
+    const checkRow = (provider: string, run: () => void, off?: boolean) => (
+      <div className="dk-lrow">
+        <button type="button" className="dk-jbtn" disabled={off || checks[provider]?.kind === 'checking'} onClick={run}>{checks[provider]?.kind === 'checking' ? 'checking…' : 'CHECK ▸'}</button>
+        {checkNote(provider) && <span className="dk-ig-grow" role="status">{checkNote(provider)}</span>}
+      </div>
+    );
+    const foot = (id: string, name: string) => <div className="dk-wk-foot"><Fold open={openSock === id} label={name} onClick={() => setOpenSock(openSock === id ? null : id)} /></div>;
+    const saveBtn = <button type="button" className="dk-lbig" disabled={saving} onClick={saveProviders}>{saving ? 'saving…' : 'SAVE ▸'}</button>;
+    const pasteBack = (
+      <>
+        {(codexInFlight || codex?.loginSession?.url) && (
+          <div className="dk-lrow">
+            {codexInFlight && <button type="button" className="dk-jbtn" disabled={codexBusy} onClick={codexCancel}>cancel login</button>}
+            {codex?.loginSession?.url && <a className="dk-jbtn" href={codex.loginSession.url} target="_blank" rel="noopener noreferrer">reopen the page ▸</a>}
+          </div>
+        )}
+        <p className="dk-ig-note">Page didn't load? That's normal on a server. Copy the whole address from the top of that page and paste it here.</p>
+        <div className="dk-lrow">
+          <input className="dk-lfield" type="text" placeholder="paste the whole address (or just the code)" aria-label="Login address or code" value={manualCode} onChange={(e) => setManualCode(e.target.value)} />
+          <button type="button" className="dk-lbig" disabled={codexBusy || !manualCode.trim()} onClick={codexManualCode}>SUBMIT</button>
+        </div>
+      </>
+    );
+    const zaiOn = !!modelsStatus?.zai?.configured;
+    return (
+      <AppShell embedded={embedded} title="Providers" icon={Plug} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+        {menuSlot && !loading && createPortal(saveBtn, menuSlot)}
+
+        <DeskWin title="codex.pass" slot={3} right={codexViaCli ? 'borrowed' : codexLoggedIn ? 'ChatGPT sign-in' : codexInFlight ? 'signing in…' : 'not signed in'}>
+          {codexViaCli ? (
+            <>
+              <Pass lamp="on" title="Codex" sub="Borrowing the login from the server's own Codex. It already works." />
+              {!codexInFlight && <div className="dk-lrow dk-ig-bigrow"><button type="button" className="dk-jbtn" disabled={codexBusy} onClick={codexLogin}>{codexBusy ? 'opening…' : 'sign the house in on its own ▸'}</button></div>}
+              {codexInFlight && pasteBack}
+            </>
+          ) : codexLoggedIn ? (
+            <Pass lamp="on" title="Codex" sub="Signed in. The house has its own login.">
+              <button type="button" className="dk-jbtn" disabled={codexBusy} onClick={() => setConfirmingLogout(true)}>log out</button>
+            </Pass>
+          ) : (
+            <>
+              <Pass lamp={codexInFlight ? 'wait' : 'off'} title="Codex" sub={codexInFlight ? 'Waiting for you to finish in the browser.' : 'Nobody is signed in.'} />
+              {!codexInFlight && <div className="dk-lrow dk-ig-bigrow"><button type="button" className="dk-lbig" disabled={codexBusy} onClick={codexLogin}>{codexBusy ? 'OPENING…' : 'LOG IN WITH CHATGPT ▸'}</button></div>}
+              {pasteBack}
+            </>
+          )}
+          {codexError && <p className="dk-ig-note" data-bad="" role="alert">{codexError}</p>}
+          {codex?.loginSession?.error && <p className="dk-ig-note" data-bad="" role="alert">{codex.loginSession.error}</p>}
+        </DeskWin>
+
+        <DeskWin title="sockets/" slot={2} right={`${API_PROVIDERS.length + 2} engines`}>
+          {loading ? <DeskWait what="the sockets" /> : (
+            <>
+              <p className="dk-bline">Put a key in a socket and that engine's models show up in the model picker.</p>
+
+              {(() => { const cs = providerCardStatus('ollama', modelsStatus, { ollama: ollamaReach, openai: openaiReach }, ollamaUrl); return (
+                <SockRow state={sockState(cs.dot)} name="Ollama" sub={cs.text}>{tagPill('free')}</SockRow>
+              ); })()}
+              {openSock === 'ollama' && (
+                <div className="dk-wk-open">
+                  <div className="dk-lrow"><span className="dk-ig-grow">Switched on<small>Its models stay hidden until this is on.</small></span><DeskSwitch on={ollamaEnabled} onChange={setOllamaEnabled} label="Ollama enabled" /></div>
+                  <label className="dk-lrow"><span className="dk-ig-lab">address</span><input className="dk-lfield" type="text" placeholder="http://localhost:11434 or https://ollama.com" value={ollamaUrl} onChange={(e) => setOllamaUrl(e.target.value)} /></label>
+                  <label className="dk-lrow"><span className="dk-ig-lab">key</span><SecretInput className="dk-lfield" placeholder="optional, for Ollama Cloud" value={ollamaKey} onChange={(e) => setOllamaKey(e.target.value)} /></label>
+                  {checkRow('ollama', () => void runCheck({ provider: 'ollama', baseUrl: ollamaUrl, apiKey: ollamaKey }), !ollamaUrl.trim())}
+                </div>
+              )}
+              {foot('ollama', 'Ollama')}
+
+              <SockRow state={zaiOn ? 'on' : 'off'} name="Z.ai GLM Coding Plan" sub={zaiOn ? 'connected · GLM-5.4 · 1M' : 'disabled · add Coding Plan key'}>{tagPill('paid')}</SockRow>
+              {openSock === 'zai' && (
+                <div className="dk-wk-open">
+                  <label className="dk-lrow"><span className="dk-ig-lab">key</span><SecretInput className="dk-lfield" placeholder="paste the key from Plan Overview" value={zaiKey} onChange={(e) => setZaiKey(e.target.value)} /></label>
+                  <p className="dk-ig-note">Z.ai Personal Coding Plan, under Plan Overview. Kept in the house's encrypted vault.</p>
+                </div>
+              )}
+              {foot('zai', 'Z.ai GLM Coding Plan')}
+
+              {API_PROVIDERS.map((prov) => {
+                const cs = providerCardStatus(prov.key, modelsStatus, { ollama: ollamaReach, openai: openaiReach }, ollamaUrl);
+                const canCheck = prov.key === 'openai' || prov.key === 'openrouter' || prov.key === 'groq' || prov.key === 'xai';
+                return (
+                  <React.Fragment key={prov.key}>
+                    <SockRow state={sockState(cs.dot)} name={prov.name} sub={cs.text}>{tagPill(prov.tag)}</SockRow>
+                    {openSock === prov.key && (
+                      <div className="dk-wk-open">
+                        {prov.key === 'openai' && <div className="dk-lrow"><span className="dk-ig-grow">Switched on<small>Needs a key and this switch.</small></span><DeskSwitch on={openaiEnabled} onChange={setOpenaiEnabled} label="OpenAI enabled" /></div>}
+                        <label className="dk-lrow"><span className="dk-ig-lab">key</span><SecretInput className="dk-lfield" placeholder={prov.placeholder} value={keys[prov.key] || ''} onChange={(e) => setKeys((k) => ({ ...k, [prov.key]: e.target.value }))} /></label>
+                        {prov.key === 'openai' && <label className="dk-lrow"><span className="dk-ig-lab">address</span><input className="dk-lfield" value={openaiUrl} onChange={(e) => setOpenaiUrl(e.target.value)} /></label>}
+                        {canCheck && checkRow(prov.key, () => void runCheck(prov.key === 'openai'
+                          ? { provider: 'openai', baseUrl: openaiUrl, apiKey: keys.openai || '' }
+                          : { provider: prov.key, apiKey: keys[prov.key] || '' }), prov.key === 'openai' && !openaiUrl.trim())}
+                        <p className="dk-ig-note">{prov.hint}</p>
+                      </div>
+                    )}
+                    {foot(prov.key, prov.name)}
+                  </React.Fragment>
+                );
+              })}
+
+              {error && <p className="dk-ig-note" data-bad="" role="alert">{error}</p>}
+              <div className="dk-ltools"><span role="status">{message ?? ''}</span>{saveBtn}</div>
+            </>
+          )}
+        </DeskWin>
+
+        {confirmingLogout && (
+          <DeskAsk title="Log out of Codex?" detail="This deletes the stored sign-in. You'd reconnect ChatGPT to get Codex back." yes="LOG OUT" onYes={() => void codexLogout()} onNo={() => setConfirmingLogout(false)} />
+        )}
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell embedded={embedded} title="Providers" icon={Plug} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>

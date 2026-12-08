@@ -7,7 +7,7 @@
 // 3. Weekly reflections — Sunday night cron
 // 4. Real-time sidenotes — mid-conversation asides (expensive, opt-in)
 //
-// byte-light wires layer 1 (agent.ts, at the compaction boundary) and the
+// Virelle wires layer 1 (agent.ts, at the compaction boundary) and the
 // startup initializer. Layers 2-4 are ported whole but nothing calls them yet,
 // so nothing new rings until the owner asks for it.
 
@@ -27,7 +27,7 @@ interface HandoffContext {
 }
 
 export function postCompactionHandoff(ctx: HandoffContext): void {
-  // byte-light: off until the operator turns it on (setting `treehouse.handoffs`).
+  // Virelle: off until the operator turns it on (setting `treehouse.handoffs`).
   // Aerie posts on every compaction in every thread, and each post would
   // reach her phone as a companion notification.
   if (!getConfigBool('treehouse.handoffs', false)) return;

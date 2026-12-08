@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
+import { DeskMeter, DeskWin } from './DeskBits';
 
 interface VoiceUsage {
   tier: string;
@@ -15,6 +16,7 @@ interface VoiceUsage {
 interface VoiceUsageMeterProps {
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  desk?: boolean;
 }
 
 function formatReset(iso: string): string {
@@ -32,7 +34,7 @@ function formatReset(iso: string): string {
 // endpoint behind the user_read key permission). Renders a muted note
 // instead of disappearing when the backend can't reach ElevenLabs, so a
 // missing permission is visible rather than a silent gap.
-export function VoiceUsageMeter({ themeConfig, themeMode }: VoiceUsageMeterProps) {
+export function VoiceUsageMeter({ themeConfig, themeMode, desk = false }: VoiceUsageMeterProps) {
   const colors = themeConfig[themeMode];
   const [usage, setUsage] = useState<VoiceUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +77,20 @@ export function VoiceUsageMeter({ themeConfig, themeMode }: VoiceUsageMeterProps
     })();
     return () => { cancelled = true; };
   }, []);
+
+  if (desk) {
+    return (
+      <DeskWin title="voice.meter" right={usage && usage.tier !== 'unknown' ? `${usage.tier} tier` : 'elevenlabs'} slot={5}>
+        {usage ? (
+          <div className="dk-limit">
+            <div className="dk-limit-top"><span>voice credits</span><b>{Math.round(usage.usedPercent)}% used</b></div>
+            <DeskMeter percent={usage.usedPercent} label={`Voice credits ${Math.round(usage.usedPercent)} percent used`} />
+            <small>{usage.characterCount.toLocaleString()} of {usage.characterLimit.toLocaleString()} · {usage.remaining.toLocaleString()} left{usage.nextResetAt ? ` · resets ${formatReset(usage.nextResetAt)}` : ''}</small>
+          </div>
+        ) : <p className="dk-bline dk-bquiet">{error || 'loading…'}</p>}
+      </DeskWin>
+    );
+  }
 
   return (
     <div data-appearance-card="" className={cn('rounded-2xl border p-3 mb-3', colors.panelBg, colors.panelBorder)}>

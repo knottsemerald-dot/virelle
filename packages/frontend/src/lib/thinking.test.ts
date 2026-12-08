@@ -1,5 +1,5 @@
 // Unit tests for the thought-card text normalization suite (Slice 5).
-// Ported/adapted from reference implementation thought-normalization design onto byte-light's
+// Ported/adapted from reference implementation thought-normalization design onto Virelle's
 // segment shape ({ content, summary?, kind?: 'authored' | 'provider' |
 // 'system' }).
 //

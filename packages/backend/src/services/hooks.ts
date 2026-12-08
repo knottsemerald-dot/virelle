@@ -880,6 +880,16 @@ if (h.digest) {
     parts.push({ label: 'Promises', content: intentionsContext(userName, config.identity.timezone) });
   } catch {}
 
+  // Quests: one line about today's quests, so we know today's room and what is
+  // open without asking (her yes, 2026-12-07). Her own rooms only, like Notes.
+  try {
+    if (notesRideAlong({ platform: ctx.platform, audience: ctx.audience })) {
+      const { lifeQuestStoreFor, questContextLine } = await import('./life-quests.js');
+      const { getDb } = await import('./db.js');
+      parts.push({ label: 'Quests', content: questContextLine(lifeQuestStoreFor(getDb()).state()) });
+    }
+  } catch {}
+
   // Life API status + mood history — fetch in parallel if configured (or CC enabled)
   if (config.integrations.life_api_url || config.command_center.enabled) {
     const [lifeStatus, moodHistory] = await Promise.all([
@@ -1131,7 +1141,7 @@ if (h.digest) {
       `    ${SC} discord send "message" --channel CHANNEL_ID`,
       `    ${SC} discord send_voice "text" --channel CHANNEL_ID`,
       `    ${SC} discord send_voice "text" --voice companion-a --channel CHANNEL_ID`,
-      '  byte-light:',
+      '  Virelle:',
       `    ${SC} voice "text with [tone tags]"`,
       `    ${SC} voice "text" --voice companion-a`,
       `    ${SC} voice "**Companion A:** line\\n\\n**Companion B:** line"  # auto-splits when both marked`,

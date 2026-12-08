@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ScanSearch } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { motion } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
 import { ThemeConfig } from '../lib/theme';
 import { apiFetch } from '../bytelight';
 
@@ -264,7 +266,7 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
           <span className="collapse-label">{label}</span>
           <span className="collapse-right">
             {collapsed && <span className="collapse-summary">{summaryLine(content)}</span>}
-            <span className="collapse-chevron">{collapsed ? '▶' : '▼'}</span>
+            <span className="collapse-chevron">{collapsed ? '▸' : '▾'}</span>
           </span>
         </button>
         {!collapsed && <pre className="code-block small">{content}</pre>}
@@ -272,8 +274,8 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
     );
   }
 
-  return (
-    <AppShell title="X-Ray" icon={ScanSearch} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+  const deskShell = React.useContext(DeskShellContext);
+  const panel = (
       <div className="xray-panel">
         <nav className="xray-nav">
           {(['identity', 'memory', 'wakes', 'context', 'hooks', 'activity'] as Section[]).map((s) => (
@@ -339,7 +341,7 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
                       <div key={file.name} className="memory-item">
                         <button className="memory-header" onClick={() => setExpandedMemory(expandedMemory === file.name ? null : file.name)}>
                           <span className="memory-name">{file.name}</span>
-                          <span className="memory-toggle">{expandedMemory === file.name ? '▼' : '▶'}</span>
+                          <span className="memory-toggle">{expandedMemory === file.name ? '▾' : '▸'}</span>
                         </button>
                         {expandedMemory === file.name && (
                           <div className="memory-content">
@@ -356,7 +358,7 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
                   <h3 className="section-title">Repo / Plugin Memory</h3>
                   <span className="section-path">{memoryDir}</span>
                 </div>
-                <p className="description">These are ByteLight's checked-out skills and plugin memory files. They are separate from native Claude memory.</p>
+                <p className="description">These are Virelle's checked-out skills and plugin memory files. They are separate from native Claude memory.</p>
                 {memoryIndex && (
                   <div className="memory-index">
                     <h4>MEMORY.md Index</h4>
@@ -367,7 +369,7 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
                   <div key={file.name} className="memory-item">
                     <button className="memory-header" onClick={() => setExpandedMemory(expandedMemory === `repo:${file.name}` ? null : `repo:${file.name}`)}>
                       <span className="memory-name">{file.name}</span>
-                      <span className="memory-toggle">{expandedMemory === `repo:${file.name}` ? '▼' : '▶'}</span>
+                      <span className="memory-toggle">{expandedMemory === `repo:${file.name}` ? '▾' : '▸'}</span>
                     </button>
                     {expandedMemory === `repo:${file.name}` && (
                       <div className="memory-content">
@@ -505,7 +507,7 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
                           </span>
                           <span className="hook-head-right">
                             <span className="hook-summary">{conditionSummary(trigger.conditions)}</span>
-                            <span className="memory-toggle">{expandedTrigger === trigger.id ? '▼' : '▶'}</span>
+                            <span className="memory-toggle">{expandedTrigger === trigger.id ? '▾' : '▸'}</span>
                           </span>
                         </button>
                         {expandedTrigger === trigger.id && (
@@ -585,7 +587,7 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
                               </span>
                               <span className="audit-meta-right">
                                 <span className="audit-time">{relativeTime(entry.created_at)}</span>
-                                <span className="memory-toggle">{expandedAudit === entry.id ? '▼' : '▶'}</span>
+                                <span className="memory-toggle">{expandedAudit === entry.id ? '▾' : '▸'}</span>
                               </span>
                             </button>
                             {expandedAudit === entry.id && (
@@ -625,6 +627,49 @@ export function XRayApp({ onClose, themeConfig, themeMode }: XRayAppProps) {
           </>
         )}
       </div>
+  );
+
+  if (deskShell) {
+    const about: Record<Section, string> = {
+      identity: 'The instructions we wake up with.',
+      memory: 'What we keep on file between sittings.',
+      wakes: 'What we are told when the house wakes us on its own.',
+      context: 'Everything handed to us at the start of a turn.',
+      hooks: 'The one-time and repeating triggers we have set.',
+      activity: 'Every tool we have used, newest first.',
+    };
+    return (
+      <motion.div
+        className="dk dk-quests dk-xray absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <div className="dk-qtabs dk-xr-tabs" role="tablist" aria-label="X-Ray section">
+            {(['identity', 'memory', 'wakes', 'context', 'hooks', 'activity'] as Section[]).map((s) => (
+              <button key={s} type="button" role="tab" aria-selected={activeSection === s} className="dk-thread-tab" data-on={activeSection === s} onClick={() => setActiveSection(s)}>{s}</button>
+            ))}
+          </div>
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from X-Ray" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">x_ray.exe</span>
+              <span className="dk-apps-count">{loading ? 'looking…' : activeSection}</span>
+            </div>
+            <p className="dk-bline dk-lb-fine">{about[activeSection]}</p>
+          </section>
+          {panel}
+        </div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
+
+  return (
+    <AppShell title="X-Ray" icon={ScanSearch} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+      {panel}
     </AppShell>
   );
 }

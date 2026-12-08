@@ -19,7 +19,7 @@
  * No tools, no MCP servers, one turn, a neutral working directory. This lane
  * reads a conversation and returns JSON; it has no business touching the disk.
 
- * Ported from Aerie. byte-light adaptation: `tools: []` added (see below).
+ * Ported from Aerie. Virelle adaptation: `tools: []` added (see below).
  */
 
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
@@ -56,9 +56,9 @@ export function archivistSdkOptions(model: string, systemPrompt: string, abortCo
     permissionMode: 'bypassPermissions',
     maxTurns: 1,
     // A text job. Handing it tools is how a memory sweep ends up editing files.
-    // byte-light adaptation: `tools: []` removes the built-in tools outright.
+    // Virelle adaptation: `tools: []` removes the built-in tools outright.
     // `allowedTools` is only an auto-approve list, and with bypassPermissions
-    // an empty one would not stop a tool call; byte-light's previous Archivist
+    // an empty one would not stop a tool call; Virelle's previous Archivist
     // passed `tools: []` and this keeps that guarantee.
     tools: [],
     allowedTools: [],

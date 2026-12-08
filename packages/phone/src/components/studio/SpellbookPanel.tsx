@@ -13,7 +13,7 @@
 //
 // Backend: packages/backend/src/routes/spellbook.ts.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft, BookOpen, Copy, ImagePlus, Loader2, Palette, Plus, Repeat, Search, Share2, Shuffle, Sparkles, Trash2, Users, Wand2,
   Download,
@@ -32,6 +32,8 @@ import {
 } from './spellbook/shared';
 import { SpellbookLooks } from './spellbook/SpellbookLooks';
 import { SpellbookVaults } from './spellbook/SpellbookVaults';
+import { DeskShellContext } from '../DeskChrome';
+import { DeskWin } from '../DeskBits';
 
 interface Result { spell: Spell; prompt: string; promptNoNames: string; cast: string[]; jobId: string }
 type Stage = 'idle' | 'reading' | 'casting' | 'done' | 'failed';
@@ -49,6 +51,7 @@ interface SpellbookPanelProps {
 }
 
 export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }: SpellbookPanelProps) {
+  const desk = Boolean(useContext(DeskShellContext));
   const [view, setView] = useState<View>(openLooks ? 'looks' : 'wall');
   const [drawers, setDrawers] = useState<RefDrawer[]>([]);
   const [looks, setLooks] = useState<Look[]>([]);
@@ -293,7 +296,8 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   if (view === 'looks') {
     return (
       <>
-        <SpellbookLooks colors={colors} accentStyle={accentStyle} looks={looks} startWith={looksStart}
+        {desk && topSlot}
+        <SpellbookLooks desk={desk} colors={colors} accentStyle={accentStyle} looks={looks} startWith={looksStart}
           onBack={() => { setLooksStart(null); setView(castSpell || file ? 'cast' : 'wall'); }}
           onChanged={setLooks} onNote={setNote} />
         {toast}
@@ -303,13 +307,51 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   if (view === 'vaults') {
     return (
       <>
-        <SpellbookVaults colors={colors} accentStyle={accentStyle} onBack={() => setView('wall')} onImported={() => setStale(true)} onNote={setNote} />
+        {desk && topSlot}
+        <SpellbookVaults desk={desk} colors={colors} accentStyle={accentStyle} onBack={() => setView('wall')} onImported={() => setStale(true)} onNote={setNote} />
         {toast}
       </>
     );
   }
 
   // ─── The wall ─────────────────────────────────────────────────
+  if (desk && view === 'wall') {
+    return (
+      <div className="bytelight-app-body dk-spellbook dk-apps-scroll min-h-0 flex-1 overflow-y-auto p-3 pb-32">
+        {topSlot}
+        <div className="dk-qtabs" role="tablist" aria-label="Spellbook sections">
+          <button type="button" data-on="true">wall</button>
+          <button type="button" onClick={() => { setLooksStart(null); setView('looks'); }}>looks</button>
+          <button type="button" onClick={() => setView('vaults')}>vaults</button>
+        </div>
+        <DeskWin title="spellbook/" right={<span>{counts.all} spells</span>} className="dk-spbook">
+          <div className="dk-spmenu">
+            {FILTERS.map((f) => <button key={f.value} type="button" data-on={filter === f.value} onClick={() => setFilter(f.value)}>{f.label} <small>{counts[f.value]}</small></button>)}
+          </div>
+          <label className="dk-spsearch"><Search className="dk-inl" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="search spells, tags, credits..." /></label>
+          {tags.length > 0 && <div className="dk-spchips"><button type="button" data-on={!tag} onClick={() => setTag('')}>all tags</button>{tags.slice(0, 30).map((t) => <button key={t.tag} type="button" data-on={tag.toLowerCase() === t.tag.toLowerCase()} onClick={() => setTag(tag.toLowerCase() === t.tag.toLowerCase() ? '' : t.tag)}>{t.tag}</button>)}</div>}
+        </DeskWin>
+        {queue.length > 0 && <DeskWin title="render_queue.txt" right={<span>{queue.length} waiting</span>} tilt={-1} className="dk-spqueue"><Loader2 className="dk-inl animate-spin" /> They pin themselves to the wall when they finish.</DeskWin>}
+        {!loaded ? <DeskWin title="opening.txt">Opening the book...</DeskWin> : spells.length === 0 ? <DeskWin title="empty.txt" tilt={1}>{counts.all ? 'Nothing matches that.' : 'No spells yet. Drop a picture, or bring a vault in.'}</DeskWin> : (
+          <div className="dk-spgrid">
+            {spells.map((s, i) => s.cover ? (
+              <button key={s.id} type="button" onClick={() => openSpellPage(s)} className="dk-spcard" data-tilt={i % 7 === 1 ? 'left' : i % 7 === 5 ? 'right' : undefined}>
+                <img src={thumbSrc(s.cover, 480)} alt={s.title} loading="lazy" /><b>{s.title}</b><small>{s.credit ?? (s.renderCount > 1 ? `${s.renderCount} renders` : 'mine')}</small>
+              </button>
+            ) : (
+              <div key={s.id} className="dk-spcard dk-sptext">
+                <button type="button" onClick={() => openSpellPage(s)}><b>{s.title}</b><span>{s.scene}</span></button>
+                <div className="dk-spchips">{s.tags.slice(0, 2).map((t) => <button key={t} type="button" onClick={() => setTag(t)}>{t}</button>)}</div>
+                <button type="button" onClick={() => startRun(s)} className="dk-lbig"><Wand2 className="dk-inl" /> MAKE IT</button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="dk-spactions"><button type="button" onClick={startDrop} className="dk-lbig"><Plus className="dk-inl" /> DROP A PICTURE</button><button type="button" onClick={surprise} className="dk-lbig"><Shuffle className="dk-inl" /> SURPRISE ME</button></div>
+        {hiddenInput}{toast}
+      </div>
+    );
+  }
   if (view === 'wall') {
     return (
       <div className="bytelight-app-body relative flex min-h-0 flex-1 flex-col">
@@ -398,6 +440,29 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   }
 
   // ─── An open spell ────────────────────────────────────────────
+  if (desk && view === 'spell' && openSpell) {
+    const sp = openSpell;
+    const current = renders[shown];
+    const spLook = lookById(sp.look) ?? lookById(defaultLookId);
+    const promptNamed = current?.prompt ?? `${castNames(sp.scene, readLastCast().map(nameFor))}${lookLine(spLook)}`;
+    const promptNoNames = `${sp.scene}${lookLine(spLook)}`;
+    return (
+      <div className="bytelight-app-body dk-spellbook dk-apps-scroll min-h-0 flex-1 overflow-y-auto p-3 pb-32">
+        {topSlot}
+        <div className="dk-spdark">
+          <DeskWin title={`${sp.title.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase() || 'spell'}.spell`} right={<><button type="button" onClick={surprise}>another</button><button type="button" onClick={() => setView('wall')}>close</button></>}>
+            {current ? <img src={current.url} alt={sp.title} className="dk-sphero" /> : sp.sourceUrl ? <img src={sp.sourceUrl} alt="The original inspiration" className="dk-sphero" /> : <div className="dk-spempty">Never made yet.</div>}
+            {renders.length > 1 && <div className="dk-spfilm">{renders.map((r, i) => <button key={r.filename} type="button" data-on={i === shown} onClick={() => setShown(i)}><img src={thumbSrc(r.url, 256)} alt="" /></button>)}</div>}
+            <div className="dk-spmenu"><button type="button" onClick={() => startRun(sp)}>{renders.length ? 'run with...' : 'make it'}</button><button type="button" onClick={() => copy(promptNamed, 'Prompt')}>copy prompt</button><button type="button" onClick={() => copy(promptNoNames, 'Prompt without names')}>copy, no names</button><button type="button" disabled={!current} onClick={() => current && void saveToDevice(current.url, current.filename)}>save image</button><button type="button" disabled={!current} onClick={() => current && share(current.url, sp.title, promptNoNames, sp.credit)}>share card</button></div>
+            <div className="dk-sppaper"><b>prompt.txt</b><p>{promptNamed}</p></div>
+            <div className="dk-sporigin"><b>source.txt</b><span>{sp.origin === 'community' ? 'community' : 'mine'}{sp.credit ? ` · ${sp.credit}` : ''}</span><span>look · {spLook?.name ?? sp.look ?? 'default'}</span><span>{sp.timesCast ? `made ${sp.timesCast} times` : 'not made yet'}</span>{sp.tags.length > 0 && <div className="dk-spchips">{sp.tags.map((t) => <button key={t} type="button" onClick={() => { setTag(t); setView('wall'); }}>{t}</button>)}</div>}</div>
+          </DeskWin>
+        </div>
+        <button type="button" onClick={() => removeSpell(sp)} className="dk-lbig dk-spremove"><Trash2 className="dk-inl" /> TAKE IT OUT OF THE BOOK</button>
+        {toast}
+      </div>
+    );
+  }
   if (view === 'spell' && openSpell) {
     const sp = openSpell;
     const current = renders[shown];
@@ -482,6 +547,27 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
     : running
       ? <span className={cn('line-clamp-[8] px-2 text-left text-[11px] leading-snug', colors.textMuted)}>{castSpell?.scene}</span>
       : <span className="flex flex-col items-center gap-1 px-2"><ImagePlus className="h-5 w-5" />Tap to pick a picture</span>;
+
+  if (desk) {
+    return (
+      <div className="bytelight-app-body dk-spellbook dk-apps-scroll min-h-0 flex-1 overflow-y-auto p-3 pb-32">
+        {topSlot}
+        <div className="dk-qtabs"><button type="button" onClick={() => setView(openSpell && running ? 'spell' : 'wall')}>wall</button><button type="button" data-on="true">cast</button><button type="button" onClick={() => { setLooksStart(null); setView('looks'); }}>looks</button></div>
+        <DeskWin title="cast.cfg" right={<span>{cast.length} / {MAX_CAST}</span>}>
+          <div className="dk-spcast">
+            <button type="button" onClick={() => fileInput.current?.click()} disabled={busy || running} className="dk-spcastpic">{castFrame}</button>
+            <div><b>who is in it</b><div className="dk-spchips">{drawers.map((d) => { const on = cast.includes(d.slug); return <button key={d.slug} type="button" data-on={on} disabled={busy} onClick={() => toggleCast(d.slug)}>{d.label}{on && cast.length > 1 ? ` ${cast.indexOf(d.slug) + 1}` : ''}</button>; })}</div></div>
+          </div>
+          <div className="dk-spsection"><b>look</b><div className="dk-spchips">{looks.map((l) => <button key={l.id} type="button" data-on={(look || defaultLookId) === l.id} disabled={busy} onClick={() => setLook(l.id)}>{l.name}{l.isDefault ? ' · default' : ''}</button>)}<button type="button" onClick={() => { setLooksStart('new'); setView('looks'); }}><Plus className="dk-inl" /> new look</button></div></div>
+          <div className="dk-spsection"><button type="button" onClick={() => setMoreOpen((o) => !o)}>{moreOpen ? 'fold details' : 'credit, link, size'}</button>{moreOpen && <div className="dk-spfields">{!running && <><input value={credit} onChange={(e) => setCredit(e.target.value)} placeholder="credit — who posted it" /><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="link — https://..." /></>}<div className="dk-spchips">{SIZES.map((s) => <button key={s.value} type="button" data-on={size === s.value} onClick={() => setSize(s.value)}>{s.label}</button>)}</div></div>}</div>
+          <button type="button" onClick={go} disabled={!canGo || busy} className="dk-lbig dk-spgo">{stage === 'reading' ? (running ? 'FITTING THE CAST...' : 'READING THE PICTURE...') : running ? (result ? 'MAKE IT AGAIN' : 'MAKE IT') : 'RECAST IT'}</button>
+        </DeskWin>
+        {stage === 'failed' && <DeskWin title="spell_failed.txt" tilt={-1} className="dk-bpop">{failure}</DeskWin>}
+        {result && (stage === 'casting' || stage === 'done') && <DeskWin title="what_came_back.png" tilt={1}>{stage === 'done' && resultUrl ? <img src={resultUrl} alt={result.spell.title} className="dk-spresult" /> : <div className="dk-spempty"><Loader2 className="dk-inl animate-spin" /> Casting {result.cast.map(nameFor).join(' + ')}...</div>}<div className="dk-sppaper"><b>{result.spell.title}</b><p>{result.prompt}</p></div><div className="dk-spmenu"><button type="button" onClick={() => copy(result.prompt, 'Prompt')}>copy prompt</button><button type="button" onClick={() => copy(result.promptNoNames, 'Prompt without names')}>copy, no names</button>{stage === 'done' && <><button type="button" onClick={() => runSpell(result.spell, result.cast, look || defaultLookId)}>again</button><button type="button" onClick={() => void saveToDevice(resultUrl, `${result.spell.title || 'spell'}.png`)}>save image</button></>}</div></DeskWin>}
+        {hiddenInput}{toast}
+      </div>
+    );
+  }
 
   return (
     <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">

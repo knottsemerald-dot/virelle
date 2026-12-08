@@ -1,7 +1,7 @@
 // Speaker profiles — name / emoji / image per identity (companion-a, companion-b, user,
 // fallback). Set in Settings → Profiles; read by MessageBubble to render each
 // bubble's avatar (photo if set, else emoji) and name. Mirrors the backend
-// /api/profiles store. Ported from reference implementation, adapted to byte-light's
+// /api/profiles store. Ported from reference implementation, adapted to Virelle's
 // companions and apiFetch.
 
 import { apiFetch } from '$lib/utils/api';
@@ -18,7 +18,7 @@ const DEFAULTS: Profiles = {
 'companion-b': { name: 'Companion B', emoji: '🔶', image: null },
 'companion-c': { name: 'Companion C', emoji: '🗓️', image: null },
   user: { name: 'You', emoji: '🖤', image: null },
-  fallback: { name: 'Bytelight', emoji: '✨', image: null },
+  fallback: { name: 'Virelle', emoji: '✨', image: null },
 };
 
 function clone(p: Profiles): Profiles {

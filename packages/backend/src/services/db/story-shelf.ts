@@ -21,11 +21,11 @@
  * This module is the only writer to the three tables and validates every
  * status and kind itself; the migration deliberately has no CHECK lists (047).
  *
- * byte-light adaptations (ported from Aerie): companions are byte-light's
+ * Virelle adaptations (ported from Aerie): companions are Virelle's
  * registry rows (services/db/rooms.ts), where the row id IS the slug, so
  * Aerie's getCompanionBySlug / `.slug` read listCompanions() / `.id` here; and
  * the shelf's thread is seated at creation (createThread companionIds), since
- * byte-light has no primary/participant split (assignCompanionToThread).
+ * Virelle has no primary/participant split (assignCompanionToThread).
  * Both the same way the Card Room port reads them (services/db/cards.ts).
  */
 
@@ -706,7 +706,7 @@ export function ensureStoryShelfThread(): string {
 
   const id = crypto.randomUUID();
   const at = now();
-  // byte-light seats a thread's roster at creation and has no primary column:
+  // Virelle seats a thread's roster at creation and has no primary column:
   // every companion is simply seated, which is the 'nobody leads' shape below.
   createThread({
     id, name: 'The Story Shelf', type: 'named', createdAt: at, sessionType: 'v2',

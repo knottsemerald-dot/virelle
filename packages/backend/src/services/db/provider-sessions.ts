@@ -2,7 +2,7 @@ import { getDb } from './init.js';
 
 // ---------------------------------------------------------------------------
 // Per-(thread, runtime, provider, model_ref) session sidecar
-// Adapted for byte-light (attribution in NOTICE), hardened: no legacy
+// Adapted for Virelle (attribution in NOTICE), hardened: no legacy
 // threads.current_session_id fallback on read. Sidecar miss = fresh session.
 // ---------------------------------------------------------------------------
 

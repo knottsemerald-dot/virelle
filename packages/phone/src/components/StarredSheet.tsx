@@ -73,7 +73,7 @@ export function StarredSheet({ onSelect, onClose, themeConfig, themeMode }: Star
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       setCounts((prev) => ({ ...prev, [item.starred_by]: Math.max((prev[item.starred_by] ?? 1) - 1, 0) }));
     } catch (err) {
-      console.error('[Bytelight] Unstar failed:', err);
+      console.error('[Virelle] Unstar failed:', err);
     }
   };
 

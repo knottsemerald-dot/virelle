@@ -1,5 +1,8 @@
 import { PenTool, Eraser, Undo2, Trash2, ImagePlus, Loader2 } from 'lucide-react';
+import { useContext } from 'react';
 import { cn } from '../../lib/utils';
+import { DeskShellContext } from '../DeskChrome';
+import { DeskSlider } from '../DesktopLookCard';
 import type { DrawingCanvasProps } from './types';
 import { ACCENT_TEXT_COLOR_BY_THEME, DRAW_COLORS } from './constants';
 
@@ -24,6 +27,46 @@ export function DrawingCanvas({
   referenceDrawerLabel,
   error,
 }: DrawingCanvasProps) {
+  const desk = useContext(DeskShellContext);
+  if (desk) {
+    return (
+      <section className="dk-win dk-bwin dk-draw" style={{ ['--dk-bar' as string]: 'var(--dk-bar-4)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-4)' }}>
+        <div className="dk-bar"><span className="dk-bar-title">sketch.png</span><span className="dk-apps-count">{drawTool === 'eraser' ? 'eraser' : 'brush'} · {brushSize}px</span></div>
+        <div className="dk-lrow">
+          <span className="dk-lonoff" role="group" aria-label="Tool">
+            <button type="button" data-on={drawTool === 'brush' || undefined} aria-pressed={drawTool === 'brush'} onClick={() => setDrawTool('brush')}><PenTool size={13} className="dk-inl" aria-hidden />brush</button>
+            <button type="button" data-on={drawTool === 'eraser' || undefined} aria-pressed={drawTool === 'eraser'} onClick={() => setDrawTool('eraser')}><Eraser size={13} className="dk-inl" aria-hidden />eraser</button>
+          </span>
+          <span className="dk-draw-end">
+            <button type="button" className="dk-jbtn" onClick={undoDraw} disabled={drawHistory.length <= 1}>undo</button>
+            <button type="button" className="dk-jbtn" onClick={clearCanvas}>clear</button>
+          </span>
+        </div>
+        <div className="dk-lrow dk-draw-colors" role="group" aria-label="Brush color">
+          {DRAW_COLORS.map(c => <button key={c} type="button" className="dk-draw-color" aria-label={`Color ${c}`} aria-pressed={drawColor === c && drawTool === 'brush'} data-on={(drawColor === c && drawTool === 'brush') || undefined} style={{ backgroundColor: c }} onClick={() => { setDrawColor(c); setDrawTool('brush'); }} />)}
+        </div>
+        <div className="dk-lrow"><span className="dk-lkey">size</span><DeskSlider label="Brush size" value={brushSize} min={1} max={30} onChange={setBrushSize} /><em className="dk-draw-num">{brushSize}</em></div>
+        {error && <div className="dk-lerr" role="alert">{error}</div>}
+        <div className="dk-draw-pad">
+          <canvas
+            ref={canvasRef}
+            width={1024}
+            height={1024}
+            onMouseDown={startDrawing}
+            onMouseMove={draw}
+            onMouseUp={stopDrawing}
+            onMouseLeave={stopDrawing}
+            onTouchStart={startDrawing}
+            onTouchMove={draw}
+            onTouchEnd={stopDrawing}
+            style={{ touchAction: 'none' }}
+          />
+        </div>
+        <div className="dk-ltools dk-ltools-top"><small className="dk-phint">{referenceDrawerLabel ? `adds this sketch to ${referenceDrawerLabel}'s photos and picks it.` : 'no people drawer to add it to yet.'}</small>
+          <button type="button" className="dk-lbig dk-ssmall" onClick={() => void sketchToReference()} disabled={sendingSketch || !referenceDrawerLabel}>{sendingSketch ? 'ADDING…' : 'USE AS REFERENCE'}</button></div>
+      </section>
+    );
+  }
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className={cn("p-3 flex items-center gap-3 flex-wrap", colors.panelBg, "border-b", colors.panelBorder)}>

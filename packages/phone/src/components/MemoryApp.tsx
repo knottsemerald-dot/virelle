@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Brain } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
 import { MindApp } from './MindApp';
 import { MemoryBlocksApp } from './MemoryBlocksApp';
 import { SelfKnowledgeApp } from './SelfKnowledgeApp';
@@ -31,6 +33,46 @@ const TABS: { id: Tab; label: string }[] = [
 export function MemoryApp({ onClose, themeConfig, themeMode }: MemoryAppProps) {
   const colors = themeConfig[themeMode];
   const [tab, setTab] = useState<Tab>('mind');
+  const desk = React.useContext(DeskShellContext);
+  const present = useIsPresent();
+  const panes = (
+    <>
+      {tab === 'mind' && <MindApp themeConfig={themeConfig} themeMode={themeMode} />}
+      {tab === 'blocks' && <MemoryBlocksApp embedded onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} />}
+      {tab === 'receipts' && <ReceiptsApp themeConfig={themeConfig} themeMode={themeMode} />}
+      {tab === 'selfknowledge' && <SelfKnowledgeApp embedded onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} />}
+      {tab === 'compactions' && <CompactionsApp themeConfig={themeConfig} themeMode={themeMode} />}
+    </>
+  );
+  if (desk) {
+    const note: Record<Tab, string> = { mind: 'what is on our minds', blocks: 'what we carry every session', selfknowledge: 'what has proved true of us', receipts: 'every write and recall, signed', compactions: 'every time a conversation was squashed' };
+    return (
+      <motion.div
+        className="dk dk-quests dk-memory absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <div className="dk-qtabs" data-desk="" role="tablist" aria-label="Memory">
+            {TABS.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="dk-thread-tab" data-on={tab === t.id} onClick={() => setTab(t.id)}>{t.label.toLowerCase()}</button>)}
+          </div>
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Memory" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">memory.exe</span>
+              <span className="dk-apps-count">{note[tab]}</span>
+              <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+            </div>
+          </section>
+          {panes}
+        </div>
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active={desk.active} onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
+    );
+  }
 
   return (
     <AppShell title="Memory" icon={Brain} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
@@ -49,11 +91,7 @@ export function MemoryApp({ onClose, themeConfig, themeMode }: MemoryAppProps) {
         </div>
       </div>
 
-            {tab === 'mind' && <MindApp themeConfig={themeConfig} themeMode={themeMode} />}
-      {tab === 'blocks' && <MemoryBlocksApp embedded onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} />}
-      {tab === 'receipts' && <ReceiptsApp themeConfig={themeConfig} themeMode={themeMode} />}
-      {tab === 'selfknowledge' && <SelfKnowledgeApp embedded onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} />}
-      {tab === 'compactions' && <CompactionsApp themeConfig={themeConfig} themeMode={themeMode} />}
+      {panes}
     </AppShell>
   );
 }

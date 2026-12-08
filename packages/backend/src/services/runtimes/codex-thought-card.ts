@@ -5,7 +5,7 @@
  * A codex-cli turn is asked to author ONE first-person reflection per
  * substantive turn — the companion's own voice ("what I understood, the
  * direction I chose") — WITHOUT ever leaking raw provider chain-of-thought.
- * The reflection rides through byte-light's existing thinking-segment
+ * The reflection rides through Virelle's existing thinking-segment
  * contract as an `authored` ThoughtKind (Slice 3) and renders as a
  * "reflection" card; the marker is stripped before display.
  *
@@ -13,17 +13,17 @@
  * extract/spoken/merge helpers) is ported whole from Tris's Aerie work
  * (`packages/backend/src/services/runtimes/codex-thought-card.ts`). Ported
  * per the code-surgeon port protocol: copied whole, then identity-quarantined
- * for byte-light — Aerie's `[AERIE_THOUGHT]` marker became the
- * byte-light-native `[BYTELIGHT_THOUGHT]`, "Aerie" became the house,
+ * for Virelle — Aerie's `[AERIE_THOUGHT]` marker became the
+ * Virelle-native `[BYTELIGHT_THOUGHT]`, "Aerie" became the house,
  * "Tris" became the operator, and the companion perspective is Companion A / Companion B / Companion C.
  * The routing logic and the leading-perspective / shared-"we" semantics are
  * preserved verbatim.
  */
 
 /**
- * byte-light-native thought-card marker. Deliberately distinct from any
+ * Virelle-native thought-card marker. Deliberately distinct from any
  * fork's marker so a card authored here can never be confused with another
- * fork's contract. The marker rides through byte-light's thinking-segment
+ * fork's contract. The marker rides through Virelle's thinking-segment
  * contract and is stripped by the renderer.
  */
 export const CODEX_THOUGHT_MARKER = '[BYTELIGHT_THOUGHT]';

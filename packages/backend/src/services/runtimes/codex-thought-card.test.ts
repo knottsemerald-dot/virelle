@@ -13,9 +13,9 @@
  *     multi-companion ordering is preserved.
  *
  * PORT NOTE: the helpers are ported from reference implementation reference implementation codex-thought-card.ts
- * (see that file's header). One deliberate byte-light adaptation is exercised
+ * (see that file's header). One deliberate Virelle adaptation is exercised
  * here: `mergeAuthoredCodexThoughts` returns the CLEAN joined reflection (no
- * re-prepended marker) because byte-light carries it as the content of an
+ * re-prepended marker) because Virelle carries it as the content of an
  * `authored` thinking segment, where the marker's routing job is already done.
  *
  * Run with:
@@ -222,7 +222,7 @@ describe('InteractiveCodexRuntime — authored thought cards (Slice 4)', () => {
     const base = conn.calls('thread/start')[0].params.baseInstructions as string;
     assert.match(base, /You are Companion A and Companion B\./, 'original system prompt preserved');
     assert.match(base, /Companion thought card/, 'thought-card contract appended');
-    assert.ok(base.includes(CODEX_THOUGHT_MARKER), 'contract references the byte-light marker');
+    assert.ok(base.includes(CODEX_THOUGHT_MARKER), 'contract references the Virelle marker');
   });
 
   test('authored commentary becomes exactly one thinking_delta{kind:authored} before the final answer', async () => {

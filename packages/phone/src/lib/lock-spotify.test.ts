@@ -214,22 +214,3 @@ test('drawn while a press is out, and with its sentence', () => {
   assert.doesNotMatch(said, /sign-in page/, 'and nothing more on the lock screen');
 });
 
-test('on their lock screen: wired through the house, under the owner switch, solid and unblurred', () => {
-  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-  const card = read('../components/LockSpotifyCard.tsx');
-  const lock = read('../components/LockScreen.tsx');
-  const app = read('../App.tsx');
-  assert.doesNotMatch(card, /setInterval/, 'no reading on a fixed interval');
-  assert.doesNotMatch(card, /backdrop-blur|backdrop-filter|backdropFilter/, 'nothing blurred');
-  assert.doesNotMatch(card, /color-mix\(in srgb|hsla?\(|rgba?\(/, 'no color from outside the theme');
-  assert.doesNotMatch(card, /#[0-9a-f]{3,8}\b/i, 'no fixed hex colors');
-  assert.match(card, /addEventListener\('visibilitychange', woke\)/, 'a wake reads');
-  assert.match(card, /lock\.stop\(\);/, 'the lock screen going away stops it');
-  assert.match(lock, /\{spotify && \(\s*<LockSpotifyCard\s+fetcher=\{apiFetch\}\s+base=\{cardBase \+ messagesStep \+ noteStep \+ statusStep\}/, 'drawn only with the owner switch on, through the house, on top of the other cards and status rows');
-  assert.match(lock, /data-lock-frame=""/, 'the frame it measures against');
-  assert.match(app, /spotify=\{lockSpotifyOf\(theme\.lockSpotify\)\}/, 'the owner switch reaches the lock screen');
-  assert.match(app, /spotifyApp=\{APPS\.find\(\(a\) => a\.id === 'spotify'\)\}/, 'and the app its tap opens');
-  const settings = read('../components/SettingsDashboard.tsx');
-  assert.match(settings, /onClick=\{\(\) => onThemeChange\(\{ lockSpotify: on \}\)\}/, 'Settings has the switch');
-  assert.match(settings, /aria-pressed=\{lockSpotifyOf\(theme\.lockSpotify\) === on\}/, 'Settings reads the saved switch');
-});

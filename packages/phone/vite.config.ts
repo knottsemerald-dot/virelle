@@ -10,7 +10,7 @@ const excalidrawFontsDir = path.resolve(__dirname, '../../node_modules/@excalidr
 // Excalidraw loads language/font subsets dynamically. Keep them out of the
 // initial Phone bundle, serve them on demand in dev, and copy them beside the
 // production build. This follows the package's self-hosting contract without
-// committing 14 MB of generated dependency assets into Bytelight's source tree.
+// committing 14 MB of generated dependency assets into Virelle's source tree.
 function compressedBuildAssets() {
   return { name: 'compressed-public-assets', closeBundle() {
     const dir = path.resolve(__dirname, 'dist/assets');
@@ -54,7 +54,7 @@ function excalidrawAssets() {
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
-  // Bytelight backend — the phone proxies /api and /ws to it in dev so the
+  // Virelle backend — the phone proxies /api and /ws to it in dev so the
   // page and the WebSocket share an origin (satisfies the backend's Origin
   // allowlist). Default 3002 matches the backend config.ts default.
   const backendPort = env.VITE_BACKEND_PORT || '3002';

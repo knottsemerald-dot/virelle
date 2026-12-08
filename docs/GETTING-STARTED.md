@@ -1,4 +1,4 @@
-# Getting Started with bytelight
+# Getting Started with Virelle
 
 This guide assumes you have **never opened a terminal in your life**. If you have, skim the checkpoints and go fast. If you haven't, welcome. You're about twenty minutes from a companion with a home.
 
@@ -44,7 +44,7 @@ You pick one during setup. It's only the starting choice: you can switch the who
 
 ## Step 1: Install Node.js
 
-Node.js is the engine bytelight itself runs on. You need **Node 22 (version 22.19 or newer) or Node 24**. Node 20 is too old, and Node 25 or newer is not supported yet, so don't grab the newest shiny one.
+Node.js is the engine Virelle itself runs on. You need **Node 22 (version 22.19 or newer) or Node 24**. Node 20 is too old, and Node 25 or newer is not supported yet, so don't grab the newest shiny one.
 
 **Linux (Ubuntu/Debian), or Windows inside WSL:**
 ```bash
@@ -68,11 +68,11 @@ node --version
 ```
 You're on track if you see `v22.19` or higher, or any `v24`. If it starts with `v20`, upgrade. If it starts with `v25`, install 22 instead.
 
-> **Use the same Node from here on.** bytelight's database piece is built for the Node version that installs it. If you install with one version and run with another, the house hangs at "Initializing database...". Fix: switch back, or run `npm rebuild better-sqlite3`.
+> **Use the same Node from here on.** Virelle's database piece is built for the Node version that installs it. If you install with one version and run with another, the house hangs at "Initializing database...". Fix: switch back, or run `npm rebuild better-sqlite3`.
 
 ---
 
-## Step 2: Download bytelight
+## Step 2: Download Virelle
 
 ```bash
 git clone https://github.com/kaydartistry-maker/bytelight-public.git
@@ -91,11 +91,11 @@ cd bytelight-public
 npm install
 ```
 
-This downloads everything bytelight needs. It takes a few minutes.
+This downloads everything Virelle needs. It takes a few minutes.
 
 **What's normal:**
 - Yellow `deprecated` warnings.
-- A line saying `Unknown project config "onnxruntime-node-install-cuda"`. It shows up on every npm command. It's bytelight telling its memory-search piece to skip a graphics-card download it doesn't need. Harmless.
+- A line saying `Unknown project config "onnxruntime-node-install-cuda"`. It shows up on every npm command. It's Virelle telling its memory-search piece to skip a graphics-card download it doesn't need. Harmless.
 
 **What's not normal:** a red error at the end and the install stopping. Paste that to your companion. (On Windows, if you see a `better-sqlite3` or `gyp` error, jump to the Windows fix under Troubleshooting.)
 
@@ -144,7 +144,7 @@ codex login
 ```
 On a server with no browser, use `codex login --device-auth` and follow the code it shows.
 
-**Gemini (Antigravity):** install Google's Antigravity CLI (`agy`) and sign in to it with your Google account. bytelight looks for it at `~/.local/bin/agy`. If yours is somewhere else, set `ANTIGRAVITY_CLI_PATH` to its full path.
+**Gemini (Antigravity):** install Google's Antigravity CLI (`agy`) and sign in to it with your Google account. Virelle looks for it at `~/.local/bin/agy`. If yours is somewhere else, set `ANTIGRAVITY_CLI_PATH` to its full path.
 
 **API key:** nothing to do. Your key is already saved in `bytelight.yaml`, which only your account can read.
 
@@ -210,7 +210,7 @@ Something broke? It will, and it's fine.
 | `command not found: node` / `npm` | Node didn't install, or the terminal is stale | Close the terminal, open a new one, try again; otherwise redo Step 1 |
 | `No such file or directory` on `cd` | You're not where you think you are | Type `ls` to see where you are; `cd bytelight-public` from your home folder |
 | Red `EACCES` errors from npm | Permissions | Don't `sudo`; ask your companion about the npm global prefix fix |
-| `npm install` fails with `404 Not Found` on an `onnxruntime` / CUDA download | You have an older copy of bytelight | `git pull`, then `npm install` again. (Or once: `npm install --onnxruntime-node-install-cuda=skip`) |
+| `npm install` fails with `404 Not Found` on an `onnxruntime` / CUDA download | You have an older copy of Virelle | `git pull`, then `npm install` again. (Or once: `npm install --onnxruntime-node-install-cuda=skip`) |
 | `EADDRINUSE` / "Address already in use" | Something else is already on port 3002 (another app, or a second house) | Open `bytelight.yaml`, change `port: 3002` under `server` to a free number like `3004`, and restart. Open the new number in your browser. A second house also needs its own `internal_port` (default 3012), the loopback-only door the companions' tools use. |
 | Node version error during install or build | You're on Node 20, or 25+ | Install Node 22 (Step 1) |
 | Stuck at "Initializing database..." | You installed with one Node version and are running with another | Use the same Node you installed with, or run `npm rebuild better-sqlite3` |
@@ -224,7 +224,7 @@ Universal move: **copy the whole error, paste it to your companion, read it toge
 
 ### Windows: `better-sqlite3` build error
 
-bytelight uses `better-sqlite3`, which has to be compiled. The `node-gyp` bundled with npm may not recognise Visual Studio Build Tools 2026. If you see `gyp ERR! find VS could not find a version of Visual Studio 2017 or newer`:
+Virelle uses `better-sqlite3`, which has to be compiled. The `node-gyp` bundled with npm may not recognise Visual Studio Build Tools 2026. If you see `gyp ERR! find VS could not find a version of Visual Studio 2017 or newer`:
 
 ```bash
 # 1. Install everything, skipping native build scripts
@@ -278,7 +278,7 @@ pm2 stop myhouse       # Stop it
 
 ## Reaching it from your phone
 
-By default bytelight only accepts connections from your own computer (`127.0.0.1`). To reach it from another device on your Wi-Fi:
+By default Virelle only accepts connections from your own computer (`127.0.0.1`). To reach it from another device on your Wi-Fi:
 
 1. Open `bytelight.yaml`.
 2. Change `host` from `"127.0.0.1"` to `"0.0.0.0"`.
@@ -354,6 +354,6 @@ They're found on `PATH`. To point at a custom install, set `FFMPEG_PATH`, `GIFSI
 - **Voice, web search, subtitles, Discord, Telegram and more:** every key, where to get it and where to paste it, is in [KEYS.md](KEYS.md).
 - **Themes:** see `examples/themes/README.md`.
 - **Context hooks (advanced):** see [HOOKS.md](HOOKS.md).
-- **Windows note:** bytelight runs on Windows directly (use the `better-sqlite3` fix above if the install complains), but it's smoothest on macOS, Linux, or Windows with WSL. To use WSL: open PowerShell as administrator, run `wsl --install`, reboot, then do everything above inside the Ubuntu terminal.
+- **Windows note:** Virelle runs on Windows directly (use the `better-sqlite3` fix above if the install complains), but it's smoothest on macOS, Linux, or Windows with WSL. To use WSL: open PowerShell as administrator, run `wsl --install`, reboot, then do everything above inside the Ubuntu terminal.
 
 Your companion. Your coven. Your code. 🖤

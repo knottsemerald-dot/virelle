@@ -11,13 +11,13 @@ This means:
 - Files accumulate in `~/.claude/projects/<encoded-cwd>/` (encoded from your `AGENT_CWD`)
 - The files aren't garbage — they're valid conversation history — but they're not indexed
 
-This is a known SDK behavior ([anthropics/claude-code#8069](https://github.com/anthropics/claude-code/issues/8069)), not a bug in byte-light.
+This is a known SDK behavior ([anthropics/claude-code#8069](https://github.com/anthropics/claude-code/issues/8069)), not a bug in Virelle.
 
-## What byte-light Does About It
+## What Virelle Does About It
 
 ### Automatic session tracking (v1.4.0+)
 
-Every time the SDK returns a new session ID, byte-light:
+Every time the SDK returns a new session ID, Virelle:
 
 1. Records the transition in the `session_history` table (old session → new session)
 2. Updates the thread's `current_session_id` to the new value
@@ -41,7 +41,7 @@ This builds a chain: session A → B → C per thread, so you always know which 
 After updating to v1.4.0+, run the indexer to reconstruct history for existing sessions:
 
 ```bash
-# From your byte-light root directory
+# From your Virelle root directory
 # Set AGENT_CWD to your companion's working directory
 # Set DB_PATH to your database location
 

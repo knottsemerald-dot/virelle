@@ -37,6 +37,7 @@ const BELT_NAMES = [
   'library_favorite_quotes', 'library_favorite_quote', 'book_bridge_status', 'book_bridge_read', 'book_bridge_note',
   'set_intention', 'cancel_intention', 'list_intentions', 'defer_intention', 'resolve_intention', 'set_status',
   'battleship_fire',
+  'quest_list', 'quest_add',
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',
   'google_docs_search', 'google_docs_read', 'google_docs_create', 'google_docs_append',
@@ -315,6 +316,27 @@ describe('games and places', () => {
     assert.equal(res?.ok, true);
     assert.match(fetchCalls[0].url, /\/api\/internal\/games\/battleship\/fire$/);
     assert.deepEqual(fetchCalls[0].body, { gameId: 'g1', companion: 'companion-a', coordinate: 'C5' });
+  });
+
+  it('quest_add files quests as side quests unless one is marked main', async () => {
+    const res = await executeBeltTool('quest_add', { quests: [
+      { title: 'Bind the Bear', task: 'Rebind the Arden book', category: 'artistry', xp: 20 },
+      { title: 'The Big One', task: 'Clear the desk', category: 'dominion', xp: 30, main: true },
+    ] });
+    assert.equal(res?.ok, true);
+    assert.match(fetchCalls[0].url, /\/api\/internal\/quests$/);
+    assert.deepEqual(fetchCalls[0].body, { action: 'add', quests: [
+      { title: 'Bind the Bear', task: 'Rebind the Arden book', category: 'artistry', xp: 20, bucket: 'side' },
+      { title: 'The Big One', task: 'Clear the desk', category: 'dominion', xp: 30, bucket: 'main' },
+    ] });
+  });
+
+  it('quest_add sends nothing for an empty list, and quest_list only reads', async () => {
+    const empty = await executeBeltTool('quest_add', { quests: [] });
+    assert.equal(empty?.ok, false);
+    assert.equal(fetchCalls.length, 0);
+    await executeBeltTool('quest_list', {});
+    assert.deepEqual(fetchCalls[0].body, { action: 'list' });
   });
 
 });

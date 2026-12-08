@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APPS, applyAppLayout, migrateAppIds, loadAppLayout } from './apps';
+import { APPS, applyAppLayout, migrateAppIds, loadAppLayout, togglePin, folderName, DOCK_CAP } from './apps';
 
-const original = ['messages', 'status', 'integrations', 'agent', 'packs', 'commandcenter', 'canvas', 'companions', 'memory', 'journal', 'letters', 'library', 'theater', 'fieldnotes', 'spotify', 'treehouse', 'studio', 'files', 'inbox', 'weather', 'artifacts', 'xray', 'settings', 'notes', 'games'];
+const original = ['messages', 'status', 'integrations', 'agent', 'packs', 'commandcenter', 'canvas', 'companions', 'memory', 'journal', 'letters', 'library', 'theater', 'fieldnotes', 'spotify', 'treehouse', 'studio', 'files', 'inbox', 'artifacts', 'xray', 'settings', 'notes'];  // Weather and Games scrubbed at her ask, 2026-12-06
 
 test('canonical launcher restores original BL plus independent custom Questing and art tools', () => {
-  assert.deepEqual(APPS.map(app => app.id).sort(), [...original, 'questing', 'gif', 'cutout'].sort());
+  assert.deepEqual(APPS.map(app => app.id).sort(), [...original, 'questing', 'adventure', 'gif', 'cutout', 'allowance', 'pigeonpost'].sort());
   assert.equal(new Set(APPS.map(app => app.id)).size, APPS.length);
   assert.equal(APPS.find(app => app.id === 'companions')?.name, 'Companion Editor');
 });
@@ -20,4 +20,20 @@ test('saved sparse layouts preserve restored features and append all unplaced ap
   const slots = loadAppLayout()!;
   assert.deepEqual(slots, ['messages', 'canvas', null, 'spotify', null, 'studio']);
   assert.deepEqual(applyAppLayout(APPS, slots).filter(Boolean).map(app => app!.id).sort(), APPS.map(app => app.id).sort());
+});
+
+test('pinning to the taskbar adds, removes, and refuses past the cap', () => {
+  assert.deepEqual(togglePin(['messages'], 'notes'), ['messages', 'notes']);
+  assert.deepEqual(togglePin(['messages', 'notes'], 'messages'), ['notes']);
+  const full = ['a', 'b', 'c', 'd'];
+  assert.equal(full.length, DOCK_CAP);
+  assert.equal(togglePin(full, 'e'), null);
+  assert.deepEqual(togglePin(full, 'b'), ['a', 'c', 'd']);
+});
+
+test('shelf titles become folder names', () => {
+  assert.equal(folderName('Us'), 'us/');
+  assert.equal(folderName('Making & Keeping'), 'making_and_keeping/');
+  assert.equal(folderName('The House'), 'the_house/');
+  assert.equal(folderName('✦'), 'folder/');
 });

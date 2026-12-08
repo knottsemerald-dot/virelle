@@ -31,7 +31,7 @@ export function isArchiveArtifact(content: string | undefined): boolean {
   return ARCHIVE_ARTIFACT.test(text) || TITLED_ARCHIVE_ARTIFACT.test(text);
 }
 
-/** byte-light's structural marker: the memory diet files every trimmed chunk
+/** Virelle's structural marker: the memory diet files every trimmed chunk
  *  under this Neuralis domain (memory-diet.ts). A record either is filed there
  *  or it isn't, where a pattern can only ever be squinted through. */
 export const ARCHIVE_DOMAIN = 'core-memory-archive';

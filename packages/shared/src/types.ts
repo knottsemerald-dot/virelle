@@ -146,7 +146,7 @@ export interface Canvas {
  * - `provider`  — native model reasoning telemetry (Claude extended thinking,
  *                 Codex reasoning items, routed-provider `<think>` blocks).
  * - `system`    — runtime notices (recycle seams, timeout windows, late
- *                 delivery), written by byte-light itself, not by anyone's voice.
+ *                 delivery), written by Virelle itself, not by anyone's voice.
  *
  * Optional everywhere it appears: segments persisted before this contract
  * have no `kind`, and consumers MUST treat kindless thinking as legacy —

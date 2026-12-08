@@ -16,6 +16,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Loader2, Music, RefreshCw } from 'lucide-react';
 import type { SpotifyDevicesView, SpotifyPlayerView, SpotifyPlaylist, SpotifyPlaylistTracksView, SpotifySearchView, SpotifyTrack } from '@bytelight/shared';
 import { AppShell } from './AppShell';
+import React from 'react';
+import { motion } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { deskSlug } from './DeskBits';
 import { PlaylistView, SearchSection, SpotifyHomeView, type PressState } from './spotify/SpotifyViews';
 import { DeviceSheet, MoreNotice, NameSheet, PlayerExtras, SongSheet, type PlayerPress } from './spotify/SpotifyMore';
 import {
@@ -66,7 +70,7 @@ interface SpotifyAppProps {
   themeMode: 'light' | 'dark';
 }
 
-/** byte-light: no @capacitor/browser here, so a link opens in a new tab (Aerie's lib/open-external fallback). */
+/** Virelle: no @capacitor/browser here, so a link opens in a new tab (Aerie's lib/open-external fallback). */
 function openExternal(url: string): void {
   if (!/^https?:\/\//i.test(url)) return;
   window.open(url, '_blank', 'noopener,noreferrer');
@@ -364,26 +368,10 @@ export function SpotifyApp({ onClose, themeConfig, themeMode }: SpotifyAppProps)
     if (openList) void loadSongs(openList.id);
   };
   const refreshing = loading || (openList !== null && songs === null);
+  const deskShell = React.useContext(DeskShellContext);
 
-  return (
-    <AppShell
-      title="Spotify"
-      icon={Music}
-      onClose={handleBack}
-      themeConfig={themeConfig}
-      themeMode={themeMode}
-      headerRight={
-        <button
-          onClick={refresh}
-          className={cn('rounded-full p-2 transition-colors hover:bg-black/10 dark:hover:bg-white/10', colors.textMuted)}
-          title="Refresh"
-          aria-label="Refresh Spotify"
-        >
-          {refreshing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-        </button>
-      }
-    >
-      <div ref={rootRef} className="mx-auto w-full max-w-md">
+  const content = (
+      <div ref={rootRef} className="dk-nd-root mx-auto w-full max-w-md">
         {openList ? (
           <PlaylistView
             playlist={openList}
@@ -442,7 +430,7 @@ export function SpotifyApp({ onClose, themeConfig, themeMode }: SpotifyAppProps)
         )}
         {toast && (
           <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-[80] flex justify-center px-4">
-            <div className={cn('rounded-full border px-4 py-2 text-xs font-semibold shadow-lg', colors.panelBg, colors.panelBorder, colors.textMain)}>{toast}</div>
+            <div className={cn('dk-nd-toast rounded-full border px-4 py-2 text-xs font-semibold shadow-lg', colors.panelBg, colors.panelBorder, colors.textMain)}>{toast}</div>
           </div>
         )}
         {sheetSong && (
@@ -487,6 +475,51 @@ export function SpotifyApp({ onClose, themeConfig, themeMode }: SpotifyAppProps)
           />
         )}
       </div>
+  );
+
+  if (deskShell) {
+    return (
+      <motion.div
+        className="dk dk-quests dk-needle absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label={openList ? 'Back to the Needle' : 'Back from the Needle'} onClick={handleBack}>◂</button>
+              <span className="dk-bar-title">{openList ? `${deskSlug(openList.name, 20) || 'playlist'}.m3u` : 'needle.exe'}</span>
+              <button type="button" className="dk-qbar-link" aria-label="Refresh Spotify" onClick={refresh}>{refreshing ? 'reading…' : '↻ refresh'}</button>
+            </div>
+          </section>
+          {content}
+        </div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
+
+  return (
+    <AppShell
+      title="Spotify"
+      icon={Music}
+      onClose={handleBack}
+      themeConfig={themeConfig}
+      themeMode={themeMode}
+      headerRight={
+        <button
+          onClick={refresh}
+          className={cn('rounded-full p-2 transition-colors hover:bg-black/10 dark:hover:bg-white/10', colors.textMuted)}
+          title="Refresh"
+          aria-label="Refresh Spotify"
+        >
+          {refreshing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+        </button>
+      }
+    >
+      {content}
     </AppShell>
   );
 }

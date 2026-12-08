@@ -64,7 +64,7 @@ export async function loadMyStars(): Promise<void> {
       return { starredBy: map };
     });
   } catch (err) {
-    console.warn('[Bytelight] Stars fetch failed:', err);
+    console.warn('[Virelle] Stars fetch failed:', err);
   }
 }
 

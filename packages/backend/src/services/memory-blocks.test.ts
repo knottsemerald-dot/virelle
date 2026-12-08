@@ -333,9 +333,9 @@ describe('carried blocks and the shelf', () => {
   it('carries every block in full until one is put on the shelf', () => {
     clearMemory();
     setBlock('shared', 'lore', 'the casserole incident');
-    setBlock('shared', 'byte-light-config', 'port 3002 and a great deal more', 'How the house is wired');
+    setBlock('shared', 'Virelle-config', 'port 3002 and a great deal more', 'How the house is wired');
     assert.equal(getBlock('shared', 'lore')?.carry, 'always');
-    assert.deepEqual(getCarriedBlocks().map((b) => b.label).sort(), ['byte-light-config', 'lore']);
+    assert.deepEqual(getCarriedBlocks().map((b) => b.label).sort(), ['Virelle-config', 'lore']);
 
     const before = formatBlocksForPrompt(SCOPES);
     assert.doesNotMatch(before, /On the shelf/);
@@ -345,9 +345,9 @@ describe('carried blocks and the shelf', () => {
   it('a shelved block rides as one line saying what it holds, not as its text', () => {
     clearMemory();
     setBlock('shared', 'lore', 'the casserole incident');
-    setBlock('shared', 'byte-light-config', 'port 3002 and a great deal more', 'How the house is wired');
+    setBlock('shared', 'Virelle-config', 'port 3002 and a great deal more', 'How the house is wired');
 
-    const shelved = setBlockCarry('shared', 'byte-light-config', 'on_demand', { actor: 'api' });
+    const shelved = setBlockCarry('shared', 'Virelle-config', 'on_demand', { actor: 'api' });
     assert.equal(shelved?.carry, 'on_demand');
     assert.equal(shelved?.content, 'port 3002 and a great deal more', 'the text is untouched');
     assert.deepEqual(getCarriedBlocks().map((b) => b.label), ['lore']);
@@ -357,7 +357,7 @@ describe('carried blocks and the shelf', () => {
     assert.match(rendered, /## On the shelf\n/);
     assert.match(
       rendered,
-      /- \[shared\] "byte-light-config" — How the house is wired \(31 chars, updated \d{4}-\d{2}-\d{2}\)/,
+      /- \[shared\] "Virelle-config" — How the house is wired \(31 chars, updated \d{4}-\d{2}-\d{2}\)/,
     );
     assert.match(rendered, /## \[shared\] lore\n/);
     assert.match(rendered, /the casserole incident/);

@@ -13,6 +13,8 @@ import { cn } from '../lib/utils';
 import { normalizeCompanionRow, normalizeCompanionRows } from '../lib/companion-row';
 import { loadProfiles } from '../bytelight/profiles';
 import { ModelPill } from './ModelPill';
+import { DeskShellContext } from './DeskChrome';
+import { CompanionsDesk } from './CompanionsDesk';
 
 interface CompanionsAppProps {
   onClose: () => void;
@@ -21,7 +23,7 @@ interface CompanionsAppProps {
   onCompanionsChange?: () => void;
 }
 
-interface Companion {
+export interface Companion {
   id: string;
   slug: string;
   display_name: string;
@@ -46,11 +48,14 @@ export function CompanionsApp({
   onCompanionsChange,
 }: CompanionsAppProps) {
   const colors = themeConfig[themeMode];
+  const deskShell = React.useContext(DeskShellContext);
 
   const [companions, setCompanions] = useState<Companion[]>([]);
   const [voiceIds, setVoiceIds] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
+  // The id (or slug, for the voice) whose last write the house kept. The Desktop look's little 'saved' pill reads it.
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -70,8 +75,7 @@ export function CompanionsApp({
     setCroppedAreaPixels(pixels);
   }, []);
 
-  const handleImageUpload = (companionId: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const readPhoto = (companionId: string, file: File | undefined | null) => {
     if (!file) return;
     const reader = new FileReader();
     reader.readAsDataURL(file);
@@ -82,8 +86,12 @@ export function CompanionsApp({
         setCropTargetId(companionId);
       }
     };
+  };
+  const handleImageUpload = (companionId: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    readPhoto(companionId, e.target.files?.[0]);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
+  const cancelCrop = () => { setCropImageSrc(null); setCropTargetId(null); setCrop({ x: 0, y: 0 }); setZoom(1); };
 
   const handleSaveCrop = async () => {
     if (!cropImageSrc || !croppedAreaPixels || !cropTargetId) return;
@@ -138,8 +146,20 @@ export function CompanionsApp({
     }
   }
 
+  // After a write the house refused: read the rows again, so a box shows what is
+  // really stored and not what was typed. Quiet: no loading screen, no new error.
+  async function rereadRows() {
+    try {
+      const res = await apiFetch('/api/companions');
+      if (!res.ok) return;
+      const data = await res.json();
+      setCompanions(normalizeCompanionRows(data.companions) as unknown as typeof companions);
+    } catch { /* keep what is on screen */ }
+  }
+
   async function updateCompanion(id: string, updates: Partial<Companion>) {
     setSaving(id);
+    setSavedId(null);
     setError(null);
     try {
       const res = await apiFetch(`/api/companions/${id}`, {
@@ -163,9 +183,11 @@ export function CompanionsApp({
       const raw = data && typeof data === 'object' ? data.companion : null;
       const saved = raw ? normalizeCompanionRow(raw as Record<string, unknown>) : null;
       setCompanions(prev => prev.map(c => (c.id === id ? (saved ? { ...c, ...saved } : { ...c, ...updates }) : c)));
+      setSavedId(id);
       onCompanionsChange?.();
     } catch (err) {
       setError(`Failed to save: ${err instanceof Error ? err.message : 'unknown'}`);
+      void rereadRows();
     } finally {
       setSaving(null);
     }
@@ -173,6 +195,7 @@ export function CompanionsApp({
 
   async function saveVoiceId(slug: string, value: string) {
     setSaving(slug);
+    setSavedId(null);
     try {
       const res = await apiFetch(`/api/secrets/elevenlabs_voice_id:${slug}`, {
         method: 'PUT',
@@ -181,6 +204,7 @@ export function CompanionsApp({
       });
       if (!res.ok) throw new Error('Failed to save voice ID');
       setVoiceIds(prev => ({ ...prev, [slug]: value }));
+      setSavedId(slug);
     } catch (err) {
       setError(`Voice ID: ${err instanceof Error ? err.message : 'failed'}`);
     } finally {
@@ -204,7 +228,6 @@ export function CompanionsApp({
           displayName: newCompanion.name,
           emoji: newCompanion.emoji,
           color: newCompanion.color,
-          avatarUrl: `https://picsum.photos/seed/${newCompanion.slug}/400/400`,
         }),
       });
       if (!res.ok) {
@@ -215,6 +238,7 @@ export function CompanionsApp({
       setShowAddForm(false);
       loadCompanions();
       onCompanionsChange?.();
+      return true;
     } catch (err) {
       setError(`Add failed: ${err instanceof Error ? err.message : 'unknown'}`);
     } finally {
@@ -224,6 +248,11 @@ export function CompanionsApp({
 
   async function deleteCompanion(slug: string) {
     if (!confirm(`Delete ${slug}? This cannot be undone.`)) return;
+    await removeCompanion(slug);
+  }
+
+  /** The delete itself. Whoever calls it has already asked. */
+  async function removeCompanion(slug: string) {
     setSaving(slug);
     try {
       const res = await apiFetch(`/api/companions/${slug}`, { method: 'DELETE' });
@@ -235,6 +264,34 @@ export function CompanionsApp({
     } finally {
       setSaving(null);
     }
+  }
+
+  // Desktop look: the room drawn in CompanionsDesk, given these same handlers.
+  if (deskShell) {
+    return (
+      <CompanionsDesk
+        onClose={onClose}
+        themeConfig={themeConfig}
+        themeMode={themeMode}
+        companions={companions}
+        loading={loading}
+        error={error}
+        clearError={() => setError(null)}
+        saving={saving}
+        savedId={savedId}
+        voiceIds={voiceIds}
+        setVoiceId={(slug, v) => setVoiceIds(prev => ({ ...prev, [slug]: v }))}
+        saveVoiceId={saveVoiceId}
+        setField={(id, patch) => setCompanions(prev => prev.map(x => (x.id === id ? { ...x, ...patch } : x)))}
+        update={updateCompanion}
+        remove={removeCompanion}
+        draft={newCompanion}
+        setDraft={setNewCompanion}
+        add={addCompanion}
+        pickPhoto={readPhoto}
+        crop={cropImageSrc ? { src: cropImageSrc, crop, zoom, setCrop, setZoom, onCropComplete, cancel: cancelCrop, useFull: handleUseFullImage, apply: handleSaveCrop } : null}
+      />
+    );
   }
 
   return (

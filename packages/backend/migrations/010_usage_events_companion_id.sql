@@ -6,7 +6,7 @@
 -- without another migration. See services/companion-resolver.ts for the
 -- forward path that will surface companion_id more reliably once wired.
 --
--- byte-light's migration runner (services/db.ts) wraps individual ALTER
+-- Virelle's migration runner (services/db.ts) wraps individual ALTER
 -- TABLE attempts in try/catch around "duplicate column" errors so the
 -- migration is idempotent across restarts. Mirroring that pattern with
 -- inline DDL here would require teaching the runner this file is OK to

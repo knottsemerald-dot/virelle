@@ -4,7 +4,7 @@
 // (PUT /api/library/books/:id/review).
 
 import React, { useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, Star, X } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
@@ -22,7 +22,8 @@ export function ReviewStars({ review, className }: { review?: BookReview | null;
   );
 }
 
-export function ReviewSheet({ book, prompted = false, onSaved, onClose, themeConfig, themeMode }: {
+export function ReviewSheet({ book, prompted = false, onSaved, onClose, themeConfig, themeMode, desk }: {
+  desk?: boolean;
   book: { id: number; title: string; review?: BookReview | null };
   /** Offered after moving the book to Finished: worded as an invitation, easy to wave off. */
   prompted?: boolean;
@@ -55,6 +56,35 @@ export function ReviewSheet({ book, prompted = false, onSaved, onClose, themeCon
     } finally {
       setBusy(false);
     }
+  }
+
+  if (desk) {
+    return (
+      <div className="dk-gover dk-mover dk-lb-over" data-desk="" onClick={onClose}>
+        <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-label="Rate and review" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-bar-4)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-4)' }}>
+          <div className="dk-bar">
+            <button type="button" className="dk-apps-back" aria-label="Close" onClick={onClose}>✕</button>
+            <span className="dk-bar-title">review.txt</span>
+            {stars > 0 && <span className="dk-apps-count">{stars} of 5</span>}
+          </div>
+          <p className="dk-bline"><b>{prompted ? `Finished “${book.title}”` : book.title}</b><small>{prompted ? 'How was it? Rate it if you like, or skip.' : 'Your rating and a few words, if you want them.'}</small></p>
+          <div className="dk-lb-stars" role="radiogroup" aria-label="Stars">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n} star${n === 1 ? '' : 's'}`} data-on={n <= stars || undefined} onClick={() => setStars(n)}>
+                <Star size={21} fill={n <= stars ? 'currentColor' : 'none'} aria-hidden />
+              </button>
+            ))}
+          </div>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="What stayed with you? (optional)" maxLength={4000} rows={4} className="dk-lb-ruled" />
+          {error && <p className="dk-bline" role="alert">{error}</p>}
+          <div className="dk-ltools dk-ltools-top">
+            {book.review && !prompted ? <button type="button" className="dk-jbtn" disabled={busy} onClick={() => void save({ stars: null })}>clear</button>
+              : prompted ? <button type="button" className="dk-jbtn" onClick={onClose}>not now</button> : <span />}
+            <button type="button" className="dk-lbig" disabled={busy || stars === 0} onClick={() => void save({ stars, text })}>{busy ? 'saving…' : 'SAVE REVIEW ▸'}</button>
+          </div>
+        </section>
+      </div>
+    );
   }
 
   return (

@@ -1,6 +1,6 @@
 # Security Policy
 
-bytelight is designed as a **single-user, self-hosted** deployment: one operator behind authentication and a private tunnel. Its threat model is *your* machine and *your* accounts — it is not hardened as a public multi-tenant service and should not be exposed as one.
+Virelle is designed as a **single-user, self-hosted** deployment: one operator behind authentication and a private tunnel. Its threat model is *your* machine and *your* accounts — it is not hardened as a public multi-tenant service and should not be exposed as one.
 
 ## Reporting a vulnerability
 

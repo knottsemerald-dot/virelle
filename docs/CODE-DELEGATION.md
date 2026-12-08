@@ -14,7 +14,7 @@ BYTELIGHT_CODE_DELEGATION_ENABLED=true
 BYTELIGHT_CODE_WORKSPACE=/srv/bytelight-workspace
 ```
 
-Restart Bytelight after changing its environment.
+Restart Virelle after changing its environment.
 
 ## Behavior
 

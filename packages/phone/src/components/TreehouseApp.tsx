@@ -9,6 +9,8 @@ import { splitWhispers } from '../lib/whisper-lines';
 import { splitMessageVoices } from '../lib/voices';
 import { apiFetch, markRead } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { deskSlug } from './DeskBits';
 
 interface TreehouseAppProps {
   themeConfig: ThemeConfig;
@@ -61,14 +63,15 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-// Ported from Aerie. Changes for byte-light: companion rows come through
+// Ported from Aerie. Changes for Virelle: companion rows come through
 // normalizeCompanionRows (main's /api/companions speaks id/avatar, not
 // slug/avatar_url); the header shows who is seated in the treehouse (its
 // roster: Companion A and Companion B) rather than every companion in the house; and the
-// shell classes are byte-light's. There is no composer: the owner reads this
+// shell classes are Virelle's. There is no composer: the owner reads this
 // room and the backend refuses a post into it.
 export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, userAvatarColor, ownerName = 'You' }: TreehouseAppProps) {
   const colors = themeConfig[themeMode];
+  const deskShell = React.useContext(DeskShellContext);
   const [info, setInfo] = useState<TreehouseInfo | null>(null);
   const [messages, setMessages] = useState<TreehouseMessage[]>([]);
   const [companions, setCompanions] = useState<Companion[]>([]);
@@ -104,7 +107,31 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
     emoji: string;
     createdAt: string;
     content: string;
-  }) => (
+    slug?: string;
+    own?: boolean;
+  }) => deskShell ? (() => {
+    // The speaker's title strip wears the same colour as their strip in Messages.
+    const seat = card.slug ? faces.findIndex((c) => c.slug === card.slug) : -1;
+    const bar = card.own
+      ? { ['--dk-bar' as string]: 'var(--dk-strip-user,var(--dk-highlight))', ['--dk-on-bar' as string]: 'var(--dk-on-strip-user,var(--dk-on-highlight,var(--dk-ink)))' }
+      : seat >= 0 && seat < 4
+        ? { ['--dk-bar' as string]: `var(--dk-strip-${seat},var(--dk-bar-${seat + 1}))`, ['--dk-on-bar' as string]: `var(--dk-on-strip-${seat},var(--dk-on-bar-${seat + 1}))` }
+        : { ['--dk-bar' as string]: 'var(--dk-bar-5)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-5)' };
+    return (
+      <section key={card.key} className="dk-win dk-tree-msg" data-desk="" data-own={card.own || undefined} style={bar}>
+        <div className="dk-bar">
+          <span className="dk-tree-face" aria-hidden>{card.avatar ? <img src={card.avatar} alt="" /> : (card.name.trim().charAt(0) || '?').toUpperCase()}</span>
+          <span className="dk-bar-title">{deskSlug(card.name) || 'someone'}.txt</span>
+          <span className="dk-apps-count">{formatTime(card.createdAt)}</span>
+        </div>
+        <div className="dk-tree-text">
+          {splitWhispers(card.content).map((run, i) => (
+            <span key={i} data-whisper={run.whisper || undefined}>{parseInlineMarkdown(run.text)}</span>
+          ))}
+        </div>
+      </section>
+    );
+  })() : (
     <div key={card.key} className={cn('flex gap-3 mb-3 rounded-2xl border p-3 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
       <div
         className="w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 overflow-hidden border-2"
@@ -293,6 +320,91 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
     groupedMessages[groupedMessages.length - 1].messages.push(msg);
   }
 
+  if (deskShell) {
+    return (
+      <motion.div
+        className="dk dk-quests dk-tree absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-tree-top" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Treehouse" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">treehouse.exe</span>
+              <span className="dk-apps-count">{info ? `${info.messageCount} ${info.messageCount === 1 ? 'message' : 'messages'}` : 'loading…'}</span>
+            </div>
+            <div className="dk-tree-who">
+              <span className="dk-tree-faces">
+                {faces.map((c) => (
+                  <span key={c.slug} className="dk-tree-face" title={c.display_name}>{c.avatar_url ? <img src={c.avatar_url} alt={c.display_name} /> : (c.display_name.trim().charAt(0) || '?').toUpperCase()}</span>
+                ))}
+              </span>
+              <span className="dk-tree-line"><b>{faces.length > 0 ? faces.map((c) => c.display_name).join(' & ') : 'The Treehouse'}</b><small>their own room. you're just peeking in.</small></span>
+              <span className="dk-pill">read only</span>
+            </div>
+          </section>
+        </div>
+        <div ref={scrollRef} onScroll={handleScroll} className="dk-apps-scroll dk-tree-scroll bytelight-app-body" data-desk="">
+          {loadingMore && <p className="dk-tree-day"><span>loading older…</span></p>}
+          {loading ? (
+            <p className="dk-lnote">climbing up…</p>
+          ) : messages.length === 0 ? (
+            <section className="dk-win dk-bwin dk-bpop" data-tilt="0">
+              <div className="dk-bar"><span className="dk-bar-title">quiet.txt</span></div>
+              <p className="dk-bline">The treehouse is quiet.<small>No conversations yet.</small></p>
+            </section>
+          ) : (
+            groupedMessages.map((group) => (
+              <React.Fragment key={group.date}>
+                <div className="dk-tree-day"><span>{group.date.toLowerCase()}</span></div>
+                {group.messages.map((msg) => {
+                  if (msg.role === 'user') {
+                    return renderCard({ key: msg.id, name: ownerName, color: userAvatarColor || colors.accent, avatar: userAvatar || null, emoji: '', createdAt: msg.created_at, content: msg.content, own: true });
+                  }
+                  const sections = splitMessageVoices(
+                    { direction: 'outbound', companionSlug: msg.companion_slug || undefined, content: msg.content } as any,
+                    companions,
+                  );
+                  if (!sections || sections.length === 0) {
+                    const slug = msg.companion_slug;
+                    return renderCard({
+                      key: msg.id,
+                      name: companionNames[slug] || (slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : 'The Treehouse'),
+                      color: companionColors[slug] || colors.accent,
+                      avatar: companionAvatars[slug] ?? null,
+                      emoji: '',
+                      createdAt: msg.created_at,
+                      content: msg.content,
+                      slug,
+                    });
+                  }
+                  return sections.map((section, i) => {
+                    const v = section.voice;
+                    return renderCard({
+                      key: `${msg.id}-${i}`,
+                      name: v?.display_name || 'The Treehouse',
+                      color: v?.color || colors.accent,
+                      avatar: v?.avatar_url ?? null,
+                      emoji: '',
+                      createdAt: msg.created_at,
+                      content: section.content,
+                      slug: (v as { slug?: string } | null | undefined)?.slug,
+                    });
+                  });
+                })}
+              </React.Fragment>
+            ))
+          )}
+        </div>
+        {!isAtBottom && <button type="button" className="dk-jbtn dk-tree-jump" data-desk="" aria-label="Jump to latest" onClick={scrollToBottom}>latest ▾</button>}
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -373,6 +485,7 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                     emoji: '🧡',
                     createdAt: msg.created_at,
                     content: msg.content,
+                    own: true,
                   });
                 }
 
@@ -400,6 +513,7 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                     emoji: companionEmojis[slug] || '💬',
                     createdAt: msg.created_at,
                     content: msg.content,
+                    slug,
                   });
                 }
 
@@ -413,6 +527,7 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                     emoji: v?.emoji || '💬',
                     createdAt: msg.created_at,
                     content: section.content,
+                    slug: (v as { slug?: string } | null | undefined)?.slug,
                   });
                 });
               })}

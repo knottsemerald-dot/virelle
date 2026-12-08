@@ -2,7 +2,7 @@
  * Runtime dispatcher — resolves a tier to the runtime + modelRef +
  * capability descriptor that AgentService should dispatch with.
  *
- * byte-light Phase 2 Step 2: only `claude-sdk` is wired. The other
+ * Virelle Phase 2 Step 2: only `claude-sdk` is wired. The other
  * three runtime kinds (`codex`, `openai-compat`, `ollama-native`)
  * throw "not wired up yet" — the type union from
  * `@bytelight/shared/model-manifest` declares them so a future Step 3+
@@ -12,7 +12,7 @@
  * (see `packages/backend/src/services/agent.ts:328-364`) so
  * Step 3 can fold in the api-router runtime by adding another `case`.
  *
- * Model resolution: byte-light's existing path goes
+ * Model resolution: Virelle's existing path goes
  * `cfg.agent.model` (interactive) or `cfg.agent.model_autonomous`
  * (autonomous), with env-var override `AGENT_MODEL`. We delegate to
  * that path verbatim via `resolveConfiguredRawModel(tier)` then run
@@ -60,7 +60,7 @@ import type { AgentModelTier } from './types.js';  // SLICE-3a ADAPTATION: decla
 const claudeRuntime = new ClaudeAgentRuntime();
 
 /**
- * Codex runtime singleton WIRED to byte-light's tools-bridge.
+ * Codex runtime singleton WIRED to Virelle's tools-bridge.
  *
  * `codex.ts` is forbidden from importing tools-bridge (Slice 1 out-of-
  * scope guard — keeps the dependency graph clean), so it cannot
@@ -155,7 +155,7 @@ export function getCodexCliLaneRuntime(companionSlug: string): InteractiveCodexR
  * but it preserves reference implementation pattern from `agent.ts:281`).
  *
  * Capability descriptor: ApiRouter has narrower capabilities than Claude.
- * No MCP (tools come from byte-light's tools-bridge, not from SDK
+ * No MCP (tools come from Virelle's tools-bridge, not from SDK
  * cloud-MCP), no file checkpointing, no session resume. Vision is true
  * because the OpenAI-compat path supports it natively. Reasoning is best-
  * effort (<think> tag injection for non-Anthropic models per reference implementation
@@ -238,7 +238,7 @@ export interface RuntimeDispatchPacket {
 }
 
 /**
- * Resolve byte-light's per-tier model config to a typed `ModelRef`.
+ * Resolve Virelle's per-tier model config to a typed `ModelRef`.
  * This is the same cascade today's `_processQuery` does inline at
  * agent.ts:597-599 — just lifted out and run through
  * `normalizeModelRef` to get a typed value. The cascade order
@@ -247,7 +247,7 @@ export interface RuntimeDispatchPacket {
  * exactly as the inline resolver did.
  *
  * Pulse and memory tiers fall through to the interactive path today
- * (byte-light doesn't differentiate them at the config layer yet).
+ * (Virelle doesn't differentiate them at the config layer yet).
  * companion-resolver's `systemFallback` agrees with this mapping —
  * see `services/companion-resolver.ts:56-67`.
  */
@@ -392,7 +392,7 @@ export function resolveRuntimeForRef(modelRef: ModelRef): RuntimeDispatchPacket 
 /**
  * Pick the runtime to dispatch a given tier through. Returns a packet
  * with runtime + modelRef + capabilities so the caller can avoid a
- * second lookup. Throws for non-Claude runtimes — byte-light Step 2
+ * second lookup. Throws for non-Claude runtimes — Virelle Step 2
  * only wires Claude.
  *
  * Thin wrapper over `resolveRuntimeForRef` — kept for the cfg-only

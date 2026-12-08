@@ -1,6 +1,6 @@
 /**
  * Chat-tool belt — in-process tool definitions that let a FOREIGN engine
- * (api-router / codex / ollama) call byte-light's own chat tools, the same
+ * (api-router / codex / ollama) call Virelle's own chat tools, the same
  * ones the Claude lane reaches through the `sc.mjs` CLI + Bash.
  *
  * ── Pattern lineage ────────────────────────────────────────────────────
@@ -10,7 +10,7 @@
  * the commit body.
  *
  * NAMED ADAPTATION: reference implementation's belt bodies are sandbox/exec + direct-DB hands
- * (codex_exec, fs writes, searchMessages). Ours are NATIVE to byte-light:
+ * (codex_exec, fs writes, searchMessages). Ours are NATIVE to Virelle:
  * each handler makes a localhost HTTP POST to an existing `/api/internal/*`
  * endpoint — byte-identical traffic to what `tools/sc.mjs` sends — so the
  * endpoints (all requireLocalhost) see the same request they already serve
@@ -19,7 +19,7 @@
  *
  * INVARIANT EXCEPTION: `search_web` (belt tool #4) is the ONE belt tool that
  * reaches an EXTERNAL host (Tavily) instead of a localhost `/api/internal/*`
- * endpoint — web search is a pure outbound read with no byte-light-stateful
+ * endpoint — web search is a pure outbound read with no Virelle-stateful
  * work to reuse, so there is no internal endpoint to proxy. See its handler.
  *
  * ── Thread-context (the main design decision) ──────────────────────────
@@ -175,7 +175,7 @@ function errorFrom(r: { json: unknown; text: string; status: number }): string {
 /**
  * POST to Tavily's external search API. THE ONE belt fetch that leaves
  * localhost (see the header's INVARIANT EXCEPTION): web search has no
- * byte-light-stateful work to reuse, so there's no `/api/internal/*` endpoint
+ * Virelle-stateful work to reuse, so there's no `/api/internal/*` endpoint
  * to proxy — this is a pure outbound read. Mirrors postInternal's
  * AbortController+timeout shape, but targets Tavily, not localhost. Never
  * throws on non-2xx (returns { ok:false, ... }); the caller wraps the rest.
@@ -728,7 +728,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   // 4. search_web → POST https://api.tavily.com/search  (EXTERNAL API)
   // The ONE belt tool that reaches an external host instead of a localhost
   // /api/internal/* endpoint (see the header's INVARIANT EXCEPTION): web
-  // search is a pure outbound read with no byte-light-stateful work to reuse,
+  // search is a pure outbound read with no Virelle-stateful work to reuse,
   // so there's no internal endpoint to proxy — it calls Tavily directly.
   {
     schema: {
@@ -1046,7 +1046,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          bookId: { type: 'number', description: 'ByteLight Library book id; omit for the book open on BOOX.' },
+          bookId: { type: 'number', description: 'Virelle Library book id; omit for the book open on BOOX.' },
           chapter: { type: 'number', description: 'Chapter number, 1-based. Omit for current in Live mode or next in Ahead mode.' },
         },
         required: [],
@@ -1066,7 +1066,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          bookId: { type: 'number', description: 'ByteLight Library book id.' },
+          bookId: { type: 'number', description: 'Virelle Library book id.' },
           chapter: { type: 'number', description: 'Chapter number, 1-based.' },
           quote: { type: 'string', description: 'Exact words from the permitted chapter.' },
           note: { type: 'string', description: 'The margin note in your own voice.' },
@@ -1252,6 +1252,69 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
           companion: args.companion,
           coordinate: args.coordinate,
         });
+        if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+        return { ok: true, result: r.text };
+      } catch (e) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      }
+    },
+  },
+
+  // quest_list / quest_add → POST /internal/quests. Reading and filing only:
+  // completing a quest (and its XP) stays with the operator on the Quests page.
+  {
+    schema: {
+      name: 'quest_list',
+      description:
+        "See the operator's open quests for today in the Quests game: each with its title, plain task, Life Wheel category, XP and whether it carried over, plus today's Room of the Day. Read-only.",
+      input_schema: { type: 'object', properties: {}, required: [] },
+    },
+    handler: async () => {
+      try {
+        const r = await postInternal('quests', { action: 'list' });
+        if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+        return { ok: true, result: r.text };
+      } catch (e) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      }
+    },
+  },
+  {
+    schema: {
+      name: 'quest_add',
+      description:
+        "File one or more quests in the operator's Quests game when they ask you to (\"quest: rebind the book\", a brain dump). Never invent an obligation they did not name. XP measures their resistance, not size: 5 easy, 10 some effort, 20 hard or avoided, 30 major; use the number they give, else judge it. You cannot complete or delete quests; that is theirs to do.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          quests: {
+            type: 'array',
+            description: 'Between 1 and 12 quests.',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string', description: 'Short playful quest title, up to 100 characters.' },
+                task: { type: 'string', description: 'The plain concrete action, up to 240 characters.' },
+                category: { type: 'string', enum: ['artistry', 'vitality', 'dominion', 'lore', 'revelry', 'veil', 'bonds'], description: 'One Life Wheel category.' },
+                xp: { type: 'number', enum: [5, 10, 20, 30], description: 'Resistance XP.' },
+                main: { type: 'boolean', description: 'true for a main quest; omit for a side quest.' },
+              },
+              required: ['title', 'task', 'category', 'xp'],
+            },
+          },
+        },
+        required: ['quests'],
+      },
+    },
+    handler: async (args) => {
+      if (!Array.isArray(args.quests) || args.quests.length < 1 || args.quests.length > 12) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: 'quests must be a list of 1 to 12 quests' }) };
+      }
+      const quests = (args.quests as Array<Record<string, unknown>>).map((q) => ({
+        title: q?.title, task: q?.task, category: q?.category, xp: q?.xp, bucket: q?.main === true ? 'main' : 'side',
+      }));
+      try {
+        const r = await postInternal('quests', { action: 'add', quests });
         if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
         return { ok: true, result: r.text };
       } catch (e) {

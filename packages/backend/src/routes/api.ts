@@ -62,6 +62,8 @@ import secretsRouter from './secrets.js';
 import cardsRouter from './cards.js';
 import battleshipRouter from './battleship.js';
 import lifeQuestsRouter from './life-quests.js';
+import adventureRouter from './adventure.js';
+import homeSceneRouter from './home-scene.js';
 import { createPigeonDoorRoutes, createPigeonPostRoutes } from './pigeon-post.js';
 import doublesDiceRouter from './doubles-dice.js';
 import maintenanceRouter from './maintenance.js';
@@ -292,6 +294,8 @@ router.use('/games/cards', cardsRouter);
 // the companions' sealed fire lane is /api/internal/games/battleship.
 router.use('/games/battleship', battleshipRouter);
 router.use('/questing/life', lifeQuestsRouter);
+router.use('/questing/adventure', adventureRouter);
+router.use('/home', homeSceneRouter);
 router.use('/pigeon-post', createPigeonPostRoutes());
 router.use('/questing/doubles', doublesDiceRouter);
 

@@ -29,9 +29,11 @@ interface Props {
   opening: boolean;
   colors: ThemeColors;
   onToggle: (row: CompactionRow) => void;
+  /** Desktop look: the squash is a small log window. */
+  desk?: boolean;
 }
 
-export function CompactionCard({ row, isOpen, fullText, opening, colors, onToggle }: Props) {
+export function CompactionCard({ row, isOpen, fullText, opening, colors, onToggle, desk = false }: Props) {
   const label = previewLabel(row.previewFrom);
   // From the house of today the preview is the part that changes, worth
   // showing closed. From the older house it is the standing paragraph every
@@ -39,6 +41,29 @@ export function CompactionCard({ row, isOpen, fullText, opening, colors, onToggl
   // the row to be opened.
   const showPreview = row.previewFrom !== null && row.preview.length > 0;
   const body = fullText ?? (row.id ? null : row.preview);
+  if (desk) {
+    return (
+      <section className="dk-win dk-bwin dk-bsmall dk-squash" style={{ ['--dk-bar' as string]: 'var(--dk-bar-3)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-3)' }}>
+        <div className="dk-bar"><span className="dk-bar-title">squash_{whenLabel(row.at).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || 'log'}.log</span><span className="dk-apps-count">{row.whose}</span></div>
+        <div className="dk-bline">
+          {whenLabel(row.at)}
+          <small>{row.chars.toLocaleString()} characters squashed</small>
+          {showPreview && !isOpen && <span className="dk-squash-pre">{label && <i>{label}: </i>}{row.preview}</span>}
+        </div>
+        {isOpen && (
+          <div className="dk-squash-body">
+            {body === null ? <p>{opening ? 'opening the whole summary…' : 'The whole summary could not be read just now. Fold it and open it again to try once more.'}</p> : (
+              <>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{body}</ReactMarkdown>
+                {fullText === null && row.cut && <p>{opening ? 'opening the rest…' : '…'}</p>}
+              </>
+            )}
+          </div>
+        )}
+        <div className="dk-ltools dk-ltools-top dk-ltools-end"><button type="button" className="dk-jbtn" aria-expanded={isOpen} onClick={() => onToggle(row)}>{isOpen ? 'fold ▴' : 'read it ▾'}</button></div>
+      </section>
+    );
+  }
   return (
     <div data-appearance-card="" className={cn('rounded-2xl border overflow-hidden', colors.panelBg, colors.panelBorder)}>
       <button onClick={() => onToggle(row)} className="w-full p-3 text-left flex items-start gap-2" aria-expanded={isOpen}>

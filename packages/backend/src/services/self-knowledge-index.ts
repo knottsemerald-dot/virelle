@@ -1,6 +1,6 @@
 // Semantic retrieval for the living self-knowledge layer.
 //
-// Ported from the tris/Aerie fork — commit 67339ed6. byte-light already has an
+// Ported from the tris/Aerie fork — commit 67339ed6. Virelle already has an
 // embeddings worker (services/embeddings.ts) with the exact API this needs
 // (embed / cosineSimilarity / vectorToBuffer / bufferToVector), so the port
 // reuses it directly.

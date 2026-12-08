@@ -7,6 +7,9 @@ import { SecretInput } from './SecretInput';
 
 import { groupSecrets, type SecretStatus } from './secret-groups';
 import { canReveal, revealResult } from './secret-reveal';
+import { DeskWin, deskLookOn, deskSlug } from './DeskBits';
+import { DeskAsk } from './cc/CcDeskBits';
+import { DeskWait } from './IntegrationsDeskBits';
 
 interface SecretsManagerProps {
   themeConfig: ThemeConfig;
@@ -30,6 +33,8 @@ export function SecretsManager({ themeConfig, themeMode }: SecretsManagerProps) 
   const [revealed, setRevealed] = useState<Record<string, string | undefined>>({});
   const [revealing, setRevealing] = useState<string | null>(null);
   const [revealNote, setRevealNote] = useState<Record<string, string | undefined>>({});
+  // Desktop look: clearing a key asks first.
+  const [clearing, setClearing] = useState<SecretStatus | null>(null);
 
   function forget(name: string) {
     setRevealed((r) => ({ ...r, [name]: undefined }));
@@ -126,6 +131,52 @@ export function SecretsManager({ themeConfig, themeMode }: SecretsManagerProps) 
   }
 
   const grouped = useMemo(() => groupSecrets(secrets), [secrets]);
+
+  if (deskLookOn()) {
+    return (
+      <>
+        {loading && <DeskWin title="vault/" slot={3}><DeskWait what="the keys" /></DeskWin>}
+        {error && <DeskWin title="uh_oh.txt" tilt={0} className="dk-bpop"><p className="dk-ig-note" data-bad="" role="alert">{error}</p></DeskWin>}
+        {grouped.map((group, gi) => (
+          <DeskWin key={group.category} title={`${deskSlug(group.label) || 'other'}.keys`} slot={gi + 2} right={`${group.items.length} ${group.items.length === 1 ? 'key' : 'keys'}`}>
+            {group.items.map((s) => {
+              const draft = drafts[s.name] ?? '';
+              const hasDraft = draft.length > 0;
+              const rowBusy = busy === s.name;
+              const shown = revealed[s.name];
+              const isShown = shown !== undefined;
+              const writeOnly = s.revealable === false;
+              return (
+                <div key={s.name} className="dk-ig-keyend">
+                  <div className="dk-ig-key">
+                    <i className="dk-ig-tag" data-none={!s.hasValue || undefined} aria-hidden />
+                    <b>{s.label}</b>
+                    {!hasDraft && <span className="dk-pill" data-warn={s.hasValue || undefined}>{s.hasValue ? 'saved' : 'not set'}</span>}
+                  </div>
+                  <div className="dk-ig-keyrow">
+                    <SecretInput className="dk-lfield" aria-label={s.label} value={draft} placeholder={s.hasValue ? 'type to replace' : 'not set'} onChange={(e) => setDrafts((d) => ({ ...d, [s.name]: e.target.value }))} />
+                    {hasDraft ? (
+                      <button type="button" className="dk-lbig" disabled={rowBusy} onClick={() => save(s.name)}>{rowBusy ? '…' : 'SAVE'}</button>
+                    ) : (
+                      <>
+                        {s.hasValue && <button type="button" className="dk-jbtn" disabled={!canReveal(s) || revealing === s.name} aria-pressed={isShown} title={writeOnly ? 'Write-only: saved here, never shown again' : undefined} onClick={() => void toggleReveal(s.name)}>{writeOnly ? 'write-only' : revealing === s.name ? '…' : isShown ? 'hide' : 'show'}</button>}
+                        {s.hasValue && <button type="button" className="dk-jbtn" disabled={rowBusy} onClick={() => setClearing(s)}>{rowBusy ? '…' : 'clear'}</button>}
+                      </>
+                    )}
+                  </div>
+                  {isShown && <p className="dk-ig-shown">stored value: {shown || '(empty)'}</p>}
+                  {revealNote[s.name] && <p className="dk-ig-note" data-bad="">{revealNote[s.name]}</p>}
+                  {s.hint && <p className="dk-ig-note">{s.hint}</p>}
+                </div>
+              );
+            })}
+          </DeskWin>
+        ))}
+        {!loading && grouped.length === 0 && !error && <DeskWin title="vault/" slot={3}><p className="dk-bline">No keys defined.</p></DeskWin>}
+        {clearing && <DeskAsk title={`Clear ${clearing.label}?`} detail="Whatever uses this key stops until you put one back." yes="CLEAR" onYes={() => { const n = clearing.name; setClearing(null); void clear(n); }} onNo={() => setClearing(null)} />}
+      </>
+    );
+  }
 
   const card = cn('p-4 rounded-2xl border', colors.panelBg, colors.panelBorder);
 

@@ -60,4 +60,24 @@ describe('command-center MCP endpoint', () => {
     assert.ok(tools.every((t) => t.name.startsWith('cc_')));
     await client.close();
   });
+
+  it('offers no tool for a retired room, and refuses one called by name', async () => {
+    const url = await startCc();
+    const listed = await (await post(url, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })).json() as
+      { result: { tools: { name: string; inputSchema: { properties: Record<string, { enum?: string[] }> } }[] } };
+    const names = listed.result.tools.map((t) => t.name);
+    for (const gone of ['cc_task', 'cc_project', 'cc_care', 'cc_pet', 'cc_expense']) {
+      assert.ok(!names.includes(gone), `${gone} is still offered`);
+    }
+    for (const kept of ['cc_status', 'cc_event', 'cc_cycle', 'cc_list', 'cc_countdown', 'cc_daily_win', 'cc_scratchpad']) {
+      assert.ok(names.includes(kept), `${kept} went missing`);
+    }
+    const pad = listed.result.tools.find((t) => t.name === 'cc_scratchpad')!;
+    assert.ok(!pad.inputSchema.properties.action.enum!.some((a) => a.includes('task')));
+
+    const called = await (await post(url, {
+      jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'cc_task', arguments: { action: 'add', text: 'x' } },
+    })).json() as { result: { content: { text: string }[] } };
+    assert.match(called.result.content[0].text, /retired/);
+  });
 });

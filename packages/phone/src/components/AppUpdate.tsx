@@ -5,6 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
+import { DeskWin, deskLookOn } from './DeskBits';
 
 interface Props {
   themeConfig: ThemeConfig;
@@ -81,6 +82,24 @@ export function AppUpdate({ themeConfig, themeMode }: Props) {
   const stagedCode = staged.versionCode ?? 0;
   const upToDate = installed !== null && installed.build >= stagedCode;
   const readableSize = staged.bytes ? `${Math.round(staged.bytes / 1024 / 1024)} MB` : null;
+
+  if (deskLookOn()) {
+    return (
+      <DeskWin title="android_app.apk" slot={5} right={upToDate ? 'up to date' : 'new'}>
+        <p className="dk-bline">
+          {upToDate ? `Up to date: v${installed?.version}` : `Version ${staged.versionName} available`}
+          <small>{installed && !upToDate && `You're on v${installed.version}. `}{!native && 'The house serves its own build. '}{readableSize}</small>
+        </p>
+        {staged.notes && !upToDate && <p className="dk-bline dk-lb-fine">{staged.notes}</p>}
+        {!upToDate && (
+          <>
+            <div className="dk-ltools dk-ltools-top dk-ltools-end"><a href="/api/app/download" className="dk-lbig">{native ? 'DOWNLOAD UPDATE ▾' : 'DOWNLOAD THE APP ▾'}</a></div>
+            <p className="dk-bline dk-lb-fine">Signed with the same key, so it installs over the top, nothing to uninstall. Android will ask you to confirm; open it from your notifications when the download finishes.</p>
+          </>
+        )}
+      </DeskWin>
+    );
+  }
 
   return (
     <section className={cn('space-y-4 p-4 rounded-2xl border backdrop-blur-md', colors.panelBg, colors.panelBorder)}>

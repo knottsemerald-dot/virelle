@@ -752,7 +752,7 @@ export async function handleMessageSend(
     clientId: msg.clientId,
   });
 
-  // Accepted means durably stored by byte-light. It does not claim that the
+  // Accepted means durably stored by Virelle. It does not claim that the
   // runtime has processed/read the message yet.
   getDb().prepare('UPDATE messages SET delivered_at = ? WHERE id = ?').run(now, userMessage.id);
   userMessage.delivered_at = now;
@@ -1320,7 +1320,7 @@ async function handleVoiceStop(
 
   try {
     // Correlation controller: a subsequent voice_start replaces this reference
-    // and (byte-light's transcribe cannot itself be aborted mid-fetch) the
+    // and (Virelle's transcribe cannot itself be aborted mid-fetch) the
     // supersede check below drops the stale result before it reaches the wire.
     const transcriptionAbort = new AbortController();
     ws.transcriptionAbort = transcriptionAbort;

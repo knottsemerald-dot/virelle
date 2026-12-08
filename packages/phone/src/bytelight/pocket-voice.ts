@@ -1,7 +1,7 @@
 // Native pocket-call bridge for the Android shell. The web app remains the
 // source of truth for the conversation; Android supplies the long-lived
 // foreground-session notification and conversation Bubble when the owner carries
-// the call outside Bytelight.
+// the call outside Virelle.
 
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 

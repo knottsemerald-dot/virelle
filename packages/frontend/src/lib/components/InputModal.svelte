@@ -1,6 +1,6 @@
-<!-- Adapted for byte-light under Apache 2.0
+<!-- Adapted for Virelle under Apache 2.0
      (theme vars: accent-paint/divider-color/accent-soft/bg-selected mapped to
-     byte-light's accent/border/bg-hover/bg-active; gradient title → solid accent). -->
+     Virelle's accent/border/bg-hover/bg-active; gradient title → solid accent). -->
 <script lang="ts">
   // Small text-input modal, styled to match ConfirmDialog. Used for naming /
   // renaming things (e.g. Studio reference drawers).

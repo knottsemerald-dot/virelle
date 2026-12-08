@@ -357,7 +357,7 @@
   ) {
     let threadId = activeThreadId;
     if (!threadId) {
-      // Empty-state send: byte-light's design is daily-thread routing
+      // Empty-state send: Virelle's design is daily-thread routing
       // (see memory/product_decisions.md). If today's daily already
       // exists, switch to it for visual consistency. Otherwise, send
       // with undefined threadId — backend's handleMessageSend routes
@@ -429,7 +429,7 @@
   async function sendSuggested(text: string) {
     let threadId = activeThreadId;
     if (!threadId) {
-      // Empty-state send: byte-light's design is daily-thread routing
+      // Empty-state send: Virelle's design is daily-thread routing
       // (see memory/product_decisions.md). If today's daily already
       // exists, switch to it for visual consistency. Otherwise, send
       // with undefined threadId — backend's handleMessageSend routes

@@ -1,7 +1,7 @@
 /**
  * GET /api/models — live model catalog across configured providers.
  *
- * Sourced from reference implementation @ 1ceb24a `routes/models.ts` with three byte-light Step 3 changes:
+ * Sourced from reference implementation @ 1ceb24a `routes/models.ts` with three Virelle Step 3 changes:
  *
  *   1. `runtime` field added to ModelInfo, populated from
  *      `providerToRuntime(provider)` so the UI can gate capability controls
@@ -15,7 +15,7 @@
  *
  *   3. Codex tier removed for Step 3 (no Codex auth flow yet — Step 5+).
  *      The CODEX_MODELS array stays as a code path but is unreachable
- *      until `isCodexLoggedIn()` exists, which it doesn't in byte-light yet.
+ *      until `isCodexLoggedIn()` exists, which it doesn't in Virelle yet.
  *
  *   4. Ollama discovery additionally gates on the two-stage rollback flag
  *      (`providers.ollama.enabled`). If the URL is configured but the
@@ -292,7 +292,7 @@ router.get('/models', async (req: Request, res: Response) => {
   }
 
   // Groq / xAI / OpenAI / HuggingFace catalogs are gated on api_key AND
-  // routing != 'sdk'. They're declared but not in byte-light's
+  // routing != 'sdk'. They're declared but not in Virelle's
   // ProviderId union yet — so we surface them with a `provider` string
   // for the UI but flag `runtime: 'openai-compat'` so capability
   // queries route correctly.

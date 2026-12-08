@@ -4,6 +4,7 @@ import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
 import { SecretInput } from './SecretInput';
+import { DeskWin, deskLookOn } from './DeskBits';
 
 interface Props {
   themeConfig: ThemeConfig;
@@ -41,6 +42,20 @@ export function WebUiPassword({ themeConfig, themeMode }: Props) {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (deskLookOn()) {
+    return (
+      <DeskWin title="password.cfg" slot={2}>
+        <p className="dk-bline dk-lb-fine">Sets the password the house asks for at the lock screen. Leave blank to leave it unchanged. Takes effect on the next server restart.</p>
+        <div className="dk-lrow dk-lrow-top">
+          <SecretInput value={value} onChange={(e) => setValue(e.target.value)} placeholder="new password" aria-label="New password" className="dk-lfield" />
+          <button type="button" className="dk-lbig" disabled={!value.trim() || saving} onClick={save}>{saving ? 'saving…' : 'SAVE'}</button>
+        </div>
+        {message && <p className="dk-bline" role="status">{message}</p>}
+        {error && <p className="dk-bline" role="alert">{error}</p>}
+      </DeskWin>
+    );
   }
 
   return (

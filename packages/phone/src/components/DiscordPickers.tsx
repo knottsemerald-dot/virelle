@@ -78,6 +78,8 @@ export function NamePicker({
   colors,
   empty = 'Nothing picked',
   noOptions = 'Nothing to pick from yet.',
+  desk = false,
+  addWord = 'add',
 }: {
   label: string;
   value: string[];
@@ -86,6 +88,10 @@ export function NamePicker({
   colors: Colors;
   empty?: string;
   noOptions?: string;
+  /** Desktop look: a labelled row of ink chips, and a list to tap more from. */
+  desk?: boolean;
+  /** Desktop look: the word on the dashed chip, e.g. "room" for "+ room". */
+  addWord?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
@@ -94,6 +100,36 @@ export function NamePicker({
   const remaining = options.filter((o) => !picked.has(o.id));
   const q = filter.trim().toLowerCase();
   const shown = q ? remaining.filter((o) => `${o.label} ${o.sub ?? ''}`.toLowerCase().includes(q)) : remaining;
+
+  if (desk) {
+    return (
+      <>
+        <div className="dk-lrow">
+          <span className="dk-ig-lab">{label}</span>
+          <span className="dk-ig-chips">
+            {value.length === 0 && <span className="dk-lchip" data-off="" aria-disabled="true">{empty.toLowerCase()}</span>}
+            {value.map((id) => {
+              const o = byId.get(id);
+              return <button key={id} type="button" className="dk-lchip" data-on="" aria-label={`Remove ${o ? o.label : id}`} onClick={() => onChange(value.filter((v) => v !== id))}>{o ? o.label : id} ✕</button>;
+            })}
+            <button type="button" className="dk-lchip" aria-expanded={open} onClick={() => { setOpen((v) => !v); setFilter(''); }}>{open ? 'done' : `+ ${addWord}`}</button>
+          </span>
+        </div>
+        {open && (
+          <div className="dk-ig-picklist">
+            {remaining.length > 8 && <div className="dk-lrow"><input className="dk-lfield" autoFocus value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="find…" aria-label="Find" /></div>}
+            {remaining.length === 0 && <p className="dk-ig-note">{options.length ? 'All picked.' : noOptions}</p>}
+            {shown.map((o) => (
+              <div key={o.id} className="dk-sk-file">
+                <span className="dk-sk-name"><b>{o.label}</b>{o.sub && <small>{o.sub}</small>}</span>
+                <button type="button" className="dk-jbtn" onClick={() => onChange([...value, o.id])}>add</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-1">

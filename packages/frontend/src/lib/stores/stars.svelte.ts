@@ -1,4 +1,4 @@
-// Adapted for byte-light under Apache 2.0 (generic multi-actor).
+// Adapted for Virelle under Apache 2.0 (generic multi-actor).
 // Stars store — tracks which messages the human viewer (actor 'user') has starred,
 // so MessageBubble can render toggle state without a per-bubble fetch.
 // Companions' stars ('companion-a'/'companion-b'/'companion-c'/…) live in the StarredDrawer, not on the bubble.

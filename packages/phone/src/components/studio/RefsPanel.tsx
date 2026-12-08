@@ -1,9 +1,11 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useContext, useId, useRef, useState } from 'react';
 import { Upload, Trash2, Loader2, Pencil, Plus, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { refThumbSrc } from '../../lib/thumb';
 import type { RefsPanelProps } from './types';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
+import { DeskShellContext } from '../DeskChrome';
+import { DeskWin, deskSlug } from '../DeskBits';
 
 export function RefsPanel({
   colors,
@@ -30,6 +32,7 @@ export function RefsPanel({
   const [editingDescription, setEditingDescription] = useState<{ slug: string; text: string } | null>(null);
   const [savingDescription, setSavingDescription] = useState(false);
   const [descriptionError, setDescriptionError] = useState('');
+  const desk = useContext(DeskShellContext);
 
   const confirmDescription = async () => {
     if (!editingDescription || savingDescription) return;
@@ -69,6 +72,54 @@ export function RefsPanel({
       });
     }
   };
+
+  if (desk) return (
+    <div className="dk-people">
+      <DeskWin title="people_drawers/" right={`${drawers.length} ${drawers.length === 1 ? 'person' : 'people'}`} slot={0} className="dk-pindex">
+        <div className="dk-spmenu"><span className="dk-pill">all drawers</span><a className="dk-jbtn" href="#new-person">+ new person</a></div>
+        <p className="dk-bline">Give each person words, photos, or both. Studio only uses a drawer when you choose it on Create.</p>
+      </DeskWin>
+      {error && <DeskWin title="uh_oh.txt" tilt={1} className="dk-bpop" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}><p role="alert" className="dk-bline">{error}</p></DeskWin>}
+      {drawers.map((drawer, drawerIndex) => {
+        const inputId = `${inputIdPrefix}-reference-upload-${drawer.slug}`;
+        const editingWords = editingDescription?.slug === drawer.slug;
+        const firstRef = drawer.refs[0];
+        return <DeskWin key={drawer.slug} title={`${deskSlug(drawer.label, 22) || 'person'}.person`} right={`${drawer.refs.length} ${drawer.refs.length === 1 ? 'photo' : 'photos'}`} slot={(drawerIndex % 6) + 1} tilt={drawerIndex % 3} className="dk-person">
+          <input id={inputId} type="file" accept="image/*" multiple hidden ref={el => { refInputRefs.current[drawer.slug] = el; }} onChange={e => handleRefFileChange(drawer.slug, e)} disabled={uploadingFor === drawer.slug} aria-label={`Add reference images to ${drawer.label}`} />
+          <div className="dk-person-head">
+            <div className="dk-person-face">{firstRef ? <img src={refThumbSrc(firstRef.url, 256)} alt="" /> : <b>{drawer.label.trim().slice(0, 1).toUpperCase() || '?'}</b>}</div>
+            <div className="dk-person-meta"><strong>{drawer.label}</strong><small>{drawer.isDefault ? 'default drawer' : 'custom drawer'}</small>
+              <div className="dk-ltools dk-ltools-top">
+                <button type="button" className="dk-jbtn" onClick={() => setRenaming({ slug: drawer.slug, label: drawer.label, emoji: drawer.emoji ?? '' })}>rename</button>
+                <label htmlFor={inputId} aria-disabled={uploadingFor === drawer.slug} className="dk-jbtn">{uploadingFor === drawer.slug ? <><Loader2 className="dk-inl animate-spin" size={13} /> uploading…</> : '+ add photos'}</label>
+                {!drawer.isDefault && <button type="button" className="dk-jbtn" onClick={() => deleteDrawer(drawer.slug)}>delete drawer</button>}
+              </div>
+            </div>
+          </div>
+          {renaming?.slug === drawer.slug && <div className="dk-person-edit">
+            <span className="dk-lkey">name</span><input autoFocus className="dk-lfield" value={renaming.label} onChange={e => setRenaming({ ...renaming, label: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') void confirmRename(); if (e.key === 'Escape') setRenaming(null); }} aria-label="Drawer name" />
+            <button type="button" className="dk-lbig dk-ssmall" disabled={savingRename || !renaming.label.trim()} onClick={() => void confirmRename()}>{savingRename ? 'SAVING…' : 'SAVE NAME'}</button>
+            <button type="button" className="dk-jbtn" disabled={savingRename} onClick={() => setRenaming(null)}>cancel</button>
+          </div>}
+          <div className="dk-person-words">
+            <div className="dk-person-file"><b>written_description.txt</b>{!editingWords && <button type="button" className="dk-jbtn" onClick={() => { setEditingDescription({ slug: drawer.slug, text: drawer.description ?? '' }); setDescriptionError(''); }}>{drawer.description ? 'edit words' : '+ add words'}</button>}</div>
+            {editingWords ? <><textarea className="dk-lpage dk-lpaper" aria-label={`Written description for ${drawer.label}`} value={editingDescription.text} maxLength={1200} disabled={savingDescription} onChange={e => setEditingDescription({ slug: drawer.slug, text: e.target.value })} placeholder="Hair, eyes, clothing, distinct features…" />
+              <small>Save it once and reuse it from Create. Save an empty field to remove it.</small>
+              {descriptionError && <p role="alert" className="dk-lerr">{descriptionError}</p>}
+              <div className="dk-ltools dk-ltools-top"><button type="button" className="dk-lbig dk-ssmall" disabled={savingDescription} onClick={() => void confirmDescription()}>{savingDescription ? 'SAVING…' : 'SAVE WORDS'}</button><button type="button" className="dk-jbtn" disabled={savingDescription} onClick={() => setEditingDescription(null)}>cancel</button></div></>
+              : <p className="dk-person-copy">{drawer.description || 'No written description saved.'}</p>}
+          </div>
+          {drawer.refs.length > 0 ? <div className="dk-person-photos">{drawer.refs.map((ref, refIndex) => {
+            const deleteKey = `${drawer.slug}\u0000${ref.filename}`; const isDeleting = pendingDeleteKeys.has(deleteKey);
+            return <div className="dk-person-photo" key={ref.filename}><img src={refThumbSrc(ref.url, 256)} alt={`${drawer.label} reference ${refIndex + 1}`} loading="lazy" decoding="async" draggable={false} /><span>{String(refIndex + 1).padStart(2, '0')}</span><button type="button" onClick={() => void requestRefDelete(drawer.slug, drawer.label, ref.filename)} disabled={isDeleting} aria-label={isDeleting ? `Deleting ${ref.filename}` : `Delete ${ref.filename}`}>{isDeleting ? <Loader2 className="animate-spin" size={14} /> : <X size={14} />}</button></div>;
+          })}<label className="dk-person-photo dk-person-add" htmlFor={inputId}>+ add</label></div> : <label className="dk-person-empty" htmlFor={inputId}>No photos yet · add the first one</label>}
+        </DeskWin>;
+      })}
+      <DeskWin title="new_person.txt" right="empty" slot={7} className="dk-person-new" tilt={1}>
+        <div id="new-person" className="dk-person-create"><input type="text" value={newDrawerName} onChange={e => setNewDrawerName(e.target.value)} placeholder="name this person..." className="dk-lfield" onKeyDown={e => e.key === 'Enter' && createDrawer()} aria-label="New person name" /><button type="button" onClick={createDrawer} disabled={!newDrawerName.trim() || creatingDrawer} className="dk-lbig">{creatingDrawer ? <><Loader2 className="dk-inl animate-spin" size={14} /> CREATING…</> : 'CREATE DRAWER'}</button></div>
+      </DeskWin>
+    </div>
+  );
 
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4">

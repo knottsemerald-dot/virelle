@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sticker as StickerIcon, RefreshCw, Loader2, Plus, Upload, Trash2, X, Check } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { motion } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 import { Paginator, usePaged } from './Paginator';
 import { ThemeConfig, ThemeColors } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -358,6 +361,116 @@ export function PacksApp({ onClose, themeConfig, themeMode, onEmojisChanged }: P
   const isLooseView = selectedPack === null && hasLoose;
   const card = cn('rounded-2xl border p-3 mb-3', colors.panelBg, colors.panelBorder);
 
+  const deskShell = React.useContext(DeskShellContext);
+  if (deskShell) {
+    const openPack = packs.find((p) => p.id === selectedPack) ?? null;
+    const visible = isLooseView ? looseItems : packItems;
+    const one = kind === 'emojis' ? 'emoji' : 'sticker';
+    return (
+      <motion.div
+        className="dk dk-quests dk-packs absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <div className="dk-qtabs dk-pk-tabs" role="tablist" aria-label="Stickers or emojis">
+            {(['stickers', 'emojis'] as Kind[]).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={kind === k} className="dk-thread-tab" data-on={kind === k} onClick={() => setKind(k)}>{k}</button>
+            ))}
+          </div>
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Packs" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">packs.exe</span>
+              <button type="button" className="dk-qbar-link" aria-label="Refresh" onClick={() => load()}>{loading ? 'reading…' : '↻ refresh'}</button>
+            </div>
+            <div className="dk-lrow dk-pk-shelf">
+              {loading ? <span className="dk-lb-lab">opening the drawer…</span> : (
+                <>
+                  {hasLoose && <button type="button" className="dk-lchip" data-on={selectedPack === null || undefined} onClick={() => setSelectedPack(null)}>unpacked · {looseItems.length}</button>}
+                  {packsPage.visible.map((p) => <button key={p.id} type="button" className="dk-lchip" data-on={selectedPack === p.id || undefined} onClick={() => setSelectedPack(p.id)}>{p.name}</button>)}
+                  {!hasLoose && packsPage.visible.length === 0 && <span className="dk-lb-lab">no packs yet. make one below.</span>}
+                  <Paginator page={packsPage.page} pageCount={packsPage.pageCount} onPage={packsPage.setPage} colors={colors} />
+                </>
+              )}
+            </div>
+          </section>
+
+          {error && (
+            <DeskWin title="uh_oh.txt" tilt={1} className="dk-bpop" right={<button type="button" className="dk-apps-back" aria-label="Dismiss" onClick={() => setError(null)}>✕</button>}>
+              <p className="dk-bline" role="alert">{error}</p>
+            </DeskWin>
+          )}
+
+          {!loading && (selectedPack || isLooseView) && (
+            <DeskWin title={isLooseView ? 'unpacked/' : `${deskSlug(openPack?.name ?? '', 22) || 'pack'}.pak`} slot={2} right={`${visible.length} ${visible.length === 1 ? one : kind}`}>
+              {!isLooseView && openPack?.description && <p className="dk-bline dk-lb-fine">{openPack.description}</p>}
+              {!isLooseView && (
+                <div className="dk-ltools">
+                  <button type="button" className="dk-jbtn" onClick={() => { if (openPack) setConfirmDelete({ kind: 'pack', id: openPack.id, name: openPack.name }); }}>delete pack</button>
+                  <button type="button" className="dk-lbig" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? 'uploading…' : '+ ADD PICTURES'}</button>
+                </div>
+              )}
+              <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && stageFiles(e.target.files)} />
+              {staged.length > 0 && (
+                <div className="dk-pk-stage">
+                  <div className="dk-pk-stagehead"><span>review {staged.length} file{staged.length === 1 ? '' : 's'}: fix the names, then upload</span><button type="button" className="dk-jbtn" disabled={uploading} onClick={clearStaged}>cancel</button></div>
+                  <div className="dk-pk-stagelist">
+                    {staged.map((row, idx) => (
+                      <div key={`${row.defaultName}-${idx}`} className="dk-pk-stagerow">
+                        <img src={row.previewUrl} alt={row.draftName || row.defaultName} />
+                        <input type="text" value={row.draftName} onChange={(e) => updateStagedName(idx, e.target.value)} aria-label="Name" className="dk-lfield" />
+                        <button type="button" className="dk-jbtn" disabled={uploading} aria-label="Remove from upload" onClick={() => removeStaged(idx)}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" className="dk-lbig dk-pk-go" disabled={uploading || staged.length === 0} onClick={uploadStaged}>{uploading ? 'uploading…' : `UPLOAD ${staged.length} ▸`}</button>
+                </div>
+              )}
+              {visible.length === 0 ? <p className="dk-bline">No {kind} in this pack yet.</p> : (
+                <div className="dk-pk-grid">
+                  {visible.map((item) => (
+                    <PackItemCard key={item.id} desk item={item} colors={colors} onDelete={() => setConfirmDelete({ kind: 'item', id: item.id, name: item.name })} onRename={(value) => renameItem(item.id, value)} />
+                  ))}
+                </div>
+              )}
+              {isLooseView && <p className="dk-bline dk-lb-fine">These weren't assigned to a pack. Make a pack below to organize them, then upload them again.</p>}
+            </DeskWin>
+          )}
+
+          {!loading && (
+            <DeskWin title="new_pack.txt" slot={4} tilt={0} className="dk-pk-new">
+              <div className="dk-lrow">
+                <input type="text" placeholder="New pack name…" aria-label="New pack name" value={newPackName} onChange={(e) => setNewPackName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && createPack()} className="dk-lfield" />
+                <button type="button" className="dk-lbig" disabled={creating || !newPackName.trim()} onClick={createPack}>{creating ? 'making…' : '+ PACK'}</button>
+              </div>
+              {newPackName.trim() && (
+                <div className="dk-lrow">
+                  <input type="text" placeholder="Description (optional)" aria-label="Description" value={newPackDesc} onChange={(e) => setNewPackDesc(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && createPack()} className="dk-lfield" />
+                </div>
+              )}
+            </DeskWin>
+          )}
+        </div>
+        {confirmDelete && (
+          <div className="dk-gover dk-mover dk-lb-over dk-pk-ask" data-desk="" onClick={() => setConfirmDelete(null)}>
+            <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-labelledby="packs-delete-title" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' }}>
+              <div className="dk-bar"><span className="dk-bar-title">are_you_sure.txt</span></div>
+              <p className="dk-bline"><b id="packs-delete-title">{confirmDelete.kind === 'pack' ? `Delete pack "${confirmDelete.name}"?` : `Delete ${one} "${confirmDelete.name}"?`}</b><small>{confirmDelete.kind === 'pack' ? `The pack and all its ${kind} will be deleted.` : "This can't be undone."}</small></p>
+              <div className="dk-ltools dk-ltools-top">
+                <button type="button" className="dk-jbtn" onClick={() => setConfirmDelete(null)}>cancel</button>
+                <button type="button" className="dk-lbig" onClick={() => { const { kind: target, id } = confirmDelete; setConfirmDelete(null); void (target === 'pack' ? deletePack(id) : deleteItem(id)); }}>DELETE</button>
+              </div>
+            </section>
+          </div>
+        )}
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
+
   return (
     <AppShell
       title="Packs"
@@ -666,7 +779,9 @@ function PackItemCard({
   colors,
   onDelete,
   onRename,
+  desk,
 }: {
+  desk?: boolean;
   item: Item;
   colors: ThemeColors;
   onDelete: () => void;
@@ -676,6 +791,28 @@ function PackItemCard({
   useEffect(() => {
     setDraft(item.name);
   }, [item.name]);
+
+  if (desk) {
+    return (
+      <div className="dk-pk-item">
+        <div className="dk-pk-pic">
+          <img src={item.url} alt={item.name} />
+          <button type="button" aria-label={`Delete ${item.name}`} title="Delete" onClick={onDelete}>✕</button>
+        </div>
+        <input
+          type="text"
+          value={draft}
+          aria-label="Name"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => onRename(draft)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            if (e.key === 'Escape') { setDraft(item.name); (e.target as HTMLInputElement).blur(); }
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={cn('relative rounded-xl border p-1.5 flex flex-col items-stretch gap-1', colors.panelBorder)}>

@@ -37,6 +37,7 @@ import {
 } from '@bytelight/shared';
 import type { ThemeColors } from '../../lib/theme';
 import { cn } from '../../lib/utils';
+import { deskLookOn, deskSlug } from '../DeskBits';
 import { useBackHandler } from '../../lib/use-back-handler';
 import { troubleLine, type SpotifyRead, type SpotifyTrouble } from '../../lib/spotify';
 import { clockOf, moveTargets, nextRepeat, positionNow } from '../../lib/spotify-more';
@@ -251,6 +252,20 @@ export function PlayerExtras({
 /** A sheet up from the bottom of the screen; back and the dim area close it. */
 export function Sheet({ title, colors, onClose, children }: { title: string; colors: ThemeColors; onClose: () => void; children: ReactNode }) {
   useBackHandler(true, onClose);
+  if (deskLookOn()) {
+    return (
+      <div className="dk-nd-sheetwrap fixed inset-0 z-[90] flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
+        <button type="button" aria-label="Close" className="dk-nd-dim absolute inset-0" onClick={onClose} />
+        <section className="dk-win dk-bwin dk-nd-sheet" data-desk="">
+          <div className="dk-bar">
+            <span className="dk-bar-title">{deskSlug(title) || 'song'}.txt</span>
+            <button type="button" className="dk-apps-back" aria-label="Close" onClick={onClose}>✕</button>
+          </div>
+          <div className="dk-nd-sheetbody">{children}</div>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/55" onClick={onClose} />

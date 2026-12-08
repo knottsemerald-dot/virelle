@@ -39,9 +39,9 @@ let activeStream: MediaStream | null = null;
  * Same trap as the audio context below, one floor up. Every turn used to call
  * getUserMedia and stop the tracks again when the turn ended, and a hidden page
  * asking Android for a fresh microphone gets one back that is open and carries
- * nothing. So the first turn after she carried a call out of Bytelight landed — its
+ * nothing. So the first turn after she carried a call out of Virelle landed — its
  * line was opened while she was still looking at the app — and every turn after
- * it recorded silence until she opened Bytelight and the ask could be made by a page
+ * it recorded silence until she opened Virelle and the ask could be made by a page
  * the phone considered awake. Reopening the app was never reconnecting anything;
  * it was making the next request from the foreground.
  *
@@ -61,7 +61,7 @@ let audioContext: AudioContext | null = null;
  * It used to be created and closed for every single turn, and a context built
  * while the phone believes nobody is watching can be born suspended and refuse
  * to resume without a gesture. So the first turn after she carried a call out
- * of Bytelight worked — its rig was built while she was still here — and every turn
+ * of Virelle worked — its rig was built while she was still here — and every turn
  * after it built a listening rig that never woke up, until she opened the app
  * and gave it the gesture it wanted. Building it while she is here and keeping
  * it is the whole fix. One idle context costs nothing.
@@ -71,7 +71,7 @@ let analyserFrame: number | null = null;
 /**
  * A second, independent driver for the speech detector, living on the audio
  * thread. requestAnimationFrame stops firing the moment the page is not being
- * drawn, so leaving Bytelight mid-call froze the part that notices her talking
+ * drawn, so leaving Virelle mid-call froze the part that notices her talking
  * while the microphone stayed wide open. This one keeps its rhythm off screen.
  *
  * It is strictly ADDITIVE: the screen clock below is left exactly as it was, so

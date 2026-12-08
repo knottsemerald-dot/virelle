@@ -6,6 +6,8 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
 import { apiFetch, useMemoryBlockVersion } from '../bytelight';
+import { DeskWin, deskSlug } from './DeskBits';
+import { deskOn } from './mind/parts';
 
 interface LedgerEntry {
   id: number;
@@ -68,6 +70,27 @@ export function ReceiptsApp({ themeConfig, themeMode }: ReceiptsAppProps) {
   const memoryBlockVersion = useMemoryBlockVersion();
   useEffect(() => { void load(); }, [load, memoryBlockVersion]);
 
+  if (deskOn()) {
+    return (
+      <>
+        <div className="dk-nlabel dk-glabel"><span>{loading ? 'loading…' : `${entries.length} ${entries.length === 1 ? 'receipt' : 'receipts'} · newest first`}</span><button type="button" className="dk-jbtn" disabled={loading} aria-label="Refresh" onClick={() => void load()}>↻ refresh</button></div>
+        {!loading && error && <DeskWin title="uh_oh.txt" tilt={0} className="dk-bpop" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}><p className="dk-bline">Couldn't load receipts. {error}</p></DeskWin>}
+        {!loading && !error && entries.length === 0 && <p className="dk-nempty">no receipts yet.<br />they appear as memory is written or recalled.</p>}
+        {entries.map((e, i) => {
+          const recall = e.action === 'memory.surface' || e.action === 'memory.dejavu';
+          return (
+            <DeskWin key={e.id} title={`receipt_${deskSlug(actionLabel(e.action), 16) || 'memory'}.txt`} right={fmtTime(e.created_at)} slot={recall ? 2 : 4} tilt={i} className="dk-rcpt">
+              <div className="dk-bline">
+                <span className="dk-bpills dk-mfirst"><span className="dk-pill" data-on="">{e.actor}</span><span className="dk-pill" data-warn={recall || undefined}>{actionLabel(e.action).toLowerCase()}</span></span>
+                <span className="dk-rcpt-sum" style={{ whiteSpace: 'pre-wrap' }}>{e.detail}</span>
+                {e.subject_id && <code>{e.subject_type ?? 'subject'}: {e.subject_id}</code>}
+              </div>
+            </DeskWin>
+          );
+        })}
+      </>
+    );
+  }
   return (
     <div>
       <div className={cn('mb-3 rounded-2xl border p-4 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>

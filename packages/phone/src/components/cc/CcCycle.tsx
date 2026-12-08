@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
+import { DeskWin, deskLookOn } from '../DeskBits';
+import { FLOW_DROPS, cycleLengths, cycleRing, flowLit, periodDays, shortDay } from '../../lib/cc-desk';
+import { todayYmd } from '../../lib/local-date';
 
 const CC_API = '/api/cc';
 
@@ -97,6 +100,159 @@ export function CcCycle({ themeConfig, themeMode }: CcSubPageProps) {
   const input = cn('flex-1 rounded-lg border px-3 py-2 text-sm bg-transparent', colors.panelBorder, colors.textMain);
   const phase = PHASE_COLORS[status.phase] || { bg: 'rgba(127,127,127,0.15)', fg: undefined as unknown as string };
   const st = status.data ?? status; // route wraps in { ok, ... } sometimes
+
+  // Desktop look (her approved drawing, 2026-12-07): a dial for where she is in the month.
+  // Every save says what happened: a failure shows in uh_oh.txt, a success in a line on the window.
+  const [asking, setAsking] = useState<null | 'start' | 'end'>(null);
+  const [when, setWhen] = useState('');
+  const [oops, setOops] = useState('');
+  const [said, setSaid] = useState('');
+  async function deskSend(path: string, body: Record<string, unknown>, done: string): Promise<boolean> {
+    setOops('');
+    setSaid('');
+    try {
+      const res = await apiFetch(`${CC_API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.ok === false) throw new Error(data?.error || `the house answered ${res.status}`);
+      await load();
+      setSaid(done);
+      return true;
+    } catch (err) {
+      setOops(err instanceof Error ? err.message : 'the house did not answer');
+      return false;
+    }
+  }
+  if (deskLookOn()) {
+    const day = todayYmd();
+    const hasLog = Boolean(logFlow || logEnergy || logMood.trim() || logNotes.trim());
+    const savePeriod = async () => {
+      const date = when || day;
+      const ok = asking === 'end'
+        ? await deskSend('/cycle/period/end', { date }, `Period ended ${shortDay(date)}.`)
+        : await deskSend('/cycle/period/start', { date }, `Period started ${shortDay(date)}.`);
+      if (ok) setAsking(null);
+    };
+    const saveLog = async () => {
+      // The phone's own date goes along, so an evening log lands on today and not on the house's tomorrow.
+      const ok = await deskSend('/cycle/log', { date: day, flow: logFlow || undefined, mood: logMood.trim() || undefined, energy: logEnergy || undefined, notes: logNotes.trim() || undefined }, 'Today is logged.');
+      if (!ok) return;
+      setShowLog(false);
+      setLogFlow('');
+      setLogMood('');
+      setLogEnergy(0);
+      setLogNotes('');
+    };
+    // No cycle yet, or no real answer from the house: never draw a dial from missing numbers.
+    const none = Boolean(status.noData || st.noData) || !Number.isFinite(Number(status.cycleDay));
+    const ring = cycleRing(status.cycleDay, status.cycleLength, status.settings?.average_period_length);
+    const [a, b, c] = ring.stops;
+    const lengths = cycleLengths(history);
+    const longest = Math.max(1, ...lengths.map((l) => l.days));
+    const logs: any[] = status.recentLogs || [];
+    const until = Number(status.daysUntilPeriod);
+    return (
+      <>
+        <DeskWin title="cycle.exe" slot={0} right={loading ? 'reading…' : none ? 'no cycle yet' : `day ${status.cycleDay}`}>
+          {loading ? <p className="dk-bline">Reading the dial…</p> : none ? (
+            <p className="dk-bline">No cycle yet.<small>Tell it when your last period started, today or any day before, and the dial starts turning. You can log a day without that.</small></p>
+          ) : (
+            <>
+              <div className="dk-cc-cyc">
+                <div className="dk-cc-ring" role="img" aria-label={`Day ${status.cycleDay} of about ${ring.length}, ${status.phase}`} style={{ ['--a' as string]: `${a}%`, ['--b' as string]: `${b}%`, ['--c' as string]: `${c}%` }}>
+                  <span><b>{status.cycleDay}</b><small>of about {ring.length}</small></span>
+                  <i style={{ transform: `rotate(${ring.pin}deg) translateY(-52px)` }} aria-hidden />
+                </div>
+                <div className="dk-cc-side">
+                  <b>{status.phase === 'menstrual' ? 'period' : status.phase}</b>
+                  <span>{status.onPeriod
+                    ? <>On your period since {shortDay(status.periodStarted)}.</>
+                    : until < 0 ? <>Period expected about {daysLabel(-until)} ago.</>
+                      : until === 0 ? <>Period expected about today.</>
+                        : <>Next period in about {daysLabel(until)}.</>}</span>
+                  {predict.inFertileWindow && <em className="dk-pill" data-on="">fertile window</em>}
+                  {status.inPMSWindow && <em className="dk-pill" data-warn="">pms window</em>}
+                </div>
+              </div>
+              <div className="dk-cc-key"><span><i className="dk-cc-dot" data-tone="hi" aria-hidden />period</span><span><i className="dk-cc-dot" data-tone="2" aria-hidden />follicular</span><span><i className="dk-cc-dot" data-tone="3" aria-hidden />ovulation</span><span><i className="dk-cc-dot" data-tone="1" aria-hidden />luteal</span></div>
+            </>
+          )}
+          {!loading && said && <p className="dk-bline dk-lb-fine dk-cc-said" role="status">{said}</p>}
+          {!loading && (
+            <div className="dk-ltools dk-ltools-top">
+              <button type="button" className="dk-jbtn" aria-expanded={showLog} onClick={() => { setShowLog(!showLog); setAsking(null); }}>log today</button>
+              <button type="button" className="dk-lbig" aria-expanded={asking !== null} onClick={() => { setWhen(day); setAsking(asking ? null : status.onPeriod && !none ? 'end' : 'start'); setShowLog(false); }}>{status.onPeriod && !none ? 'PERIOD ENDED' : 'PERIOD STARTED'}</button>
+            </div>
+          )}
+        </DeskWin>
+
+        {oops && (
+          <DeskWin title="uh_oh.txt" tilt={1} className="dk-bpop dk-bpop-right dk-cc-pop" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' }} right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setOops('')}>✕</button>}>
+            <p className="dk-bline" role="alert">That did not save.<small>{oops}</small></p>
+          </DeskWin>
+        )}
+
+        {asking && (
+          <DeskWin title={asking === 'end' ? 'period_ended.txt' : 'period_started.txt'} tilt={1} slot={0} className="dk-bpop dk-bpop-right dk-cc-pop" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setAsking(null)}>✕</button>}>
+            <div className="dk-lrow"><span className="dk-cc-lab">{asking === 'end' ? 'it ended on' : 'it started on'}</span><input type="date" className="dk-ldate dk-cc-date" value={when} max={day} onChange={(e) => setWhen(e.target.value)} aria-label="The day" /><button type="button" className="dk-lchip" data-on={when === day || undefined} onClick={() => setWhen(day)}>today</button></div>
+            <div className="dk-ltools"><button type="button" className="dk-jbtn" onClick={() => setAsking(null)}>cancel</button><button type="button" className="dk-lbig" disabled={!when} onClick={savePeriod}>{asking === 'end' ? 'SAVE THE END ▸' : 'START THE DIAL ▸'}</button></div>
+          </DeskWin>
+        )}
+
+        {showLog && (
+          <DeskWin title="today.log" tilt={0} slot={3} className="dk-bpop dk-cc-pop" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setShowLog(false)}>✕</button>}>
+            <div className="dk-lrow">
+              <span className="dk-cc-lab">flow</span>
+              <span className="dk-cc-drops" role="group" aria-label="Flow">{FLOW_DROPS.map((f, i) => <button key={f} type="button" data-lit={i < flowLit(logFlow) || undefined} aria-label={f} aria-pressed={logFlow === f} onClick={() => setLogFlow(logFlow === f ? '' : f)} />)}</span>
+              <span className="dk-cc-val">{flowLit(logFlow) > 0 ? logFlow : ''}</span>
+              <button type="button" className="dk-lchip" data-on={logFlow === 'none' || undefined} aria-pressed={logFlow === 'none'} onClick={() => setLogFlow(logFlow === 'none' ? '' : 'none')}>none</button>
+            </div>
+            <div className="dk-lrow">
+              <span className="dk-cc-lab">energy</span>
+              <span className="dk-cc-nrg" role="group" aria-label="Energy, one to five">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" data-lit={n <= logEnergy || undefined} aria-label={`${n}`} aria-pressed={logEnergy === n} onClick={() => setLogEnergy(logEnergy === n ? 0 : n)} />)}</span>
+              <span className="dk-cc-val">{logEnergy > 0 ? `${logEnergy} of 5` : ''}</span>
+            </div>
+            <div className="dk-lrow"><span className="dk-cc-lab">mood</span><input className="dk-lfield" placeholder="How are you feeling?" value={logMood} onChange={(e) => setLogMood(e.target.value)} aria-label="Mood" /></div>
+            <textarea className="dk-lb-ruled dk-cc-notes" rows={3} placeholder="Anything else…" value={logNotes} onChange={(e) => setLogNotes(e.target.value)} aria-label="Notes" />
+            <div className="dk-ltools dk-ltools-top"><button type="button" className="dk-jbtn" onClick={() => setShowLog(false)}>cancel</button><button type="button" className="dk-lbig" disabled={!hasLog} onClick={saveLog}>SAVE THE DAY ▸</button></div>
+          </DeskWin>
+        )}
+
+        {!loading && predict.nextPeriod && (
+          <DeskWin title="predictions.txt" slot={1} right="best guesses">
+            <div className="dk-cc-tiles">
+              <div><span>next period</span><b>{shortDay(predict.nextPeriod)}</b></div>
+              <div><span>ovulation</span><b>{shortDay(predict.ovulation)}</b></div>
+              <div><span>fertile window</span><b>{predict.fertileWindow ? `${shortDay(predict.fertileWindow.start)} – ${shortDay(predict.fertileWindow.end)}` : '—'}</b></div>
+              <div><span>pms window</span><b>{predict.pmsWindow ? `${shortDay(predict.pmsWindow.start)} – ${shortDay(predict.pmsWindow.end)}` : '—'}</b></div>
+            </div>
+          </DeskWin>
+        )}
+
+        {!loading && history.length > 0 && (
+          <DeskWin title="history.csv" slot={2} right={lengths.length > 0 ? `last ${lengths.length} ${lengths.length === 1 ? 'cycle' : 'cycles'}` : `${history.length} logged`}>
+            {lengths.length > 0 && <div className="dk-cc-bars" role="img" aria-label={`Cycle lengths in days: ${lengths.map((l) => l.days).join(', ')}`}>{lengths.map((l) => <i key={l.from} style={{ height: `${Math.round((l.days / longest) * 100)}%` }}>{l.days}</i>)}</div>}
+            {history.map((cycle, i) => {
+              const days = periodDays(cycle.start_date, cycle.end_date);
+              return <div key={i} className="dk-kv"><span>{shortDay(cycle.start_date)} – {cycle.end_date ? shortDay(cycle.end_date) : 'still going'}</span><span>{days ? `${days} ${days === 1 ? 'day' : 'days'} of period` : 'now'}</span></div>;
+            })}
+          </DeskWin>
+        )}
+
+        {!loading && logs.length > 0 && (
+          <DeskWin title="days_logged/" slot={4} right="newest first">
+            {logs.map((log, i) => (
+              <div key={i} className="dk-cc-logrow">
+                <b>{shortDay(log.date)}</b>
+                {log.flow && <em className="dk-pill">{log.flow}</em>}
+                {log.energy ? <span className="dk-cc-nrg" data-small="" role="img" aria-label={`energy ${log.energy} of 5`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} data-lit={n <= log.energy || undefined} />)}</span> : null}
+                {log.mood && <span className="dk-cc-mood">{log.mood}</span>}
+              </div>
+            ))}
+          </DeskWin>
+        )}
+      </>
+    );
+  }
 
   if (loading) {
     return <div className={cn('py-10 text-center text-xs', colors.textMuted)}>Loading…</div>;

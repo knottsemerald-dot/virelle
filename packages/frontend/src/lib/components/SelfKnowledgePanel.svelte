@@ -1,9 +1,9 @@
 <!--
   SelfKnowledgePanel.svelte — the operator's window into the companions' living identity.
 
-  Rebuilt (not ported line-for-line) against byte-light's Settings design
+  Rebuilt (not ported line-for-line) against Virelle's Settings design
   language from the tris/Aerie fork's SelfKnowledgeApp.tsx — feature parity,
-  byte-light styling. The four-drawer identity design is Annie's.
+  Virelle styling. The four-drawer identity design is Annie's.
 
   Self-knowledge is who a companion has BECOME (distilled from journals, dreams,
   conversation), not the persona bedrock they were written with. A companion

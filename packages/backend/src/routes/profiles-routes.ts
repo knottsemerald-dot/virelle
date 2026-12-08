@@ -7,7 +7,7 @@ import { getBytelightConfig } from '../config.js';
 // Speaker profiles — name / emoji / image per identity (every registered
 // companion, user, fallback). Read by the chat UI to render per-companion bubble avatars and
 // names; edited in Settings → Profiles. Stored as JSON in the config table
-// under the 'profiles' key. Ported from reference implementation, adapted to byte-light's
+// under the 'profiles' key. Ported from reference implementation, adapted to Virelle's
 // companions. Mounted behind the auth boundary in routes/api.ts like
 // its neighbors (preferences, companion settings).
 // ============================================================================
@@ -30,7 +30,7 @@ function profileDefaults(): Record<string, ProfileEntry> {
   let owner = '';
   try { owner = getBytelightConfig().identity.user_name?.trim() ?? ''; } catch { /* config not loaded */ }
   out.user = { name: owner || 'You', emoji: '🖤', image: null };
-  out.fallback = { name: 'Bytelight', emoji: '✨', image: null };
+  out.fallback = { name: 'Virelle', emoji: '✨', image: null };
   return out;
 }
 

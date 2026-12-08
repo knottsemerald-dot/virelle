@@ -1,6 +1,6 @@
 # Themes
 
-bytelight's entire visual design is driven by CSS custom properties (variables). To customize the look, create a CSS file that overrides the `:root` variables and import it in `packages/frontend/src/app.css`.
+Virelle's entire visual design is driven by CSS custom properties (variables). To customize the look, create a CSS file that overrides the `:root` variables and import it in `packages/frontend/src/app.css`.
 
 ## How to apply a theme
 

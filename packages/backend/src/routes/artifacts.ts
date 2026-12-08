@@ -2,10 +2,10 @@
 // Artifacts — interactive React components shown in the phone's Artifacts app.
 //
 // Ported from the Artifacts handlers in Aerie's routes/api.ts. Two changes:
-// - byte-light gives these handlers their own file; api.ts mounts it after
+// - Virelle gives these handlers their own file; api.ts mounts it after
 //   authMiddleware, the same gate Aerie's api.ts router had.
 // - Aerie imports @babel/core statically and compiles with
-//   @babel/preset-react. byte-light does not depend on either, so Babel is
+//   @babel/preset-react. Virelle does not depend on either, so Babel is
 //   loaded with a dynamic import and any miss (module or preset absent, or a
 //   compile error) stores the raw code — the fallback Aerie already had. The
 //   phone's sealed frame compiles JSX itself with babel.min.js when it sees it.
@@ -17,7 +17,7 @@ import { getDb } from '../services/db.js';
 const router = Router();
 
 // A variable specifier keeps TypeScript from requiring @babel/core's types,
-// which byte-light only has transitively (if at all).
+// which Virelle only has transitively (if at all).
 const BABEL_CORE = '@babel/core';
 
 async function compileJsx(code: string): Promise<string> {

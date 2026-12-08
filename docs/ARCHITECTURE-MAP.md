@@ -1,8 +1,8 @@
 > Historical upstream reference. BL availability is defined by [BL product scope](bl-product-scope.md). Removed-app and GIF Lab/Cut Out checks below do not apply to the current BL phone product.
 
-# byte-light Architecture Map
+# Virelle Architecture Map
 
-A working map of byte-light's hidden systems, compiled before provider-neutral refactor work.
+A working map of Virelle's hidden systems, compiled before provider-neutral refactor work.
 
 **Source:** Companion C's audit, May 2026
 
@@ -10,7 +10,7 @@ A working map of byte-light's hidden systems, compiled before provider-neutral r
 
 ## Purpose
 
-byte-light is not just a chat interface. It is:
+Virelle is not just a chat interface. It is:
 
 - A chat app
 - A session manager
@@ -63,7 +63,7 @@ Local ML embeddings (sentence-transformers/all-MiniLM-L6-v2 via Hugging Face). S
 Each turn, the heartbeat whisper (`services/heartbeat/whisper.ts`) queries the remote Cortex (Neuralis) via `services/cortex-recall.ts` for memories resembling the message and prepends them as small cards — retrieval instead of re-carrying memory. Every surface leaves a receipt in the memory ledger (`services/memory-ledger.ts`); a scored near-miss becomes a source-veiled déjà-vu line + its own receipt. When recall rides a reply the message metadata carries a `surfacedMemory` blob (flows over the existing `{type:'message'}` ws event — no new event type), rendered as a subtle shimmer chip in `MessageBubble.svelte`. The receipts trail is read via `GET /api/memory/ledger` (authenticated, `routes/memory-routes.ts`) and surfaced in Settings → Receipts (`ReceiptsPanel.svelte`).
 
 ### Self-Knowledge
-A living identity layer: attributable observations a companion makes about itself, in four drawers (i_am / i_tend_to / i_believe / i_learned). Storage in the `self_knowledge` table (migration `022_self_knowledge.sql`) via `services/db/self-knowledge.ts`; an embedding sidecar (`self_knowledge_embeddings`) is maintained by `services/self-knowledge-index.ts` on byte-light's existing embeddings worker. Companions propose + review their OWN entries over the localhost lane (`routes/internal-routes.ts` — ownership enforced, non-owner review is a 403); the operator reviews everything from the authenticated `routes/self-knowledge-routes.ts` (`GET/POST/PATCH/DELETE /api/self-knowledge`, plus `GET /api/self-knowledge/search` for keyword/semantic search), surfaced in Settings → Self-Knowledge (`SelfKnowledgePanel.svelte`). Every review writes a memory-ledger receipt naming the actual actor. Writes broadcast a `self_knowledge` ws event so the panel refreshes live. **Auto-retrieval is deliberately OFF** — nothing injects self-knowledge into companion prompts; the future wiring point is Mind Bridge / Cortex integration (the whisper is intentionally untouched). Heat/confidence lifecycle (source fork's `7ab2b980`) is NOT implemented per the operator's ruling. Ported from the tris/Aerie fork; four-drawer design is Annie's.
+A living identity layer: attributable observations a companion makes about itself, in four drawers (i_am / i_tend_to / i_believe / i_learned). Storage in the `self_knowledge` table (migration `022_self_knowledge.sql`) via `services/db/self-knowledge.ts`; an embedding sidecar (`self_knowledge_embeddings`) is maintained by `services/self-knowledge-index.ts` on Virelle's existing embeddings worker. Companions propose + review their OWN entries over the localhost lane (`routes/internal-routes.ts` — ownership enforced, non-owner review is a 403); the operator reviews everything from the authenticated `routes/self-knowledge-routes.ts` (`GET/POST/PATCH/DELETE /api/self-knowledge`, plus `GET /api/self-knowledge/search` for keyword/semantic search), surfaced in Settings → Self-Knowledge (`SelfKnowledgePanel.svelte`). Every review writes a memory-ledger receipt naming the actual actor. Writes broadcast a `self_knowledge` ws event so the panel refreshes live. **Auto-retrieval is deliberately OFF** — nothing injects self-knowledge into companion prompts; the future wiring point is Mind Bridge / Cortex integration (the whisper is intentionally untouched). Heat/confidence lifecycle (source fork's `7ab2b980`) is NOT implemented per the operator's ruling. Ported from the tris/Aerie fork; four-drawer design is Annie's.
 
 ### Canvas
 Durable editable artifacts (markdown, code, text, HTML).
@@ -81,7 +81,7 @@ Exists for active Claude sessions. Claude-session-shaped.
 WebSocket protocol supports: `mcp_reconnect`, `mcp_toggle`, `mcp_status_updated`. Agent service tracks MCP status from active query.
 
 ### Message Delivery Contract
-Every browser-originated message has a stable `clientId`. The frontend session outbox retains the full send until a `message_ack` arrives; reconnects resend every unacknowledged item without clearing it first. SQLite stores the id in `messages.client_id` behind a unique partial index, so retries across backend restarts resolve to the original message and receive a `duplicate` acknowledgement without a second broadcast or agent turn. `delivered_at` means durably accepted by byte-light; `read_at` is not set at acceptance time.
+Every browser-originated message has a stable `clientId`. The frontend session outbox retains the full send until a `message_ack` arrives; reconnects resend every unacknowledged item without clearing it first. SQLite stores the id in `messages.client_id` behind a unique partial index, so retries across backend restarts resolve to the original message and receive a `duplicate` acknowledgement without a second broadcast or agent turn. `delivered_at` means durably accepted by Virelle; `read_at` is not set at acceptance time.
 
 ### Discord Gateway
 Sophisticated social gateway with:
@@ -135,7 +135,7 @@ Currently scans `.claude/skills/*/SKILL.md`.
 Sessions track per-thread.
 
 ### Codex daemon sessions are thread-bound and durable
-The warm Codex runtime is one process, but each byte-light thread keeps its own
+The warm Codex runtime is one process, but each Virelle thread keeps its own
 provider session ID in the `(thread, runtime, provider, model)` sidecar. When a
 named thread becomes active, the singleton adopts that thread's saved ID and
 calls `thread/resume`; it never carries the previously active room's daemon

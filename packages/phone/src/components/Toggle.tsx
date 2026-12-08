@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../lib/utils';
 import { ThemeColors } from '../lib/theme';
+import { deskLookOn } from './DeskBits';
 
 // Single toggle component used across all apps so the orange "on" pill
 // matches in size and alignment everywhere. Previously OrchestratorApp,
@@ -21,6 +22,11 @@ interface ToggleProps {
 }
 
 export function Toggle({ on, onClick, disabled, colors, ariaLabel }: ToggleProps) {
+  // The Desktop look has one switch everywhere: the chunky ON / OFF. (Her screenshot, 2026-12-07:
+  // the old pill, restyled from outside, came out as a shapeless blob.)
+  if (deskLookOn()) {
+    return <button type="button" role="switch" aria-checked={on} aria-label={ariaLabel} disabled={disabled} className="dk-switch" data-on={on} onClick={onClick}><b data-side="on">ON</b><b data-side="off">OFF</b></button>;
+  }
   // Track: 40px outer × 22px tall. With box-sizing: border-box the 1px
   // border eats into that, leaving 38px × 20px of padding-box for the
   // knob to live in. Knob is 16px × 16px so there's 2px of margin on

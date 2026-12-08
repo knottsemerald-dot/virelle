@@ -48,7 +48,7 @@
     </svg>
   </button>
   <div class="login-space">
-    <h1 class="name">byte-light</h1>
+    <h1 class="name">Virelle</h1>
 
     <form onsubmit={handleSubmit}>
       <input

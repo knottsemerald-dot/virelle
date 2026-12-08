@@ -4,6 +4,10 @@ import { cn, withAlpha } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig, ThemeColors } from '../lib/theme';
 import { SecretInput } from './SecretInput';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskSwitch } from './DesktopLookCard';
+import { DeskAsk } from './cc/CcDeskBits';
+import { SockRow, DeskWait } from './IntegrationsDeskBits';
 
 // Editor for the "managed" (HTTP-backed) MCP servers — the ones router
 // providers (OpenRouter / OpenAI / Groq / etc.) need configured manually,
@@ -33,6 +37,8 @@ export function ManagedMcpServers({ themeConfig, themeMode }: ManagedMcpServersP
   const [error, setError] = useState<string | null>(null);
 
   const [showAdd, setShowAdd] = useState(false);
+  // Desktop look: removing a toolbox asks first.
+  const [removing, setRemoving] = useState<ManagedMcpServer | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftUrl, setDraftUrl] = useState('');
   const [draftKey, setDraftKey] = useState('');
@@ -163,6 +169,45 @@ export function ManagedMcpServers({ themeConfig, themeMode }: ManagedMcpServersP
     } finally {
       setBusyId(null);
     }
+  }
+
+  if (deskLookOn()) {
+    return (
+      <>
+        <DeskWin title="by_address/" slot={2} right={<button type="button" className="dk-jbtn" onClick={() => setShowAdd((v) => !v)}>{showAdd ? 'cancel' : '+ add'}</button>}>
+          <p className="dk-bline">Toolboxes the house reaches over the web. The other engines use these.</p>
+          {error && <p className="dk-ig-note" data-bad="" role="alert">{error}</p>}
+          {loading ? <DeskWait what="the list" /> : servers.length === 0 ? <p className="dk-ig-note">None yet.</p> : servers.map((s) => {
+            const busy = busyId === s.id;
+            return (
+              <React.Fragment key={s.id}>
+                <SockRow state={s.enabled ? 'on' : 'off'} name={s.name} sub={`${s.url} · ${s.toolCount} tool${s.toolCount === 1 ? '' : 's'}${s.lastDiscovered ? ` · checked ${new Date(s.lastDiscovered).toLocaleString()}` : ''}`}>
+                  <DeskSwitch on={!!s.enabled} onChange={() => { if (!busy) void toggle(s); }} label={`${s.name} enabled`} />
+                </SockRow>
+                <div className="dk-wk-foot">
+                  <button type="button" className="dk-jbtn" disabled={busy} onClick={() => discover(s)}>{busy ? '…' : 'test'}</button>
+                  <button type="button" className="dk-jbtn" disabled={busy} onClick={() => setRemoving(s)}>remove</button>
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </DeskWin>
+        {showAdd && (
+          <DeskWin title="new_toolbox.txt" tilt={1} slot={3} className="dk-bpop dk-bpop-right" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setShowAdd(false)}>✕</button>}>
+            <label className="dk-lrow"><span className="dk-ig-lab">name</span><input className="dk-lfield" type="text" placeholder="github-mcp" value={draftName} onChange={(e) => setDraftName(e.target.value)} /></label>
+            <label className="dk-lrow"><span className="dk-ig-lab">address</span><input className="dk-lfield" type="text" placeholder="https://…/mcp" value={draftUrl} onChange={(e) => { setDraftUrl(e.target.value); setTestResult(null); }} /></label>
+            <label className="dk-lrow"><span className="dk-ig-lab">key</span><SecretInput className="dk-lfield" placeholder="optional" value={draftKey} onChange={(e) => { setDraftKey(e.target.value); setTestResult(null); }} /></label>
+            {testResult?.ok === true && <p className="dk-ig-note" role="status">Reachable. Found {testResult.toolCount} tool{testResult.toolCount === 1 ? '' : 's'}.</p>}
+            {testResult?.ok === false && <p className="dk-ig-note" data-bad="" role="alert">Failed: {testResult.error}</p>}
+            <div className="dk-ltools">
+              <button type="button" className="dk-jbtn" disabled={testing || !draftUrl.trim()} onClick={testConnection}>{testing ? 'testing…' : 'TEST'}</button>
+              <button type="button" className="dk-lbig" disabled={adding || !draftName.trim() || !draftUrl.trim()} onClick={add}>{adding ? 'ADDING…' : 'ADD ▸'}</button>
+            </div>
+          </DeskWin>
+        )}
+        {removing && <DeskAsk title={`Remove ${removing.name}?`} detail="The house forgets this toolbox and its key." yes="REMOVE" onYes={() => { const s = removing; setRemoving(null); void remove(s); }} onNo={() => setRemoving(null)} />}
+      </>
+    );
   }
 
   const card = cn('rounded-2xl border p-4 mb-3', colors.panelBg, colors.panelBorder);

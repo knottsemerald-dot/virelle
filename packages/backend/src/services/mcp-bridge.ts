@@ -7,13 +7,13 @@
  *
  * NAMED ADAPTATION #1: the source tools-bridge.ts also bundles an in-process
  * tool belt (sandbox tools, codex_exec, search hands — source lines 39-590).
- * That belt is out of scope for byte-light's managed-MCP-registry port, so only
+ * That belt is out of scope for Virelle's managed-MCP-registry port, so only
  * the MCP registry section is carried here. The two functions that referenced
  * the in-process belt (getRouterTools / executeRouterTool) drop those references
  * and are otherwise byte-identical to the source.
  *
  * NAMED ADAPTATION #2: the source imports `ToolSchema` from its `router.ts`,
- * which byte-light does not have. The type is redefined locally below,
+ * which Virelle does not have. The type is redefined locally below,
  * field-for-field identical to the source's router.ts ToolSchema.
  *
  * This module:
@@ -222,7 +222,7 @@ export function invalidateManagedServer(id: number): void {
  * names take precedence over any same-named MCP tool (belt wins collisions,
  * matching executeRouterTool's belt-first routing below). This restores the
  * in-process-belt slot the port dropped as NAMED ADAPTATION #1 — but with
- * NATIVE byte-light tool bodies (localhost `/api/internal/*` calls), not the
+ * NATIVE Virelle tool bodies (localhost `/api/internal/*` calls), not the
  * source's sandbox/exec belt. Pattern lineage: reference implementation reference implementation tools-bridge.ts.
  */
 export async function getRouterTools(): Promise<ToolSchema[]> {

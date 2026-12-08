@@ -1,4 +1,4 @@
-// Copyright 2026 Byte-light contributors. Licensed under the Apache License 2.0.
+// Copyright 2026 Virelle contributors. Licensed under the Apache License 2.0.
 import { SPONTANEOUS_SELFIE_COMMAND } from '../wake-picture-door.js';
 import { getBytelightConfig } from '../../config.js';
 

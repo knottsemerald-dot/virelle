@@ -28,7 +28,7 @@ test('a memory that merely mentions the practice mid-sentence surfaces', () => {
 
 test('domain is the structural answer; patterns are cover', () => {
   assert.equal(isArchiveRecord({ domain: ARCHIVE_DOMAIN, content: 'anything at all' }), true);
-  assert.equal(isArchiveRecord({ domain: 'byte-light', content: 'a real memory' }), false);
-  assert.equal(isArchiveRecord({ domain: 'byte-light', content: 'PRE-THIN SNAPSHOT x' }), true);
+  assert.equal(isArchiveRecord({ domain: 'Virelle', content: 'a real memory' }), false);
+  assert.equal(isArchiveRecord({ domain: 'Virelle', content: 'PRE-THIN SNAPSHOT x' }), true);
   assert.equal(isArchiveRecord(undefined), false);
 });

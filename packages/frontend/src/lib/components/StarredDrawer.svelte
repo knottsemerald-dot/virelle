@@ -1,4 +1,4 @@
-<!-- Adapted for byte-light under Apache 2.0 (generic multi-actor). -->
+<!-- Adapted for Virelle under Apache 2.0 (generic multi-actor). -->
 <script lang="ts">
   import { apiFetch } from '$lib/utils/api';
 

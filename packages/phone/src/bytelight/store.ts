@@ -1,4 +1,4 @@
-// Bytelight client store — a framework-agnostic singleton mirroring the Svelte
+// Virelle client store — a framework-agnostic singleton mirroring the Svelte
 // websocket.svelte.ts store, exposed to React via useSyncExternalStore.
 //
 // Selectors passed to useBytelight() must return a stable reference when the

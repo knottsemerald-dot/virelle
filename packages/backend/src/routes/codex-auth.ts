@@ -4,13 +4,13 @@
  *
  * Mounted under `/api/auth/codex/*` from routes/api.ts. All routes sit
  * BELOW the existing authMiddleware use() call in api.ts, so POST routes
- * require a valid session cookie; byte-light's frontend `apiFetch()`
+ * require a valid session cookie; Virelle's frontend `apiFetch()`
  * wrapper sends credentials automatically.
  *
  * Path-shape note: reference implementation uses `/auth/codex/*` (under `/api`); the operator's
  * 6B-A brief suggested `/codex/auth/*`. We preserve reference implementation shape because:
- *  (a) brief allows preservation when no byte-light conflict exists,
- *  (b) byte-light's existing routes don't reserve either path,
+ *  (a) brief allows preservation when no Virelle conflict exists,
+ *  (b) Virelle's existing routes don't reserve either path,
  *  (c) grouping by auth-type (`auth/`) leaves room for sibling OAuth
  *      providers in future arcs without forking the URL tree per provider.
  *

@@ -251,3 +251,8 @@ export function skyWord(code: number): string {
   if (code <= 77 || code === 85 || code === 86) return 'Snow';
   return 'Storms';
 }
+
+/** Widgets the house no longer offers (Weather, scrubbed at her ask 2026-12-06).
+ *  Kept in the catalog so saved layouts read cleanly, never shown or offered. */
+export const RETIRED_WIDGETS: ReadonlySet<HomeWidget> = new Set<HomeWidget>(['weather']);
+export const PICKABLE_WIDGETS = HOME_WIDGETS.filter((w) => !RETIRED_WIDGETS.has(w.id));

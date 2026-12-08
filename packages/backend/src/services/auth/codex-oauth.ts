@@ -17,8 +17,8 @@
  * guard (the cancel-then-late-resolve race), session timeout GC, and the
  * "URL ready within 5s OR return what we have" return contract.
  *
- * One byte-light adaptation documented inline below: the `providers` test
- * seam replaces vi.mock-style module mocking because byte-light's test
+ * One Virelle adaptation documented inline below: the `providers` test
+ * seam replaces vi.mock-style module mocking because Virelle's test
  * runner (`tsx --test` on Node 20) does not support ES module mocking.
  *
  * `data/codex-auth.json` is on the Pre-6B-S1 sensitive-path deny-list, so
@@ -85,10 +85,10 @@ export class CodexAuthRequiredError extends Error {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// byte-light adaptation — test seam for pi-ai OAuth surface.
+// Virelle adaptation — test seam for pi-ai OAuth surface.
 //
 // reference implementation's tests use `vi.mock('@earendil-works/pi-ai/oauth', ...)` to swap
-// the OAuth surface. byte-light runs tests via `tsx --test` on Node 20,
+// the OAuth surface. Virelle runs tests via `tsx --test` on Node 20,
 // which does not support ES module mocking. The mutable `providers` object
 // gives tests a stable reference to substitute (via `__TEST_PROVIDERS__`)
 // while production code goes through `providers.X` for every pi-ai call.
@@ -232,7 +232,7 @@ function askCodexCliForToken(refresh: boolean): Promise<string | null> {
         }
       }
     });
-    child.stdin.write(JSON.stringify({ id: 1, method: 'initialize', params: { clientInfo: { name: 'byte-light', version: '1.0.0' } } }) + '\n');
+    child.stdin.write(JSON.stringify({ id: 1, method: 'initialize', params: { clientInfo: { name: 'Virelle', version: '1.0.0' } } }) + '\n');
   });
 }
 
@@ -292,7 +292,7 @@ async function writeCredentials(creds: OAuthCredentials): Promise<void> {
   // never a half-written JSON blob that readCredentials would log as
   // malformed and silently treat as logged out.
   //
-  // byte-light hardening vs reference implementation reference implementation source (which writes the
+  // Virelle hardening vs reference implementation reference implementation source (which writes the
   // target path directly). The readCredentials malformed-file path treats
   // partial JSON as "logged out" — atomic write closes the corruption race
   // entirely instead of relying on the recovery path.

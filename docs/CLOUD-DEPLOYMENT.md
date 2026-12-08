@@ -1,12 +1,12 @@
 # Cloud Deployment (VPS)
 
-Run byte-light on a VPS so your companion stays online even when your computer is off. This guide covers setting up a DigitalOcean Droplet, but works on any Ubuntu VPS (Hetzner, Vultr, Linode, etc.).
+Run Virelle on a VPS so your companion stays online even when your computer is off. This guide covers setting up a DigitalOcean Droplet, but works on any Ubuntu VPS (Hetzner, Vultr, Linode, etc.).
 
 ## Why a VPS?
 
-byte-light runs on your machine by default. That means when your laptop sleeps, your companion sleeps. A VPS keeps it running 24/7 — the orchestrator fires on schedule, Discord and Telegram stay connected, and you can access it from anywhere.
+Virelle runs on your machine by default. That means when your laptop sleeps, your companion sleeps. A VPS keeps it running 24/7 — the orchestrator fires on schedule, Discord and Telegram stay connected, and you can access it from anywhere.
 
-**Cost:** $4–6/month for a basic VPS. No additional API costs — byte-light uses your Claude Code subscription.
+**Cost:** $4–6/month for a basic VPS. No additional API costs — Virelle uses your Claude Code subscription.
 
 ## Prerequisites
 
@@ -118,7 +118,7 @@ claude -p "say hello"
 
 You should get a response. If it says "Not logged in", double-check the token and `.claude.json`.
 
-## Step 5: Clone and Configure byte-light
+## Step 5: Clone and Configure Virelle
 
 ```bash
 git clone https://github.com/kaydartistry-maker/bytelight-public.git
@@ -274,7 +274,7 @@ Access at `http://YOUR_VPS_IP:3002`. **Not secure** — no encryption.
 
 ## Common Operations
 
-### Update byte-light
+### Update Virelle
 
 ```bash
 cd /root/resonant
@@ -343,7 +343,7 @@ Also check CORS origins in `packages/backend/src/services/ws.ts` and `bytelight.
 
 ### Out of memory
 
-The $6 Droplet has 1GB RAM. byte-light idles at ~95MB, but Agent SDK queries spike higher.
+The $6 Droplet has 1GB RAM. Virelle idles at ~95MB, but Agent SDK queries spike higher.
 
 ```bash
 free -h          # Check available memory

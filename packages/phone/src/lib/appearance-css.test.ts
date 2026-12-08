@@ -164,7 +164,7 @@ test('font faces use only local font slots and exact asset metadata family', () 
 test('editor is excluded from visual rules and has a readable typography boundary', () => {
   const css = buildAppearanceCss({ typography: { body: { font: 'Fraunces', size: 48 } },
     cards: { overlay: { assetId: 'paint' } }, controls: { buttons: { fill: { color: '#000' } } } });
-  assert.match(css, /:not\(:where\(\[data-theme-editor\],\[data-theme-editor\] \*\)\)/);
+  assert.match(css, /:not\(:where\(\[data-theme-editor\],\[data-theme-editor\] \*,\[data-desk\],\[data-desk\] \*\)\)/);
   assert.match(css, /\[data-theme-editor\]\{font-family:system-ui!important;font-size:14px/);
 });
 

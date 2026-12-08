@@ -9,7 +9,7 @@ test('allowance and both Studio pollers pause when hidden and serialize requests
 });
 test('reroll counts are precomputed and expensive screens load on demand',()=>{
  const s=read('../App.tsx');assert.match(s,/buildRerollCounts/);assert.doesNotMatch(s,/ksMessages\.slice\(from\)/);
- for(const name of ['StudioApp','LibraryApp','GamesApp']) assert.match(s,new RegExp(`lazy\\(\\(\\) => import\\('\\./components/${name}'\\)`));
+ for(const name of ['StudioApp','LibraryApp']) assert.match(s,new RegExp(`lazy\\(\\(\\) => import\\('\\./components/${name}'\\)`));
 });
 import {startVisiblePolling} from './visible-polling';
 import {buildRerollCounts} from './reroll-counts';

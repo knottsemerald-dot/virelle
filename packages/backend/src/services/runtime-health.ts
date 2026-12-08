@@ -1,15 +1,15 @@
-// Ported from reference implementation (reference implementation) — adapted for byte-light.
+// Ported from reference implementation (reference implementation) — adapted for Virelle.
 //
 // Light-path adaptation: reference implementation's version imported `resolveConfiguredModelRef`
-// from agent.ts and `MODEL_MIN_CC` from shared. byte-light has NEITHER, and we
+// from agent.ts and `MODEL_MIN_CC` from shared. Virelle has NEITHER, and we
 // are NOT touching agent.ts for a Settings card. Instead:
 //   - MODEL_MIN_CC is inlined below, keyed by Anthropic model API id and
 //     cross-referenced against reference implementation's model-manifest.ts values (only
-//     Opus 4.7 declares a minimum today: 2.1.111). byte-light's frontend
+//     Opus 4.7 declares a minimum today: 2.1.111). Virelle's frontend
 //     card does not read this map (it renders the API's `minRequired`
 //     field), so there is no cross-package single-source need — inlining
 //     is the cleaner light path and avoids any shared-package change.
-//   - Configured-models lookup mirrors byte-light's OWN resolution
+//   - Configured-models lookup mirrors Virelle's OWN resolution
 //     (`getConfiguredModel` in agent.ts): DB config > YAML > env > default,
 //     read here via the exported `getConfig` from db.ts and `getBytelightConfig`
 //     from config.ts. No new resolver is added to agent.ts.
@@ -49,10 +49,10 @@ const SDK_PACKAGE_JSON_CANDIDATES = [
 // ---------------------------------------------------------------------------
 // MODEL_MIN_CC — light-path inline map (see file header).
 //
-// Keyed by Anthropic model API id (the `modelApiId` field of byte-light's
+// Keyed by Anthropic model API id (the `modelApiId` field of Virelle's
 // MODEL_VARIANTS). Values cross-referenced against reference implementation's
 // model-manifest.ts, where only Opus 4.7 declares a minimum Claude Code
-// version. Both byte-light Opus 4.7 API ids (base + 1M window) share it.
+// version. Both Virelle Opus 4.7 API ids (base + 1M window) share it.
 // Adding a future minimum is a one-line edit here.
 // ---------------------------------------------------------------------------
 export const MODEL_MIN_CC: ReadonlyMap<string, string> = new Map<string, string>([
@@ -112,7 +112,7 @@ export function getInstalledRuntimeVersion(): string | null {
 
 /**
  * Shell out to `claude --version` (or `claude.cmd --version` on Windows).
- * Strictly informational — byte-light does NOT use the system Claude Code;
+ * Strictly informational — Virelle does NOT use the system Claude Code;
  * the backend launches the SDK's bundled cli.js. Returns null when the
  * command is unavailable or the output can't be parsed.
  */
@@ -153,8 +153,8 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /**
- * byte-light's model tiers. Unlike reference implementation (interactive/autonomous/pulse/
- * memory), byte-light configures exactly two: the interactive chat model
+ * Virelle's model tiers. Unlike reference implementation (interactive/autonomous/pulse/
+ * memory), Virelle configures exactly two: the interactive chat model
  * (`agent.model`) and the autonomous/wake model (`agent.model_autonomous`).
  */
 type AgentModelTier = 'interactive' | 'autonomous';
@@ -163,7 +163,7 @@ type AgentModelTier = 'interactive' | 'autonomous';
  * Resolve the configured model string for a tier WITHOUT importing
  * agent.ts. Mirrors `getConfiguredModel` there exactly: DB config wins,
  * then YAML (`bytelight.yaml`), then the `AGENT_MODEL` env override, then
- * the byte-light default. Keeping this in lockstep means the card reports
+ * the Virelle default. Keeping this in lockstep means the card reports
  * the same model the agent will actually launch.
  */
 function getConfiguredModelForTier(tier: AgentModelTier): string {
@@ -188,7 +188,7 @@ export interface MinRequirement {
 }
 
 /**
- * Compute the maximum Claude Code version requirement across byte-light's
+ * Compute the maximum Claude Code version requirement across Virelle's
  * two configured model tiers. Returns the highest requirement and which
  * tier+model is the bottleneck, or null if no configured model has a
  * declared minimum.

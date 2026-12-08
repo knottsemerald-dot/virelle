@@ -493,7 +493,7 @@
           <h3 class="section-title">Repo / Plugin Memory</h3>
           <span class="section-path">{memoryDir}</span>
         </div>
-        <p class="description">These are ByteLight’s checked-out skills and plugin memory files. They are separate from native Claude memory.</p>
+        <p class="description">These are Virelle’s checked-out skills and plugin memory files. They are separate from native Claude memory.</p>
         {#if memoryIndex}
           <div class="memory-index">
             <h4>MEMORY.md Index</h4>

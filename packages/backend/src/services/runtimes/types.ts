@@ -3,7 +3,7 @@
  * (Claude SDK, Codex OAuth, OpenRouter, Ollama) implements.
  *
  * Ported verbatim from reference implementation/main @ 76f9534 (reference implementation PR B1 design)
- * for byte-light Phase 2 Step 2. The B-series migration arc described
+ * for Virelle Phase 2 Step 2. The B-series migration arc described
  * below is preserved so future readers see WHY the interface has its
  * current shape (especially the `runTurn` stub-that-throws asymmetry).
  *
@@ -30,7 +30,7 @@
  * See `shared/multi-provider-runtime-spec-2026-05-16.md` (gitignored)
  * for the full design and PR sequence rationale.
  *
- * byte-light Phase 2 Step 2 anchor: this file lands together with the
+ * Virelle Phase 2 Step 2 anchor: this file lands together with the
  * Claude runtime adapter (`claude-sdk.ts`) and the dispatcher scaffold
  * (`index.ts`). `_processQuery` consumes canonical events through the
  * runtime; Codex / OpenAI-compat / Ollama runtimes are type-declared

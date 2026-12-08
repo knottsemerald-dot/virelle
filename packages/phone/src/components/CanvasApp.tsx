@@ -4,6 +4,9 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { AppShell } from './AppShell';
+import { motion } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
@@ -40,6 +43,12 @@ interface CanvasAppProps {
 type Canvas = CanvasDoc;
 
 const TYPES: Canvas['content_type'][] = ['markdown', 'code', 'text', 'html'];
+
+/** A canvas as a file name: "Notes, desktop look" + markdown -> notes_desktop_look.md */
+function canvasFile(c: { title: string; content_type: Canvas['content_type']; language?: string | null }): string {
+  const ext = c.content_type === 'markdown' ? 'md' : c.content_type === 'html' ? 'html' : c.content_type === 'text' ? 'txt' : (deskSlug(c.language ?? '', 8) || 'code');
+  return `${deskSlug(c.title, 22) || 'untitled'}.${ext}`;
+}
 
 export function CanvasApp({ onClose, themeConfig, themeMode, openId, onSentToChat }: CanvasAppProps) {
   const colors = themeConfig[themeMode];
@@ -359,7 +368,20 @@ export function CanvasApp({ onClose, themeConfig, themeMode, openId, onSentToCha
     }
   }
 
-  const deleteDialog = confirmDelete && (
+  const deskShell = React.useContext(DeskShellContext);
+  const deskDelete = confirmDelete && (
+    <div className="dk-gover dk-mover dk-lb-over dk-pk-ask" data-desk="" onClick={() => setConfirmDelete(null)}>
+      <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-labelledby="canvas-delete-title" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' }}>
+        <div className="dk-bar"><span className="dk-bar-title">are_you_sure.txt</span></div>
+        <p className="dk-bline"><b id="canvas-delete-title">Delete canvas "{confirmDelete.title}"?</b><small>This can't be undone.</small></p>
+        <div className="dk-ltools dk-ltools-top">
+          <button type="button" className="dk-jbtn" onClick={() => setConfirmDelete(null)}>cancel</button>
+          <button type="button" className="dk-lbig" onClick={() => { const id = confirmDelete.id; setConfirmDelete(null); void remove(id); }}>DELETE</button>
+        </div>
+      </section>
+    </div>
+  );
+  const deleteDialog = deskShell ? deskDelete : confirmDelete && (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-6" onClick={() => setConfirmDelete(null)}>
       <div
         role="dialog"
@@ -392,6 +414,172 @@ export function CanvasApp({ onClose, themeConfig, themeMode, openId, onSentToCha
   );
 
   const input = cn('rounded-lg border px-3 py-2 text-sm bg-transparent', colors.panelBorder, colors.textMain);
+
+  if (deskShell && ed && active) {
+    const canPreview = active.content_type === 'markdown' || active.content_type === 'html';
+    return (
+      <motion.div
+        className="dk dk-quests dk-canvas absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back to the documents" onClick={() => closeEditor()}>◂</button>
+              <span className="dk-bar-title">{canvasFile({ ...active, title: ed.draftTitle || active.title })}</span>
+              <span className="dk-apps-count">{saving ? 'saving…' : active.content_type}{active.language ? ` · ${active.language}` : ''}</span>
+            </div>
+            <div className="dk-lrow dk-cv-tools">
+              {canPreview && <button type="button" className="dk-jbtn" aria-pressed={view === 'preview'} onClick={() => { if (view === 'edit') flushSave(); setView(view === 'edit' ? 'preview' : 'edit'); }}>{view === 'edit' ? 'preview' : 'edit'}</button>}
+              <button type="button" className="dk-jbtn" onClick={() => sendToChat(active)}>send to chat</button>
+              <button type="button" className="dk-jbtn" onClick={copyReference}>{copied ? 'copied' : 'copy link'}</button>
+              <button type="button" className="dk-jbtn" onClick={() => setConfirmDelete(active)}>delete</button>
+              <button type="button" className="dk-lbig" disabled={saving} onClick={save}>{saving ? 'saving…' : 'SAVE'}</button>
+            </div>
+            <div className="dk-lrow">
+              <span className="dk-lb-lab">title</span>
+              <input
+                className="dk-lfield"
+                value={ed.draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onBlur={handleTitleBlur}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+                placeholder="Title"
+                aria-label="Document title"
+              />
+            </div>
+            <div className="dk-lrow dk-cv-tags">
+              <span className="dk-lb-lab">tags</span>
+              {draftTags.map((t, i) => (
+                <span key={t} className="dk-lchip" data-on="">{t} <button type="button" aria-label={`Remove tag ${t}`} onClick={() => applyTags(draftTags.filter((_, j) => j !== i))}>✕</button></span>
+              ))}
+              <input
+                className="dk-lfield dk-cv-tagin"
+                placeholder="+ tag"
+                aria-label="Add a tag"
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(newTag); }
+                  else if (e.key === 'Escape') setNewTag('');
+                  else if (e.key === 'Backspace' && !newTag && draftTags.length > 0) applyTags(draftTags.slice(0, -1));
+                }}
+              />
+              {tagSuggestions.map((t) => <button key={t} type="button" className="dk-lchip" onClick={() => addTag(t)}>+ {t}</button>)}
+            </div>
+          </section>
+          {ed.incoming !== null && (
+            <DeskWin title="newer_version.txt" tilt={1} className="dk-bpop">
+              <p className="dk-bline" role="status">A newer version came in while you were typing.<small>Your words are still here and nothing has saved over either one.</small></p>
+              <div className="dk-ltools dk-ltools-top">
+                <button type="button" className="dk-jbtn" onClick={takeLatest}>use latest</button>
+                <button type="button" className="dk-lbig" onClick={keepMine}>KEEP MINE</button>
+              </div>
+            </DeskWin>
+          )}
+          <DeskWin title={view === 'preview' && canPreview ? 'preview' : 'content'} slot={2} className="dk-cv-page" right={`${ed.draft.length} letters`}>
+            {view === 'preview' && active.content_type === 'html' ? (
+              <iframe srcDoc={ed.draft} sandbox="allow-same-origin" title={active.title} className="dk-cv-frame" />
+            ) : view === 'preview' && active.content_type === 'markdown' ? (
+              <div className="dk-cv-md prose prose-sm max-w-none"><ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{ed.draft}</ReactMarkdown></div>
+            ) : (
+              <textarea value={ed.draft} onChange={(e) => handleContentInput(e.target.value)} aria-label="Content" className="dk-cv-text" data-mono={active.content_type !== 'text' || undefined} />
+            )}
+          </DeskWin>
+        </div>
+        {confirmLeave && (
+    <div className="dk-gover dk-mover dk-lb-over dk-pk-ask" data-desk="" onClick={() => setConfirmLeave(false)}>
+          <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-labelledby="canvas-leave-title" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' }}>
+            <div className="dk-bar"><span className="dk-bar-title">leave.txt</span></div>
+            <p className="dk-bline"><b id="canvas-leave-title">Leave without your edits?</b><small>A newer version came in while you were typing. Leaving keeps that one and drops what you typed since.</small></p>
+            <div className="dk-ltools dk-ltools-top">
+              <button type="button" className="dk-jbtn" onClick={() => setConfirmLeave(false)}>stay</button>
+              <button type="button" className="dk-lbig" onClick={() => closeEditor(true)}>LEAVE</button>
+            </div>
+          </section>
+        </div>
+        )}
+        {deleteDialog}
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
+
+  if (deskShell) {
+    return (
+      <motion.div
+        className="dk dk-quests dk-canvas absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Canvas" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">canvas.exe</span>
+              <button type="button" className="dk-qbar-link" aria-label="Refresh" onClick={loadList}>{loading ? 'reading…' : '↻ refresh'}</button>
+            </div>
+            <div className="dk-lrow">
+              <input className="dk-lfield" placeholder="Search title or tags…" aria-label="Search title or tags" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+              <button type="button" className="dk-lbig" aria-expanded={showCreate} onClick={() => setShowCreate(!showCreate)}>{showCreate ? 'never mind' : '+ NEW'}</button>
+            </div>
+            {allTags.length > 0 && (
+              <div className="dk-lrow dk-cv-tags">
+                <span className="dk-lb-lab">tag</span>
+                <button type="button" className="dk-lchip" data-on={activeTag === null || undefined} onClick={() => setActiveTag(null)}>all</button>
+                {allTags.map((t) => <button key={t} type="button" className="dk-lchip" data-on={t === activeTag || undefined} onClick={() => setActiveTag(t === activeTag ? null : t)}>{t}</button>)}
+              </div>
+            )}
+          </section>
+          {showCreate && (
+            <DeskWin title="new_canvas.txt" tilt={0} slot={4} className="dk-cv-new">
+              <div className="dk-lrow">
+                <input
+                  className="dk-lfield"
+                  placeholder="Document title"
+                  aria-label="Document title"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void createCanvas(); } else if (e.key === 'Escape') setShowCreate(false); }}
+                />
+              </div>
+              <div className="dk-lrow">
+                <span className="dk-lb-lab">kind</span>
+                {TYPES.map((t) => <button key={t} type="button" className="dk-lchip" data-on={newType === t || undefined} aria-pressed={newType === t} onClick={() => setNewType(t)}>{t}</button>)}
+                {newType === 'code' && <input className="dk-lfield" placeholder="Language" aria-label="Language" value={newLanguage} onChange={(e) => setNewLanguage(e.target.value)} />}
+              </div>
+              <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-lbig" onClick={createCanvas}>CREATE ▸</button></div>
+            </DeskWin>
+          )}
+          <DeskWin title="documents/" slot={1} right={loading ? '' : `${filteredList.length} of ${list.length}`}>
+            {loading ? <p className="dk-bline">reading…</p>
+              : filteredList.length === 0 ? <p className="dk-bline">{list.length === 0 ? 'No canvases yet.' : 'Nothing matches.'}</p>
+                : filteredList.map((c) => (
+                  <div key={c.id} className="dk-lb-row dk-cv-row">
+                    <button type="button" className="dk-lb-info" onClick={() => open(c.id)}>
+                      <b>{canvasFile(c)}</b>
+                      <small className="dk-cv-title">{c.title}</small>
+                      {c.content && <small className="dk-cv-peek">{contentPreview(c.content)}</small>}
+                      <small>{formatTime(c.updated_at)}{(c.tags?.length ?? 0) > 0 ? ` · ${c.tags!.join(', ')}` : ''}</small>
+                    </button>
+                    <span className="dk-cv-btns">
+                      <button type="button" className="dk-jbtn" onClick={() => sendToChat(c)}>send</button>
+                      <button type="button" className="dk-jbtn" aria-label={`Delete ${c.title}`} onClick={() => setConfirmDelete(c)}>✕</button>
+                    </span>
+                  </div>
+                ))}
+          </DeskWin>
+        </div>
+        {deleteDialog}
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
 
   if (ed && active) {
     return (

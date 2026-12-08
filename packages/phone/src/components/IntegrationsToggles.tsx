@@ -3,6 +3,7 @@ import { Toggle } from './Toggle';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
+import { DeskWin, deskLookOn } from './DeskBits';
 
 interface IntegrationsTogglesProps {
   themeConfig: ThemeConfig;
@@ -17,6 +18,15 @@ const ROWS: { key: Key; label: string; hint?: string }[] = [
   { key: 'discord', label: 'Discord', hint: 'Bot relay (also configurable in the Discord tab)' },
   { key: 'telegram', label: 'Telegram', hint: 'Bot relay' },
 ];
+
+// The same four, as the breaker box names them.
+const DESK_NAME: Record<Key, string> = { orchestrator: 'wakes', voice: 'voice', discord: 'discord', telegram: 'telegram' };
+const DESK_HINT: Record<Key, string> = {
+  orchestrator: 'bells, check-ins, failsafe, triggers',
+  voice: 'our voices, and hearing yours',
+  discord: 'the bot in your servers',
+  telegram: 'the bot on your phone',
+};
 
 // "Read actions aloud" is not here: nothing on this backend reads that flag
 // yet, so a switch for it would only pretend. It returns with the feature.
@@ -84,6 +94,22 @@ export function IntegrationsToggles({ themeConfig, themeMode }: IntegrationsTogg
       setState((s) => ({ ...s, [key]: !value }));
       setError(err instanceof Error ? err.message : 'Failed to save.');
     }
+  }
+
+  if (deskLookOn()) {
+    return (
+      <DeskWin title="breakers.box" slot={4} right={loaded ? 'takes effect at once' : 'reading…'}>
+        <div className="dk-ig-brk">
+          {ROWS.map((row) => (
+            <button key={row.key} type="button" role="switch" aria-checked={state[row.key]} aria-label={row.label} className="dk-ig-b" data-on={state[row.key] || undefined} disabled={!loaded} onClick={() => patch(row.key, !state[row.key])}>
+              <i className="dk-ig-lever" aria-hidden />
+              <span><b>{DESK_NAME[row.key]}</b><small>{DESK_HINT[row.key]}</small></span>
+            </button>
+          ))}
+        </div>
+        {error && <p className="dk-ig-note" data-bad="" role="alert">{error}</p>}
+      </DeskWin>
+    );
   }
 
   return (

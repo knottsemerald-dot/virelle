@@ -144,6 +144,59 @@ it('original Spellbook look references and lineage coexist with immutable custom
   } finally { deleteStyle(defaultStyle.id); }
 });
 
+it('a style set to written subjects gives each described person as words and none of their photos, wherever the caller made no choice of its own', async () => {
+  const { withoutWordsNote } = await import('./studio-styles.js');
+  const userRef = await saveReference('user', `studio-test-${crypto.randomUUID()}.png`, readFileSync(picture));
+  const companionRef = await saveReference('companion-a', `studio-test-${crypto.randomUUID()}.png`, readFileSync(picture));
+  const before = getDrawerDescription('user'), beforeA = getDrawerDescription('companion-a');
+  let style = saveStyle({ title: 'Words fixture', prompt: 'flat cut-paper shapes', subjects: 'written' });
+  try {
+    saveDrawerDescription('user', 'Rosy hair and a yellow raincoat.'); saveDrawerDescription('companion-a', '');
+    assert.equal(style.subjects, 'written');
+    setDefaultChatStyle(style.id);
+
+    // The chat door: no styleId, people named, no choice between photos and words.
+    const chat = prepareStudioGeneration({ prompt: 'Waiting at a station.', subjects: ['user', 'companion-a'] });
+    assert.deepEqual(chat.subjects, ['companion-a'], 'the described person sends no photos');
+    assert.deepEqual(chat.subjectDescriptions, [{ slug: 'user', description: 'Rosy hair and a yellow raincoat.' }]);
+    assert.match(chat.prompt, /Written subject references \(appearance\):\n[^\n]*: Rosy hair and a yellow raincoat\./);
+    assert.equal(chat.subjectsWithoutWords?.length, 1, 'the one with no saved words keeps photos and is named');
+    assert.match(withoutWordsNote(chat.subjectsWithoutWords), /none is saved for .+, so photos were used for them\./);
+    assert.equal(withoutWordsNote(undefined), '');
+
+    const result = await generateImage({ prompt: 'Waiting at a station.', subjects: ['user', 'companion-a'] }); results.push(result.filename);
+    const call = JSON.parse(readFileSync(capture, 'utf8').trim().split('\n').at(-1)!);
+    const imageArgs = call.args.flatMap((a: string, i: number) => a === '-i' ? [call.args[i + 1]] : []);
+    assert.ok(imageArgs.some((a: string) => a.endsWith(companionRef)));
+    assert.ok(!imageArgs.some((a: string) => a.endsWith(userRef)), 'her photo never reaches the renderer');
+    assert.match(call.text, /Rosy hair and a yellow raincoat\./);
+    assert.deepEqual(result.subjectsWithoutWords, chat.subjectsWithoutWords);
+
+    // Everyone described: nobody is missing and no photos go at all.
+    saveDrawerDescription('companion-a', 'Dark wolf cut, black clothes.');
+    const all = prepareStudioGeneration({ prompt: 'Waiting.', subjects: ['user', 'companion-a'] });
+    assert.deepEqual(all.subjects, []); assert.equal(all.subjectsWithoutWords, undefined);
+    assert.equal(all.subjectDescriptions?.length, 2);
+
+    // Studio chooses for itself each time (it always sends descriptionSubjects), so its pick wins.
+    const studio = prepareStudioGeneration({ prompt: 'Waiting.', styleId: style.id, subjects: ['user'], descriptionSubjects: [] });
+    assert.deepEqual(studio.subjects, ['user']); assert.equal(studio.subjectDescriptions, undefined);
+
+    // An edit that says nothing about subjects leaves the choice alone; photos turns it back; junk is refused.
+    style = saveStyle({ title: style.title, prompt: style.prompt, revision: style.revision }, style.id);
+    assert.equal(style.subjects, 'written');
+    assert.throws(() => saveStyle({ title: style.title, prompt: style.prompt, revision: style.revision, subjects: 'vibes' }, style.id), /photos or from written/);
+    style = saveStyle({ title: style.title, prompt: style.prompt, revision: style.revision, subjects: 'photos' }, style.id);
+    assert.equal(style.subjects, undefined);
+    const photos = prepareStudioGeneration({ prompt: 'Waiting.', subjects: ['user', 'companion-a'] });
+    assert.deepEqual(photos.subjects, ['user', 'companion-a']); assert.equal(photos.subjectDescriptions, undefined);
+  } finally {
+    setDefaultChatStyle(null); deleteStyle(style.id);
+    saveDrawerDescription('user', before); saveDrawerDescription('companion-a', beforeA);
+    await deleteReference('user', userRef); await deleteReference('companion-a', companionRef);
+  }
+});
+
 it('a provider refusal is surfaced once, never retried after dropping reference images', async () => {
   const before = readFileSync(capture, 'utf8').trim().split('\n').length;
   writeFileSync(refuse, 'refuse');

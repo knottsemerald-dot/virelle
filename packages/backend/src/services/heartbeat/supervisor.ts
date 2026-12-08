@@ -8,7 +8,7 @@
  * `-p` / `--print` / stream-json / Agent SDK (those are metered). We also
  * strip Anthropic / Claude / OpenAI / OpenRouter API key env vars from the
  * child env so the session uses the owner's subscription login, not any
- * BYOK API key byte-light holds for the router lanes (see STRIPPED_ENV_KEYS).
+ * BYOK API key Virelle holds for the router lanes (see STRIPPED_ENV_KEYS).
  *
  * H1 INERT — this module is registered but only acts when called from the
  * runtime, which itself is gated by `CLAUDE_CLI_HEARTBEAT_ENABLED`. No code
@@ -1009,7 +1009,7 @@ export class HeartbeatSession {
 
   constructor(key: string) {
     this.key = key;
-    // Companion ids are slugs in byte-light, but stay safe for UUIDs/odd input
+    // Companion ids are slugs in Virelle, but stay safe for UUIDs/odd input
     this.dir = join(PROJECT_ROOT, 'data', 'heartbeat', laneDirName(key));
     // Before anything can launch. The launch this protects is the FIRST one
     // after a restart, so the bank has to already be in hand by then — hydrate
@@ -1785,8 +1785,8 @@ export class HeartbeatSession {
     this.logStream = createWriteStream(join(this.dir, 'session.log'), { flags: 'a' });
     this.logStream.write(`\n--- launch ${new Date().toISOString()} model=${this.model} ${resuming ? 'resume' : 'new'}=${this.sessionId} ---\n`);
 
-    // Subscription lane: child must NOT see byte-light's API credentials.
-    // Covers byte-light's BYOK surface — see STRIPPED_ENV_KEYS for the list.
+    // Subscription lane: child must NOT see Virelle's API credentials.
+    // Covers Virelle's BYOK surface — see STRIPPED_ENV_KEYS for the list.
     const env = withMindKey(stripChildEnv(process.env));
     // The house kit's own credential, referenced by name in the lane's MCP
     // config (provision.ts) the way the brain key is; never an API key.

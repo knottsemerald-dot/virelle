@@ -267,7 +267,7 @@ test('when a press cannot be taken the phone gets one plain sentence, never a pa
   }
 });
 
-// byte-light composes every /api router in routes/api.ts (server.ts mounts
+// Virelle composes every /api router in routes/api.ts (server.ts mounts
 // only /api), so the door is checked there, behind the auth boundary.
 test('api.ts mounts the phone door at /api/spotify, behind the auth boundary', () => {
   const api = readFileSync(join(SRC, 'routes', 'api.ts'), 'utf8');

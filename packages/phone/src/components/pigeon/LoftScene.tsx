@@ -20,7 +20,8 @@ const css = `
 // A few fixed, deliberate stars. Never a glitter wash.
 const STARS: Array<[number, number, number]> = [[7, 22, 0], [16, 62, 1.1], [27, 14, 2.3], [41, 30, .6], [58, 12, 1.7], [71, 40, 2.8], [83, 18, .3], [92, 58, 1.4], [64, 70, 2.1], [34, 76, .9]];
 
-export function LoftScene({ name, home, away, guests }: { name: string; home: number; away: number; guests: number }) {
+export function LoftScene({ name, home, away, guests, plain = false }: { name: string; home: number; away: number; guests: number; plain?: boolean }) {
+  // plain: just the porthole, centred. The Desktop look writes the name and counts on its own plaque.
   const line = [
     home ? `${home} home` : '',
     away ? `${away} out flying` : '',
@@ -30,7 +31,7 @@ export function LoftScene({ name, home, away, guests }: { name: string; home: nu
     <style>{css}</style>
     {STARS.map(([x, y, delay], i) => <span key={i} className="pgn-star" aria-hidden style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${delay}s` }} />)}
     <div className="pgn-cloud absolute inset-x-0 bottom-0 h-16" aria-hidden style={{ background: 'radial-gradient(60% 100% at 30% 100%, rgba(233,155,193,.28), transparent 70%), radial-gradient(50% 90% at 78% 100%, rgba(148,153,220,.3), transparent 70%)', animation: 'pgn-drift 16s ease-in-out infinite alternate' }} />
-    <div className="relative flex items-center gap-4 p-4">
+    <div className={plain ? 'relative flex items-center justify-center p-3' : 'relative flex items-center gap-4 p-4'}>
       <svg width="124" height="124" viewBox="0 0 124 124" role="img" aria-label="A brass porthole onto the night sky" style={{ flex: '0 0 auto' }}>
         <defs>
           <radialGradient id="pgn-sky" cx="50%" cy="38%" r="70%"><stop offset="0%" stopColor="#5a4a96" /><stop offset="60%" stopColor="#2a2150" /><stop offset="100%" stopColor="#120e24" /></radialGradient>
@@ -55,11 +56,11 @@ export function LoftScene({ name, home, away, guests }: { name: string; home: nu
         </g>
         {Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; return <circle key={i} cx={62 + Math.cos(a) * 52.5} cy={62 + Math.sin(a) * 52.5} r="2.6" fill="#7d5a22" stroke="#f3dc9c" strokeWidth=".7" />; })}
       </svg>
-      <div className="min-w-0 flex-1 text-white">
+      {!plain && <div className="min-w-0 flex-1 text-white">
         <p className="text-[10px] uppercase tracking-[.26em]" style={{ color: '#e9cf8f' }}>Pigeon Post</p>
         <h2 className="mt-1 break-words text-xl font-semibold leading-tight" style={{ textShadow: '0 0 18px rgba(190,170,255,.55)' }}>{name}</h2>
         <p className="mt-2 inline-block rounded-full border px-3 py-1 text-[11px]" style={{ borderColor: 'rgba(233,207,143,.5)', background: 'rgba(18,14,36,.45)' }}>{line}</p>
-      </div>
+      </div>}
     </div>
   </div>;
 }

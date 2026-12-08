@@ -1,13 +1,13 @@
 // Ported whole from the reference implementation's routes/mcp-servers.ts, Apache 2.0 —
-// adapted for byte-light. Managed MCP server registry: list/add/delete/toggle
+// adapted for Virelle. Managed MCP server registry: list/add/delete/toggle
 // plus Test (pre-save) and per-server discover endpoints.
 //
 // NAMED ADAPTATION (routes): the source applied authMiddleware per route;
-// byte-light applies auth once at the api.ts boundary, so this router
+// Virelle applies auth once at the api.ts boundary, so this router
 // is mounted in api.ts AFTER authMiddleware with no
 // per-route middleware — same pattern as sibling routers (starred, usage).
 // NAMED ADAPTATION (accessor name): the source's toggleMcpServer db accessor
-// is named setMcpServerEnabled in byte-light's db.ts (Slice 1).
+// is named setMcpServerEnabled in Virelle's db.ts (Slice 1).
 import { Router } from 'express';
 import {
   listMcpServers,

@@ -2,7 +2,7 @@
 /**
  * Local speech-to-text: a transcription server running on this machine, tried
  * before any hosted provider when `voice.local_stt_url` is set. Unset (the
- * default) keeps the old order exactly. (byte-light's hosted provider is
+ * default) keeps the old order exactly. (Virelle's hosted provider is
  * Groq Whisper; Aerie's chain also has ElevenLabs Scribe after it.)
  *
  * The server this was built against is CrispASR in `--server` mode running
@@ -67,7 +67,7 @@ export async function toLocalSttWav(audio: Buffer, mimeType: string, timeoutMs =
     await writeFile(input, audio);
     await new Promise<void>((resolve, reject) => {
       execFile(
-        // byte-light resolves ffmpeg through FFMPEG_PATH (binaries.ts).
+        // Virelle resolves ffmpeg through FFMPEG_PATH (binaries.ts).
         FFMPEG,
         ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', input, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', output],
         { timeout: timeoutMs },

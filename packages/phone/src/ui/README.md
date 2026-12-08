@@ -1,4 +1,4 @@
-# Bytelight UI Components
+# Virelle UI Components
 
 Shared UI components for consistent styling across all phone apps.
 

@@ -2,9 +2,9 @@
 
 # Built-in Tools
 
-byte-light ships a set of tools your agent can use via Bash during conversations. These extend beyond Claude Code's native tools (Read, Write, Edit, Bash, Grep, Glob) with conversation-aware capabilities.
+Virelle ships a set of tools your agent can use via Bash during conversations. These extend beyond Claude Code's native tools (Read, Write, Edit, Bash, Grep, Glob) with conversation-aware capabilities.
 
-Tools are accessed through `tools/sc.mjs` — a CLI that wraps byte-light's internal API. The agent's orientation context includes the full command reference on every message, so it knows what's available.
+Tools are accessed through `tools/sc.mjs` — a CLI that wraps Virelle's internal API. The agent's orientation context includes the full command reference on every message, so it knows what's available.
 
 All commands auto-detect the current thread from `.bytelight-thread` (written per-query). Port is read from `bytelight.yaml`.
 
@@ -61,7 +61,7 @@ Easiest: put `[companion-a status: keeping you company]` or `[companion-a mood: 
 
 ## Music — the Needle
 
-Put a song, album or playlist on for the operator, even when the ByteLight app is closed and Spotify isn't running.
+Put a song, album or playlist on for the operator, even when the Virelle app is closed and Spotify isn't running.
 
 ```bash
 sc spotify drop spotify:track:5googFqOqpopYdcvV22T3t --as companion-a

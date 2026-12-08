@@ -6,7 +6,7 @@
  *
  * Ported whole from the Keystone fork codex-supervisor.ts.
  * BYTE-LIGHT ADAPTATION: The upstream fork pins the binary at `~/.local/bin/codex`
- * (its VPS layout). byte-light installs `codex` system-wide at
+ * (its VPS layout). Virelle installs `codex` system-wide at
  * `/usr/bin/codex` (same root prefix as `claude`), so we resolve from
  * PATH via `codex` and let the OS locate it — with a `CODEX_BIN` env
  * override for operators who install elsewhere. See the H2 preflight
@@ -68,7 +68,7 @@ export function materializeCodexSkillsDoor(agentCwd: string): void {
 }
 
 // Fingerprint of the exact launch (binary + args, which carry the whole MCP
-// table) recorded beside byte-light's private socket. A reachable daemon is
+// table) recorded beside Virelle's private socket. A reachable daemon is
 // adopted across backend/PM2 lifetimes only while the fingerprint still matches.
 const LAUNCH_RECORD_PATH = `${SOCKET_PATH}.launch.json`;
 
@@ -100,7 +100,7 @@ function readLaunchFingerprint(): string | null {
 }
 
 /**
- * PIDs of byte-light's own app-server: processes whose command line names the
+ * PIDs of Virelle's own app-server: processes whose command line names the
  * private socket. Never matches the operator's own Codex sessions.
  */
 export function findOwnedDaemonPids(socketPath = SOCKET_PATH, procDir = '/proc'): number[] {
@@ -165,7 +165,7 @@ class CodexDaemonSupervisor {
     return { args, fingerprint: codexLaunchFingerprint(CODEX_BIN, args) };
   }
 
-  /** Stop byte-light's own daemon (SIGTERM, then SIGKILL) and clear its socket. */
+  /** Stop Virelle's own daemon (SIGTERM, then SIGKILL) and clear its socket. */
   private async retireDaemon(): Promise<void> {
     const pids = findOwnedDaemonPids();
     for (const pid of pids) {
@@ -239,18 +239,18 @@ class CodexDaemonSupervisor {
 
     console.log('[CodexSupervisor] Starting Codex daemon...');
 
-    // Remove only byte-light's exact private socket when it exists but no
+    // Remove only Virelle's exact private socket when it exists but no
     // process accepts connections. Never touch the user's global Codex socket.
     if (this.isDaemonRunning()) {
       try { unlinkSync(SOCKET_PATH); } catch { /* spawn will report failure */ }
     }
 
     return new Promise((resolve, reject) => {
-      // Start byte-light's own app-server in the background on a private
+      // Start Virelle's own app-server in the background on a private
       // socket. A command-local MCP table prevents unrelated Codex sessions
       // from inheriting the house belt through the user's global config.
       // --dangerously-bypass-approvals-and-sandbox is operator-approved for
-      // byte-light's single-user sovereign box (see H2 preflight §6): the VM
+      // Virelle's single-user sovereign box (see H2 preflight §6): the VM
       // may lack CAP_NET_ADMIN for bwrap network namespaces, and every turn
       // runs on the operator's own subscription — there is no hostile tenant
       // to sandbox against. The flag is a the operator-visible decision, not smuggled.

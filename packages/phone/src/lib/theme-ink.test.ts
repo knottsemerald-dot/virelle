@@ -21,7 +21,7 @@ function hex(color: string): string {
 // What is really under the words, worked out the way App.tsx paints it
 // (--bytelight-page and --bytelight-surface), not by the rule under test.
 function under(theme: ThemeConfig, mode: 'light' | 'dark'): string[] {
-  // byte-light themes carry no Aerie palette, so the panel is always the
+  // Virelle themes carry no Aerie palette, so the panel is always the
   // resolved panel color flattened over the page.
   const resolved = resolveThemeColors(theme[mode]);
   const page = hex(resolved.pageBg);

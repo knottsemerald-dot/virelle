@@ -4,7 +4,7 @@
  * Priority order (most-specific wins):
  *   1. Thread-scope override   (if threadId provided + row exists)
  *   2. Companion-scope default (companion-wide override)
- *   3. System fallback         — byte-light's existing config resolution
+ *   3. System fallback         — Virelle's existing config resolution
  *      (cfg.agent.model / cfg.agent.model_autonomous). Untouched by P0;
  *      this resolver only DELEGATES to it, never replaces it.
  *
@@ -48,7 +48,7 @@ export interface ResolvedCompanionConfig {
 }
 
 /**
- * Read byte-light's existing per-tier model config. This MUST stay
+ * Read Virelle's existing per-tier model config. This MUST stay
  * delegation-only — the Claude default path keeps using the same code
  * paths it always has. Adding a new tier here means adding it to
  * BytelightConfig.agent too; in P0 only interactive + autonomous are
@@ -56,7 +56,7 @@ export interface ResolvedCompanionConfig {
  * to the interactive model.
  *
  * The 'pulse' and 'memory' tier mappings are intentional defaults — not
- * "wrong." byte-light's config doesn't differentiate them today; if
+ * "wrong." Virelle's config doesn't differentiate them today; if
  * anyone wants them split, they create a companion_settings row at
  * scope='system' or scope='companion' for that tier, which overrides
  * this fallback via the resolver's priority chain.
@@ -166,7 +166,7 @@ export function resolveFromChain(
     }
   }
 
-  // Final fallback: byte-light's existing agent.* config. This is the path
+  // Final fallback: Virelle's existing agent.* config. This is the path
   // today's Claude dispatch ALREADY takes; the resolver just produces a
   // structured value with the safety belt applied.
   const fb = fallback(tier);

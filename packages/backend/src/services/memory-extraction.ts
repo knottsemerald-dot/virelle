@@ -4,7 +4,7 @@
 // facts into companion-scoped memory blocks. Append/replace only — automated
 // runs never rewrite whole blocks; companions do that themselves, live.
 //
-// Ported from Aerie, replacing byte-light's earlier Keystone-derived Archivist.
+// Ported from Aerie, replacing Virelle's earlier Keystone-derived Archivist.
 // Adaptations vs. Aerie (everything else is Aerie's, as written):
 //   (a) OPERATOR'S GATE. Aerie's default mode is already 'propose'; here it is the
 //       ONLY mode a fresh or existing install can be in unless someone writes
@@ -13,7 +13,7 @@
 //       where it is offered to the companions (heartbeat/whisper.ts); the
 //       operator can see them on the phone (Memory Blocks → Review) but is not
 //       a required approver (see memory-proposals.ts).
-//   (b) Companions: byte-light's companion registry is services/db/rooms.ts
+//   (b) Companions: Virelle's companion registry is services/db/rooms.ts
 //       (getThreadRoster / listCompanions, keyed by `id`, not `slug`). Only
 //       companions that own a memory scope (resolveScope) are put in play, so
 //       a seated companion without memory blocks is never offered a scope.
@@ -21,22 +21,22 @@
 //       (agent.archivist_provider/model/effort/thinking/interval_minutes) are
 //       read from the settings table via getConfig, the same place the phone's
 //       ArchivistSettings saves them (routes/preferences-routes.ts). Defaults
-//       keep byte-light's existing lane — the Claude SDK on
+//       keep Virelle's existing lane — the Claude SDK on
 //       `memory.extraction_model` || 'haiku' — until the operator picks another.
-//   (d) Cursor keys keep byte-light's `memory.last_sequence:<threadId>` (via
+//   (d) Cursor keys keep Virelle's `memory.last_sequence:<threadId>` (via
 //       sequence-cursor.ts) so no thread's progress is lost on the swap.
-//   (e) Time helpers inlined (byte-light has no time.ts), mirroring digest.ts.
-//   (f) Router lane: byte-light's streamInference yields {type:'token'} events
+//   (e) Time helpers inlined (Virelle has no time.ts), mirroring digest.ts.
+//   (f) Router lane: Virelle's streamInference yields {type:'token'} events
 //       and reports no stop reason, so an empty Anthropic answer is described
 //       in one plain sentence here instead of via describeEmptyAnswer.
-//   (g) Codex lane: byte-light has no createRuntime('api', …, {provider:'codex'});
+//   (g) Codex lane: Virelle has no createRuntime('api', …, {provider:'codex'});
 //       a fresh CodexAgentRuntime (stateless pi-ai Responses, never the warm
 //       daemon the companions live in) is driven for one tool-less turn.
-//   (h) Memory writes carry byte-light's ledger attribution ({actor}); the
-//       blocks are rendered with byte-light's formatBlocksForExtractionPrompt.
+//   (h) Memory writes carry Virelle's ledger attribution ({actor}); the
+//       blocks are rendered with Virelle's formatBlocksForExtractionPrompt.
 //   (i) Prompt: house name and speaker emoji are this house's; the operator's two
 //       approved house rules (games teach preferences, "that stays" is law)
-//       are kept from the previous byte-light prompt.
+//       are kept from the previous Virelle prompt.
 //   (j) Prompt: one paragraph on the shared "human" block (2026-11-22). The
 //       live house had no such block, and because the Archivist may only use
 //       labels that exist, not one of 1,565 proposals was ever about the
@@ -507,7 +507,7 @@ export function getMemoryExtractionStatus(): MemoryExtractionStatus {
   };
 }
 
-/** The Archivist knobs as saved from the phone, with byte-light's defaults. */
+/** The Archivist knobs as saved from the phone, with Virelle's defaults. */
 export function getArchivistSettings(): {
   provider: string;
   model: string;
@@ -572,7 +572,7 @@ async function extractViaCodex(
 ): Promise<string> {
   const { CodexAgentRuntime } = await import('./runtimes/codex.js');
   const runtime = new CodexAgentRuntime();
-  // byte-light's Codex runtime takes one reasoning-effort knob. 'disabled'
+  // Virelle's Codex runtime takes one reasoning-effort knob. 'disabled'
   // thinking maps to the lightest reasoning; 'adaptive' effort lets the model
   // choose; 'ultra' has no Codex equivalent and reads as 'max'.
   const thinkingEffort = thinking === 'disabled'
@@ -703,7 +703,7 @@ async function extractFromThread(activity: ThreadActivity, manual: boolean): Pro
   const batchMaxSeq = batch.maxSequence;
 
   const blocks = getBlocksForScopes(scopes);
-  // byte-light's formatter: same shape, labels JSON-quoted so punctuation or
+  // Virelle's formatter: same shape, labels JSON-quoted so punctuation or
   // newlines in a label cannot bleed into the content (memory-blocks.ts).
   const blocksText = formatBlocksForExtractionPrompt(blocks);
 
@@ -880,7 +880,7 @@ export function resolveExtractionInterval(
   return DEFAULT_EXTRACTION_INTERVAL_MINUTES;
 }
 
-// byte-light schedules the sweep from orchestrator.ts (gated by
+// Virelle schedules the sweep from orchestrator.ts (gated by
 // memory.extraction_enabled); these stay exported for completeness.
 export function startMemoryExtraction(agent: AgentService, intervalMinutes?: number): void {
   if (extractionTimer) return;

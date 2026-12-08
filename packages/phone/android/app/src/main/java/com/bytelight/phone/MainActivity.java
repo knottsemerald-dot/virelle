@@ -79,7 +79,7 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
         BytelightCrashReporter.breadcrumb("app.visible");
         clearDeliveredNotifications();
-        // The floating dock is what stands in for Bytelight while Bytelight is not on
+        // The floating dock is what stands in for Virelle while Virelle is not on
         // screen. With the app in front, the in-app dock is the real one and a
         // second copy over the top is just clutter.
         PocketVoiceService.setAppVisible(true);
@@ -116,7 +116,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * A push she has already answered by opening Bytelight is not news any more, but
+     * A push she has already answered by opening Virelle is not news any more, but
      * it sat in her status bar until she went and tapped it. Clearing them on
      * the way in is what every messaging app does and what she asked for.
      *
@@ -135,7 +135,7 @@ public class MainActivity extends BridgeActivity {
         } catch (RuntimeException refused) {  // SecurityException is one of these
             // Some vendor builds guard this. A status bar that stays busy is a
             // nuisance; it is never worth failing a launch over.
-            android.util.Log.e("Bytelight", "Could not clear delivered notifications", refused);
+            android.util.Log.e("Virelle", "Could not clear delivered notifications", refused);
         }
     }
 
@@ -156,7 +156,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
-        // Closing Bytelight itself ends the visible user-started call. A normal
+        // Closing Virelle itself ends the visible user-started call. A normal
         // hop Home leaves this Activity alive and the Bubble/notification is
         // the durable outside-Bytelight surface.
         if (isFinishing() && !isChangingConfigurations() && pocketVoiceActive) {

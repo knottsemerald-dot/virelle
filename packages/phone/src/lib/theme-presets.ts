@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const OWN_URL = /^\/api\/theme-assets\/([0-9a-f-]{36})\/file$/;
 const COLORS = ['pageBg', 'panelBg', 'panelBorder', 'textMain', 'textMuted', 'userBubbleBg', 'userBubbleText', 'compBubbleBg', 'compBubbleText', 'accent', 'accentText', 'noteText'];
 const WIDGETS = ['companions', 'note', 'weather', 'letter', 'day', 'status', 'soundtrack'];
-const KEYS = ['mode', 'id', 'appearance', 'skin', 'fx', 'accentOverride', 'accentPalette', 'typography', 'wallpaper', 'lockScreenWallpaper', 'wallpapers', 'slideshowEnabled', 'customColors', 'stickyNoteColors', 'shapeRadius', 'lockFace', 'lockClockPosition', 'lockClockSize', 'lockClockAt', 'lockWeatherAt', 'lockHidden', 'lockShortcuts', 'lockShow', 'lockCards', 'homeWidgets', 'homeWidgetSpots', 'homeQuietLine'];
+const KEYS = ['mode', 'id', 'appearance', 'skin', 'fx', 'accentOverride', 'accentPalette', 'typography', 'wallpaper', 'lockScreenWallpaper', 'wallpapers', 'slideshowEnabled', 'customColors', 'stickyNoteColors', 'shapeRadius', 'lockFace', 'lockClockPosition', 'lockClockSize', 'lockClockAt', 'lockWeatherAt', 'lockHidden', 'lockShortcuts', 'lockShow', 'lockCards', 'homeWidgets', 'homeWidgetSpots', 'homeQuietLine', 'desktopLook'];
 const dangerous = new Set(['__proto__', 'constructor', 'prototype']);
 type RecordValue = Record<string, any>;
 export interface EmbeddedThemeAsset { id: string; name: string; kind: 'image' | 'font'; mime: string; data: string }
@@ -156,6 +156,18 @@ export function sanitizePresetTheme(input: unknown, strict = false, portable = f
   });
   set('stickyNoteColors', value => { if (!Array.isArray(value) || value.length > 20) fail('Invalid sticky-note colors'); return value.map(color); });
   set('shapeRadius', value => bounded(value, 0, 24));
+  set('desktopLook', value => {
+    const v = record(value); checkKeys(v, ['on', 'palette', 'order', 'ink', 'paper', 'line', 'shadow', 'grid']); const out: RecordValue = {};
+    if (v.on !== undefined) out.on = bool(v.on);
+    if (v.palette !== undefined) { if (!Array.isArray(v.palette) || v.palette.length > 10) fail('Invalid desktop palette'); out.palette = v.palette.map(color); }
+    if (v.order !== undefined) { if (!Array.isArray(v.order) || v.order.length > 10) fail('Invalid desktop order'); out.order = v.order.map((n: unknown) => bounded(n, 0, 9)); }
+    if (v.ink !== undefined) out.ink = color(v.ink);
+    if (v.paper !== undefined) out.paper = color(v.paper);
+    if (v.line !== undefined) out.line = bounded(v.line, 1, 6);
+    if (v.shadow !== undefined) out.shadow = bounded(v.shadow, 0, 12);
+    if (v.grid !== undefined) out.grid = bounded(v.grid, 0, 64);
+    return out;
+  });
   set('lockFace', value => choice(value, ['stacked', 'dateline', 'classic']));
   set('lockClockPosition', value => choice(value, ['top', 'middle', 'low']));
   set('lockClockSize', value => choice(value, ['s', 'm', 'l']));

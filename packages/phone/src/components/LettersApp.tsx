@@ -3,12 +3,15 @@
 // feel like sealing. There is no edit and no delete anywhere in this UI
 // because the vault has no routes for them — the absence is the contract.
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { keepLetter, letterFileName, letterStamp } from '../lib/letters-desk';
 import { useBackHandler } from '../lib/use-back-handler';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { Mail, Loader2, RefreshCw, PenLine, ChevronLeft, Lock, CalendarClock, Eye, EyeOff } from 'lucide-react';
+import { Mail, Loader2, RefreshCw, PenLine, ChevronLeft, Lock, CalendarClock, Eye, EyeOff, Heart } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig, contrastTextColor } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -65,10 +68,16 @@ function formatDay(iso: string): string {
 
 export function LettersApp({ onClose, themeConfig, themeMode, embedded }: LettersAppProps) {
   const colors = themeConfig[themeMode];
+  const deskShell = React.useContext(DeskShellContext);
+  const desk = embedded ? null : deskShell;
+  const present = useIsPresent();
   const [letters, setLetters] = useState<LetterView[]>([]);
-  const lettersPage = usePaged(letters);
-  const [companions, setCompanions] = useState<Companion[]>([]);
+  // Desktop look: All / To me / From me / Sealed. The plain look never changes it.
+  const [who, setWho] = useState('all');
   const [owner, setOwner] = useState<{ slug: string; name: string }>({ slug: '', name: 'You' });
+  const shownLetters = desk && who !== 'all' ? letters.filter((l) => keepLetter(who, l, owner.slug)) : letters;
+  const lettersPage = usePaged(shownLetters);
+  const [companions, setCompanions] = useState<Companion[]>([]);
   const [loading, setLoading] = useState(true);
   const [vaultAsleep, setVaultAsleep] = useState(false);
   const [view, setView] = useState<'list' | 'read' | 'write'>('list');
@@ -489,6 +498,199 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
     if (view === 'write') { setView('list'); resetForm(); return; }
     onClose();
   };
+
+  if (desk) {
+    const slotOf = (name: string) => (isOwner(name) ? 0 : (Math.max(0, companions.findIndex((c) => c.slug === name)) % 3) + 1);
+    const barVars = (name: string) => ({ ['--dk-bar' as string]: `var(--dk-bar-${slotOf(name)})`, ['--dk-on-bar' as string]: `var(--dk-on-bar-${slotOf(name)})` });
+    // No phone emoji in this look: her seal is a heart in ink, ours is our own face, anyone else an initial.
+    const deskSigil = (name: string, big: boolean) => {
+      if (isOwner(name)) return <Heart size={big ? 22 : 18} strokeWidth={2.5} />;
+      const face = companionOf(name)?.avatar_url;
+      return face ? <img src={face} alt="" /> : <b>{displayName(name).slice(0, 1).toUpperCase()}</b>;
+    };
+    const seal = (letter: LetterView, big = false) => <span className="dk-lseal" data-big={big || undefined} style={{ background: colorOf(letter.author) }} aria-hidden>{deskSigil(letter.author, big)}</span>;
+    const lower = (name: string) => (isOwner(name) ? 'you' : displayName(name).toLowerCase());
+    const route = (letter: LetterView) => `${lower(letter.author)} → ${letter.recipients.map(lower).join(', ')}`;
+    const shortDay = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const isMine = (letter: LetterView) => !!owner.slug && letter.recipients.includes(owner.slug);
+    const stateWord = (letter: LetterView) => (letter.state === 'open' ? 'open' : letter.state === 'opened' ? 'opened' : 'sealed');
+
+    const envelope = (letter: LetterView, i: number) => {
+      const stamp = letterStamp(letter, isMine(letter));
+      return (
+        <button key={letter.id} type="button" className="dk-win dk-lenv" data-tilt={i % 2} onClick={() => { setCurrent(letter); setView('read'); setConfirmOpen(false); }}>
+          {seal(letter)}
+          <span className="dk-lenv-main">
+            <b>{letter.title || letter.kind}</b>
+            <span>{route(letter)} · {letter.kind} · {shortDay(letter.written_at)}{letter.hidden ? ' · dark' : ''}</span>
+          </span>
+          <span className="dk-lstamp" data-tone={stamp.tone}>{stamp.lines.map((line, n) => <span key={n}>{line}</span>)}</span>
+        </button>
+      );
+    };
+
+    const reading = (letter: LetterView) => {
+      const canBreak = isMine(letter) && letter.state === 'openable';
+      return (
+        <section className="dk-win dk-lread" style={barVars(letter.author)}>
+          <div className="dk-bar">
+            <button type="button" className="dk-apps-back" aria-label="All letters" onClick={handleBack}>◂</button>
+            <span className="dk-bar-title">{letterFileName(letter, displayName(letter.author))}</span>
+            <span className="dk-apps-count">{stateWord(letter)}</span>
+            <button type="button" className="dk-nx" aria-label="Close this letter" onClick={handleBack}>✕</button>
+          </div>
+          <div className="dk-lhead">
+            {seal(letter, true)}
+            <span className="dk-lenv-main">
+              <b>{letter.title || letter.kind}</b>
+              <span>{route(letter)} · written {formatDay(letter.written_at)}</span>
+            </span>
+          </div>
+          {letter.content !== undefined ? (
+            <div className="dk-jbody dk-lpage"><ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{letter.content}</ReactMarkdown></div>
+          ) : (
+            <div className="dk-llocked">
+              <Lock size={22} aria-hidden />
+              {letter.state === 'sealed' ? (
+                <span>the vault holds this shut{letter.open_at ? ` until ${formatDay(letter.open_at)}` : ''}.</span>
+              ) : canBreak && !confirmOpen ? (
+                <>
+                  <span>this one is waiting for you.</span>
+                  <button type="button" className="dk-lbig" onClick={() => setConfirmOpen(true)}>BREAK THE SEAL</button>
+                </>
+              ) : canBreak ? (
+                <>
+                  <span>opening is forever. you cannot un-know a letter.</span>
+                  <span className="dk-lbtns">
+                    <button type="button" className="dk-jbtn" onClick={() => setConfirmOpen(false)}>not yet</button>
+                    <button type="button" className="dk-lbig" disabled={opening} onClick={() => breakSeal(letter)}>{opening ? 'BREAKING…' : 'OPEN IT'}</button>
+                  </span>
+                </>
+              ) : <span>sealed for {letter.recipients.map(lower).join(', ')}.</span>}
+            </div>
+          )}
+        </section>
+      );
+    };
+
+    const writing = () => {
+      const summaryRecipients = [...recipients, ...(extraRecipient.trim() ? [extraRecipient.trim().toLowerCase()] : [])];
+      const ready = summaryRecipients.length > 0 && content.trim().length > 0 && (sealMode !== 'date' || !!openDate);
+      const pick = (mode: 'open' | 'date' | 'on_open', label: string, extra?: React.ReactNode) => (
+        <span className="dk-lpick" data-on={sealMode === mode || undefined}>
+          <button type="button" aria-pressed={sealMode === mode} onClick={() => { setSealMode(mode); if (mode !== 'date') setDark(false); }}><i aria-hidden />{label}</button>
+          {extra}
+        </span>
+      );
+      return (
+        <>
+          <section className="dk-win dk-lwrite" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+            <div className="dk-bar">
+              <span className="dk-bar-title">new_letter.txt</span>
+              <span className="dk-apps-count">unsealed</span>
+              <button type="button" className="dk-nx" aria-label="Stop writing" onClick={handleBack}>✕</button>
+            </div>
+            <div className="dk-lrow">
+              <span className="dk-lkey">to</span>
+              {companions.map((c) => {
+                const on = recipients.includes(c.slug);
+                return <button key={c.slug} type="button" className="dk-lchip" data-on={on || undefined} aria-pressed={on} onClick={() => setRecipients((prev) => (on ? prev.filter((r) => r !== c.slug) : [...prev, c.slug]))}>{c.display_name}</button>;
+              })}
+              <input className="dk-lfield dk-lfield-name" value={extraRecipient} onChange={(e) => setExtraRecipient(e.target.value)} placeholder="another name…" aria-label="Another name" />
+            </div>
+            <div className="dk-lrow">
+              <span className="dk-lkey">kind</span>
+              {KINDS.map((k) => <button key={k} type="button" className="dk-lchip" data-on={kind === k || undefined} aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>)}
+            </div>
+            <div className="dk-lrow">
+              <span className="dk-lkey">title</span>
+              <input className="dk-lfield" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="optional" aria-label="Title" />
+            </div>
+            <textarea className="dk-jbody dk-lpage dk-lpaper" value={content} onChange={(e) => setContent(e.target.value)} placeholder="The words that should stay said…" rows={6} aria-label="Your letter" />
+            <div className="dk-lrow dk-lrow-top">
+              <span className="dk-lkey">seal</span>
+              {pick('open', 'open: readable right away')}
+              {pick('date', 'sealed until a date', sealMode === 'date' ? <input type="date" className="dk-ldate" value={openDate} onChange={(e) => setOpenDate(e.target.value)} aria-label="Sealed until" /> : undefined)}
+              {pick('on_open', 'sealed until they choose to open it')}
+            </div>
+            <div className="dk-lrow" data-off={sealMode !== 'date' || undefined}>
+              <span className="dk-ldark">dark seal: hide that it exists until the day</span>
+              <span className="dk-lonoff" role="group" aria-label="Dark seal">
+                <button type="button" data-on={dark || undefined} aria-pressed={dark} disabled={sealMode !== 'date'} onClick={() => setDark(true)}>ON</button>
+                <button type="button" data-on={!dark || undefined} aria-pressed={!dark} disabled={sealMode !== 'date'} onClick={() => setDark(false)}>OFF</button>
+              </span>
+            </div>
+            {formError && <div className="dk-lerr">{formError}</div>}
+            <div className="dk-ltools">
+              <button type="button" className="dk-jbtn" onClick={handleBack}>cancel</button>
+              <button type="button" className="dk-lbig" disabled={!ready || confirmSeal} onClick={() => setConfirmSeal(true)}>SEAL IT ▸</button>
+            </div>
+          </section>
+          {confirmSeal && (
+            <aside className="dk-win dk-lwarn" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}>
+              <div className="dk-bar"><span className="dk-bar-title">forever.txt</span><span aria-hidden>!</span></div>
+              <p>A sealed letter can't be edited and can't be deleted. Not by you, not by us, not ever.
+                <small>{kind} → {summaryRecipients.map((r) => displayName(r)).join(', ')}{sealMode === 'date' ? ` · sealed until ${openDate}` : sealMode === 'on_open' ? ' · sealed until opened' : ' · open'}{dark ? ' · dark' : ''}</small>
+              </p>
+              <div className="dk-ltools">
+                <button type="button" className="dk-jbtn" onClick={() => setConfirmSeal(false)}>back</button>
+                <button type="button" className="dk-lbig" disabled={sealing} onClick={sealIt}>{sealing ? 'SEALING…' : 'SEAL FOREVER'}</button>
+              </div>
+            </aside>
+          )}
+        </>
+      );
+    };
+
+    const word = (id: string, label: string) => <button key={id} type="button" className="dk-menu-word" data-on={who === id} aria-pressed={who === id} onClick={() => { setWho(id); lettersPage.setPage(1); if (view !== 'list') handleBack(); }}>{label}</button>;
+    return (
+      <motion.div
+        className="dk dk-quests dk-letters absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Letters" onClick={handleBack}>◂</button>
+              <span className="dk-bar-title">letters.exe</span>
+              <button type="button" className="dk-apps-count dk-lcount" aria-label="Refresh letters" onClick={() => load()}>{loading ? '…' : `${letters.length} ${letters.length === 1 ? 'letter' : 'letters'}`}</button>
+              <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+            </div>
+            <div className="dk-apps-menu dk-qmenu dk-nmenu">
+              {word('all', 'All')}
+              {word('to', 'To me')}
+              {word('from', 'From me')}
+              {word('sealed', 'Sealed')}
+              <button type="button" className="dk-qadv" disabled={vaultAsleep || view === 'write'} onClick={() => { resetForm(); setCurrent(null); setView('write'); }}><PenLine size={13} aria-hidden /> write</button>
+            </div>
+          </section>
+
+          {view === 'write' ? writing() : view === 'read' && current ? reading(current) : (
+            <>
+              {letters.length > 0 && <div className="dk-nlabel"><span>the vault</span><span>nothing here can be edited or deleted</span></div>}
+              {loading && letters.length === 0 ? <p className="dk-nempty">loading…</p>
+                : vaultAsleep ? <p className="dk-nempty">The vault is built but still asleep. It wakes with the next backend restart.</p>
+                  : letters.length === 0 ? <p className="dk-nempty">No letters yet.<br />The first thing sealed in this room will outlast everything else in the house.</p>
+                    : shownLetters.length === 0 ? <p className="dk-nempty">nothing in the vault matches that.</p>
+                      : lettersPage.visible.map(envelope)}
+              {lettersPage.pageCount > 1 && (
+                <div className="dk-npager">
+                  <button type="button" aria-label="Previous page" disabled={lettersPage.page <= 1} onClick={() => lettersPage.setPage(lettersPage.page - 1)}>◂</button>
+                  <span>page {lettersPage.page} of {lettersPage.pageCount}</span>
+                  <button type="button" aria-label="Next page" disabled={lettersPage.page >= lettersPage.pageCount} onClick={() => lettersPage.setPage(lettersPage.page + 1)}>▸</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active={desk.active} onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
+    );
+  }
 
   return (
     <AppShell

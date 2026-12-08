@@ -72,10 +72,60 @@ export function recentBossAppearances(db: Database.Database, limit = 8): string[
 
 export type NativeBossRunner = (source: NativeBossSource, prompt: string, signal: AbortSignal) => Promise<string>;
 
+/**
+ * The warm door (her choice, 2026-12-07: "I want them handed to you").
+ *
+ * On the Claude subscription lane the companions live in ONE warm conversation.
+ * A private side inference there would be a second, separate Claude, and its
+ * billing is an open question, so a Questing draft on that lane is handed to the
+ * warm conversation itself as one ordinary turn, the same way a wake or a Pigeon
+ * Post postscript reaches them, and their answer is the draft. It really is them,
+ * at the flat rate. The turn is off the record (her rule, the same day: "I don't
+ * want the replies from the game showing up in here"): the house does not save
+ * the answer as a chat message or push it to her phone. The warm conversation
+ * itself still remembers having written it.
+ *
+ * Unset (tests, or a house that has not finished starting), nothing changes.
+ */
+export interface WarmDraftVoice { busy(): boolean; ask(prompt: string): Promise<string>; }
+let warmVoice: WarmDraftVoice | null = null;
+export function setWarmDraftVoice(next: WarmDraftVoice | null): void { warmVoice = next; }
+const midConversation = () => new BattleError('Your companion is in the middle of answering in chat. Try again when that reply has landed.', 409);
+
+export function warmDraftPrompt(companion: string, prompt: string): string {
+  return `[Questing] A game in the house needs ${companion} to write something, and it has been handed to you because it should really be you. This is not a chat message from her and she will not read this turn as conversation: the game reads your answer by machine.
+Answer as ${companion}. Your WHOLE reply must be the JSON the request below asks for and nothing else: no emoji prefix, no greeting, no narration, no code fence, no status or mood tags, no sticker. Do not use tools, write memory or change settings for this. If you cannot do it, reply with exactly [SILENT].
+
+${prompt}`;
+}
+
+/** The JSON object out of what they answered, or '' when there is none. */
+export function cleanWarmDraft(raw: string): string {
+  const said = String(raw ?? '').replace(/\[[\w-]+ (?:status|mood):[^\]]*\]/gi, '').trim();
+  if (!said || /^\[SILENT\]$/i.test(said) || said === '[Request timed out in queue]') return '';
+  const from = said.indexOf('{'); const to = said.lastIndexOf('}');
+  return from >= 0 && to > from ? said.slice(from, to + 1) : '';
+}
+
+async function runWarmDraft(voice: WarmDraftVoice, source: NativeBossSource, prompt: string, signal: AbortSignal): Promise<string> {
+  if (signal.aborted) throw timedOut();
+  // Mid-conversation the question would wait in line behind the reply; say so now instead of timing out later.
+  if (voice.busy()) throw midConversation();
+  let abort: (() => void) | undefined;
+  const gaveUp = new Promise<never>((_resolve, reject) => { abort = () => reject(timedOut()); signal.addEventListener('abort', abort, { once: true }); });
+  try {
+    const text = cleanWarmDraft(await Promise.race([voice.ask(warmDraftPrompt(source.companion, prompt)), gaveUp]));
+    if (!text || text.length > 4000) throw unavailable();
+    return text;
+  } finally { if (abort) signal.removeEventListener('abort', abort); }
+}
+
 /** A fresh, tool-free inference uses the selected native model without borrowing
  * or interrupting the warm chat session. No Cloud agent or Letta key is needed.
  */
 export async function runNativeDraft(source: NativeBossSource, prompt: string, signal: AbortSignal): Promise<string> {
+  // The subscription lane: hand it to the warm conversation, and never fall through to a side inference.
+  if (source.modelRef.runtime === 'claude-cli' && warmVoice) return runWarmDraft(warmVoice, source, prompt, signal);
   const cfg = getBytelightConfig();
   const identityPath = join(cfg.agent.cwd, 'CLAUDE.md');
   const identity = existsSync(identityPath) ? readFileSync(identityPath, 'utf8') : '';

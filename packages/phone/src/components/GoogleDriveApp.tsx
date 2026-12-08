@@ -4,6 +4,9 @@ import { apiFetch } from '../bytelight';
 import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
 import { copyToClipboard } from '../lib/clipboard';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskAsk } from './cc/CcDeskBits';
+import { Pass, DeskWait } from './IntegrationsDeskBits';
 
 type Status = { configured: boolean; connected: boolean; account?: string; redirectUri?: string };
 
@@ -15,6 +18,7 @@ export function GoogleDriveApp({ themeConfig, themeMode }: { themeConfig: ThemeC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
   const callback = status?.redirectUri || `${window.location.origin}/api/auth/google-drive/callback`;
 
@@ -63,8 +67,8 @@ export function GoogleDriveApp({ themeConfig, themeMode }: { themeConfig: ThemeC
     } catch (e) { setError(e instanceof Error ? e.message : 'Connection failed.'); setBusy(false); }
   }
 
-  async function disconnect() {
-    if (!window.confirm('Disconnect Google Drive from Virelle? Your files will not be changed.')) return;
+  async function disconnect(asked = false) {
+    if (!asked && !window.confirm('Disconnect Google Drive from Virelle? Your files will not be changed.')) return;
     setBusy(true); setError(null);
     try {
       const res = await apiFetch('/api/integrations/google-drive/disconnect', { method: 'POST' });
@@ -79,6 +83,50 @@ export function GoogleDriveApp({ themeConfig, themeMode }: { themeConfig: ThemeC
     setCopied(ok);
     setError(ok ? null : 'Your phone refused clipboard access. Press and hold the address below to copy it.');
     if (ok) setTimeout(() => setCopied(false), 1800);
+  }
+
+  if (deskLookOn()) {
+    const state = status?.connected ? 'connected' : status?.configured ? 'ready' : status ? 'setup needed' : 'reading…';
+    return (
+      <>
+        <DeskWin title="google_drive.door" slot={4} right={state}>
+          {!status && !error && <DeskWait what="the Google door" />}
+          {status?.connected && (
+            <>
+              <Pass lamp="on" title="Google Drive & Docs" sub={status.account || 'Google account connected'}>
+                <button type="button" className="dk-jbtn" disabled={busy} onClick={() => setAsking(true)}>disconnect</button>
+              </Pass>
+              <p className="dk-ig-note">We may search and read your Docs. We write only when you ask in the message you're sending. Wakes can never write.</p>
+            </>
+          )}
+          {status && !status.connected && status.configured && (
+            <>
+              <Pass lamp="wait" tone="plain" title="Google Drive & Docs" sub={busy ? 'Waiting for you to finish in the browser.' : 'Set up. Nobody signed in yet.'} />
+              <div className="dk-lrow dk-ig-bigrow"><button type="button" className="dk-lbig" disabled={busy} onClick={connect}>{busy ? 'WAITING…' : 'CONNECT GOOGLE ACCOUNT ▸'}</button></div>
+            </>
+          )}
+          {status && !status.connected && !status.configured && (
+            <>
+              <div className="dk-ig-stepn"><i>1</i><div>In Google Cloud, make an OAuth client of type <u>Web application</u> and turn on the Drive and Docs APIs.<br /><button type="button" className="dk-jbtn" onClick={() => window.open('https://console.cloud.google.com/apis/credentials', '_blank', 'noopener,noreferrer')}>open Google Cloud ▸</button></div></div>
+              <div className="dk-ig-stepn"><i>2</i><div>Paste this into <u>Authorized redirect URIs</u>. Don't open it. Google uses it to send you back here.<span className="dk-ig-addr">{callback}</span><button type="button" className="dk-jbtn" onClick={copyCallback}>{copied ? 'copied' : 'copy'}</button></div></div>
+              <div className="dk-ig-stepn"><i>3</i><div>Give the house the two things Google hands you.
+                <input className="dk-lfield" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="OAuth client ID" aria-label="OAuth client ID" />
+                <input className="dk-lfield" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="OAuth client secret" aria-label="OAuth client secret" />
+              </div></div>
+              <div className="dk-ltools"><span /><button type="button" className="dk-lbig" disabled={busy} onClick={configure}>{busy ? 'SAVING…' : 'SAVE SETUP ▸'}</button></div>
+            </>
+          )}
+          {error && <p className="dk-ig-note" data-bad="" role="alert">{error}</p>}
+        </DeskWin>
+        <div className="dk-ig-pin">
+          <b>house_rules.txt</b>
+          <span>No bulk reading and no crawling your Drive in the background.</span>
+          <span>Every search and read shows up in the tool receipts.</span>
+          <span>Disconnect removes the house's key. It never deletes a Doc.</span>
+        </div>
+        {asking && <DeskAsk title="Disconnect Google Drive from Virelle?" detail="Your files will not be changed." yes="DISCONNECT" onYes={() => { setAsking(false); void disconnect(true); }} onNo={() => setAsking(false)} />}
+      </>
+    );
   }
 
   const button = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2';
@@ -99,7 +147,7 @@ export function GoogleDriveApp({ themeConfig, themeMode }: { themeConfig: ThemeC
           <div className="mt-4 space-y-3">
             <div className="flex items-center gap-2 text-sm text-emerald-500"><CheckCircle2 size={17} />{status.account || 'Google account connected'}</div>
             <p className={cn('text-xs', colors.textMuted)}>Companions may search and read Docs. Writes require your explicit request in the current interactive message; autonomous wakes cannot write.</p>
-            <button disabled={busy} onClick={disconnect} className={cn(button, 'border', colors.panelBorder, colors.textMain)}><Unplug size={16} />Disconnect</button>
+            <button disabled={busy} onClick={() => void disconnect()} className={cn(button, 'border', colors.panelBorder, colors.textMain)}><Unplug size={16} />Disconnect</button>
           </div>
         ) : status?.configured ? (
           <div className="mt-4">

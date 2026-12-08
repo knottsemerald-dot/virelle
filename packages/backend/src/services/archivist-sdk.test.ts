@@ -12,7 +12,7 @@ test('the Archivist never auto-compacts the pile it was handed to read', () => {
   assert.equal(options.env?.PATH, process.env.PATH, 'the rest of the environment still reaches the CLI');
   assert.equal(options.maxTurns, 1);
   assert.deepEqual(options.allowedTools, []);
-  // byte-light: built-in tools are removed, not merely left unapproved.
+  // Virelle: built-in tools are removed, not merely left unapproved.
   assert.deepEqual((options as { tools?: unknown }).tools, []);
   assert.deepEqual(options.mcpServers, {});
   assert.equal(options.model, 'claude-haiku-5-5');

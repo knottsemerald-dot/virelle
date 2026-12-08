@@ -74,5 +74,5 @@ spotify_get_recommendations. Jukebox can keep them.
    app turns Spotify's "insufficient scope" error into a plain sentence with
    that sign-in page.
 5. The app's `/api/spotify/connect` reads the client id off the worker's
-   `/auth` redirect. Only Aerie's Android wake used it, and byte-light left the
+   `/auth` redirect. Only Aerie's Android wake used it, and Virelle left the
    wake out, so nothing needs it now.

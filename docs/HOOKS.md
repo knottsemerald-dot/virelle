@@ -1,6 +1,6 @@
 # Context Injection & Hooks
 
-byte-light's hook system is what makes your companion context-aware. On every message, the system builds an orientation context that gets prepended to your prompt — giving your companion awareness of time, conversation state, your presence, and anything else you configure.
+Virelle's hook system is what makes your companion context-aware. On every message, the system builds an orientation context that gets prepended to your prompt — giving your companion awareness of time, conversation state, your presence, and anything else you configure.
 
 ## How It Works
 
@@ -57,7 +57,7 @@ For structured memory that your companion can read AND write, use MCP servers. C
 }
 ```
 
-The companion can call MCP tools during conversation to store and retrieve memories. This is optional — byte-light works without it, relying on Claude Code's native `memory.md` system.
+The companion can call MCP tools during conversation to store and retrieve memories. This is optional — Virelle works without it, relying on Claude Code's native `memory.md` system.
 
 ## Built-In Hook Behaviors
 
@@ -94,7 +94,7 @@ hooks:
 
 ## How We Built Ours (Examples)
 
-These are examples of custom integrations we added to our own byte-light instance. They're not included in the default install but show what's possible.
+These are examples of custom integrations we added to our own Virelle instance. They're not included in the default install but show what's possible.
 
 ### Household Dashboard Integration
 We connected a Cloudflare Workers-based household dashboard that tracks:

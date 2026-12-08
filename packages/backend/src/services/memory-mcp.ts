@@ -3,10 +3,10 @@
 // ('companion-a', 'companion-b') for that companion's own continuity. The scope param
 // is attribution, not access control — cohabiting companions share one context.
 //
-// Ported from the reference implementation fork, Apache 2.0 — adapted for byte-light.
+// Ported from the reference implementation fork, Apache 2.0 — adapted for Virelle.
 // Identity quarantine adaptations vs. reference implementation: the source's server name,
 // exported factory name, and model-facing scope-example slugs (its own
-// companion names) were all renamed to byte-light's — 'byte-memory',
+// companion names) were all renamed to Virelle's — 'byte-memory',
 // getMemoryMcpServer(), and the 'companion-a'/'companion-b' slugs used below.
 
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';

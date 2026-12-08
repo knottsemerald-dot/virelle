@@ -1,15 +1,15 @@
 ---
 name: using-bytelight-studio
-description: Create companion selfies, User artwork, scene pictures, and Spellbook renders through ByteLight's native Studio. Use for image requests inside ByteLight. Prefer the house image and Spellbook commands, use saved reference drawers for recurring people, and never claim an image appeared before the command confirms it was accepted.
+description: Create companion selfies, User artwork, scene pictures, and Spellbook renders through Virelle's native Studio. Use for image requests inside Virelle. Prefer the house image and Spellbook commands, use saved reference drawers for recurring people, and never claim an image appeared before the command confirms it was accepted.
 ---
 
-# ByteLight Studio
+# Virelle Studio
 
-ByteLight's Studio is the native image route. It posts completed pictures into the current conversation and can preserve recurring likenesses through reference drawers.
+Virelle's Studio is the native image route. It posts completed pictures into the current conversation and can preserve recurring likenesses through reference drawers.
 
 ## Direct pictures
 
-Run the house command from the active ByteLight source directory:
+Run the house command from the active Virelle source directory:
 
 `node tools/sc.mjs image "<concise visual prompt>"`
 

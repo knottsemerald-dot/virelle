@@ -11,7 +11,7 @@
  *   but emitted a 12-variant event vocabulary; we re-shape to reference implementation
  *   17-variant canonical union here.
  *
- * Why this is the shape byte-light Step 2 picks:
+ * Why this is the shape Virelle Step 2 picks:
  *
  * AgentService keeps ownership of:
  *   - prompt assembly (orientation + bridge + content + sticker images)
@@ -100,7 +100,7 @@ export interface ClaudeRuntimeDispatchInput {
 }
 
 /**
- * Map byte-light's ThinkingEffort vocabulary to the Claude Agent SDK's
+ * Map Virelle's ThinkingEffort vocabulary to the Claude Agent SDK's
  * orthogonal thinking + effort options.
  *
  * SDK accepts two independent fields:

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { DeskShellContext } from '../DeskChrome';
+import { DeskWin } from '../DeskBits';
 import {
   Check, ChevronDown, Copy, Download, Folder, FolderPlus, Images,
   Loader2, MessageSquare, MoreHorizontal, Tag, Trash2, X,
@@ -41,6 +43,13 @@ function mediaPreview(image: GeneratedImage, className: string) {
     return <video src={image.src} className={className} muted playsInline preload="metadata" />;
   }
   return <img src={thumbSrc(image.src, 480)} alt={image.prompt} className={className} loading="lazy" />;
+}
+
+/** A picture's window name in the Desktop look: its own file name, kept short. */
+export function pictureFileName(image: Pick<GeneratedImage, 'id' | 'mediaType'>): string {
+  const ext = image.mediaType === 'video' ? 'mp4' : 'png';
+  const base = String(image.id || '').replace(/\.[a-z0-9]+$/i, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase();
+  return `${(base ? base.slice(-14).replace(/^_+/, '') : 'picture')}.${ext}`;
 }
 
 export function StudioGalleryView({
@@ -89,6 +98,7 @@ export function StudioGalleryView({
   const setImagesPage = imagesPage.setPage;
   const labels = useMemo(() => new Map(drawers.map((drawer) => [drawer.slug, drawer.label])), [drawers]);
   const labelFor = useCallback((slug: string) => labels.get(slug) ?? slug, [labels]);
+  const desk = useContext(DeskShellContext);
 
   const loadGallery = useCallback(async () => {
     setLoading(true);
@@ -264,6 +274,130 @@ export function StudioGalleryView({
     if (image.referenceDrawers?.length) lines.push(`References: ${image.referenceDrawers.join(', ')}`);
     await copyStudioText(lines.join('\n'));
   };
+
+  if (desk) {
+    const count = `${filtered.length} ${filtered.length === 1 ? 'picture' : 'pictures'}`;
+    const folderChip = (id: string, name: string, on: boolean, pick: () => void) => (
+      <button key={id || 'none'} type="button" className="dk-lchip" data-on={on || undefined} aria-pressed={on} onClick={pick}>{id && <Folder size={12} className="dk-inl" aria-hidden />}{name}</button>
+    );
+    return (
+      <div className="bytelight-app-body dk-apps-scroll dk-gal" data-desk="">
+        {topSlot}
+        <DeskWin title="gallery/" right={loading ? 'loading…' : `${items.length} ${items.length === 1 ? 'picture' : 'pictures'}`} style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+          <div className="dk-lrow dk-sscroll">
+            <span className="dk-lkey">folder</span>
+            {folderChip('', 'everything', !folderId, () => setFolderId(''))}
+            {folders.map((folder) => folderChip(folder.id, folder.name, folderId === folder.id, () => setFolderId(folder.id)))}
+            <button type="button" className="dk-lchip dk-gdash" aria-expanded={showFolderCreator} onClick={() => setShowFolderCreator((value) => !value)}>+ new</button>
+          </div>
+          {showFolderCreator && (
+            <div className="dk-lrow">
+              <input value={folderName} onChange={(event) => setFolderName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void createFolder(); }} placeholder="project folder name" className="dk-lfield" aria-label="New folder name" autoFocus />
+              <button type="button" className="dk-jbtn" onClick={createFolder} disabled={folderBusy || !folderName.trim()}>{folderBusy ? '…' : 'create'}</button>
+            </div>
+          )}
+          <div className="dk-lrow dk-sscroll">
+            <span className="dk-lkey">who</span>
+            <button type="button" className="dk-lchip" data-on={!subject || undefined} aria-pressed={!subject} onClick={() => setSubject('')}>everyone</button>
+            {drawers.map((drawer) => <button key={drawer.slug} type="button" className="dk-lchip" data-on={subject === drawer.slug || undefined} aria-pressed={subject === drawer.slug} onClick={() => setSubject(drawer.slug)}>{drawer.label}</button>)}
+          </div>
+          {folderId && <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-jbtn" onClick={deleteCurrentFolder}>delete this folder</button></div>}
+        </DeskWin>
+
+        <div className="dk-nlabel dk-glabel"><span>{count} · {folderId || subject ? `out of ${items.length}` : 'newest first'}</span>
+          <button type="button" className="dk-jbtn" aria-pressed={selectionMode} onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()); }}>{selectionMode ? 'done' : 'select'}</button></div>
+
+        {error && <DeskWin title="uh_oh.txt" tilt={0} className="dk-bpop" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}><p className="dk-bline">{error}</p></DeskWin>}
+
+        {filtered.length === 0 && !loading ? <p className="dk-nempty">nothing here yet.</p> : (
+          <>
+            <div className="dk-ggrid">
+              {imagesPage.visible.map((image, i) => {
+                const selected = selectedIds.has(image.id);
+                return (
+                  <button type="button" key={image.id} className="dk-gph" data-on={selected || undefined} data-tilt={i % 9 === 3 ? 0 : i % 9 === 7 ? 1 : undefined}
+                    onClick={() => selectionMode ? toggleSelected(image.id) : setViewing(image)}
+                    aria-pressed={selectionMode ? selected : undefined}
+                    aria-label={selectionMode ? `${selected ? 'Deselect' : 'Select'} gallery image` : 'Open gallery image'}>
+                    {mediaPreview(image, 'dk-gimg')}
+                    {selectionMode && <span className="dk-gck" aria-hidden>{selected ? '✓' : ''}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {imagesPage.pageCount > 1 && (
+              <div className="dk-npager">
+                <button type="button" aria-label="Previous page" disabled={imagesPage.page <= 1} onClick={() => imagesPage.setPage(imagesPage.page - 1)}>◂</button>
+                <span>page {imagesPage.page} of {imagesPage.pageCount}</span>
+                <button type="button" aria-label="Next page" disabled={imagesPage.page >= imagesPage.pageCount} onClick={() => imagesPage.setPage(imagesPage.page + 1)}>▸</button>
+              </div>
+            )}
+          </>
+        )}
+        {loading && <p className="dk-nempty">loading the gallery…</p>}
+
+        {selectionMode && selectedIds.size > 0 && !showBulkFolderPicker && (
+          <aside className="dk-win dk-bwin dk-gsel" data-tilt={0} style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}>
+            <div className="dk-bar"><span className="dk-bar-title">{selectedIds.size}_selected.txt</span><button type="button" className="dk-nx" aria-label="Clear the selection" onClick={() => setSelectedIds(new Set())}>✕</button></div>
+            <div className="dk-ltools">
+              <button type="button" className="dk-jbtn" onClick={() => { setSelectionMode(false); setSelectedIds(new Set()); }}>done</button>
+              <button type="button" className="dk-lbig dk-ssmall" onClick={() => setShowBulkFolderPicker(true)}>move to a folder ▸</button>
+            </div>
+          </aside>
+        )}
+
+        {showBulkFolderPicker && selectedIds.size > 0 && (
+          <div className="dk-gover">
+            <DeskWin title="move_to.txt" right={<button type="button" className="dk-nx" aria-label="Never mind" disabled={movingSelection} onClick={() => setShowBulkFolderPicker(false)}>✕</button>} slot={1} className="dk-gmove">
+              <p className="dk-bline dk-bquiet">{movingSelection ? 'moving…' : `${selectedIds.size} ${selectedIds.size === 1 ? 'picture' : 'pictures'}. where to?`}</p>
+              {folders.map((folder) => <div key={folder.id} className="dk-lrow"><b className="dk-ppeer"><Folder size={13} className="dk-inl" aria-hidden />{folder.name}</b><button type="button" className="dk-jbtn" disabled={movingSelection} onClick={() => void moveSelectionToFolder(folder.id)}>here</button></div>)}
+              <div className="dk-lrow"><b className="dk-ppeer dk-gnone">out of every folder</b><button type="button" className="dk-jbtn" disabled={movingSelection} onClick={() => void moveSelectionToFolder('')}>here</button></div>
+              <div className="dk-lrow">
+                <input value={bulkFolderName} onChange={(event) => setBulkFolderName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void createFolderAndMoveSelection(); }} placeholder="new folder for these…" disabled={movingSelection} className="dk-lfield" aria-label="New folder for these pictures" />
+                <button type="button" className="dk-jbtn" disabled={movingSelection || !bulkFolderName.trim()} onClick={() => void createFolderAndMoveSelection()}>make &amp; move</button>
+              </div>
+            </DeskWin>
+          </div>
+        )}
+
+        {viewing && (
+          <div className="dk-gover dk-gdark">
+            <section className="dk-win dk-bwin dk-gview" style={{ ['--dk-bar' as string]: 'var(--dk-bar-3)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-3)' }}>
+              <div className="dk-bar">
+                <button type="button" className="dk-apps-back" aria-label="Close this picture" onClick={() => setViewing(null)}>✕</button>
+                <span className="dk-bar-title">{pictureFileName(viewing)}</span>
+                {viewerReadyToSave && <button type="button" className="dk-qbar-link" onClick={() => void triggerViewerDownload(viewing)}>save to phone</button>}
+                <button type="button" className="dk-qbar-link" onClick={() => void triggerViewerDownload(viewing)}>download</button>
+                <button type="button" className="dk-qbar-link" onClick={() => void deleteImage(viewing)}>delete</button>
+              </div>
+              <div className="dk-gpic">
+                {viewing.mediaType === 'video'
+                  ? <video src={viewing.src} controls loop playsInline autoPlay />
+                  : <ZoomableImage src={viewing.src} alt={viewing.prompt} />}
+              </div>
+              <p className="dk-jbody dk-jplain dk-gprompt">{viewing.prompt || 'No prompt stored for this one.'}</p>
+              <div className="dk-ltools dk-ltools-top dk-gacts">
+                <button type="button" className="dk-lbig dk-ssmall" disabled={!viewing.prompt} onClick={() => onUsePrompt(viewing)}>use prompt</button>
+                <button type="button" className="dk-jbtn" disabled={!viewing.prompt} onClick={() => onReuseSetup(viewing)}>reuse setup</button>
+                <button type="button" className="dk-jbtn" disabled={!viewing.prompt} onClick={() => void copyPrompt(viewing)}>copy</button>
+                {onJumpToMessage && viewing.threadId && viewing.messageId && <button type="button" className="dk-jbtn" title={`Jump to "${viewing.threadName ?? 'chat'}"`} onClick={() => { const { threadId, messageId } = viewing; setViewing(null); onJumpToMessage(threadId!, messageId!); }}>go to chat</button>}
+              </div>
+              <div className="dk-lrow dk-lrow-top dk-sscroll">
+                <span className="dk-lkey">folder</span>
+                {folderChip('', 'none', !viewing.folderId, () => void moveToFolder(viewing, ''))}
+                {folders.map((folder) => folderChip(folder.id, folder.name, viewing.folderId === folder.id, () => void moveToFolder(viewing, folder.id)))}
+              </div>
+              <p className="dk-gfine">
+                {viewing.backend === 'codex' ? 'chatgpt subscription' : viewing.model.split('/').pop()}
+                {viewing.styleTitle ? ` · ${viewing.styleTitle.toLowerCase()}` : ''}
+                {viewing.references?.length ? ` · ${viewing.references.map(labelFor).join(', ').toLowerCase()}` : ''}
+              </p>
+            </section>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="bytelight-app-body flex-1 overflow-y-auto px-4 pb-24 pt-3">

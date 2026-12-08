@@ -1,8 +1,8 @@
 // routes/memory-routes.ts — authenticated Memory Blocks API (the operator's window).
 //
-// Ported from the reference implementation fork, Apache 2.0 — adapted for byte-light.
+// Ported from the reference implementation fork, Apache 2.0 — adapted for Virelle.
 // Adaptations vs. reference implementation's routes/memory-blocks.ts:
-//   (a) Wrapped in byte-light's createXRoutes(): Router factory convention
+//   (a) Wrapped in Virelle's createXRoutes(): Router factory convention
 //       (reference implementation exported a bare `default router`; here it mirrors
 //       mind-routes.ts / the other panel routers so it mounts the same way).
 //   (b) Every successful write broadcasts a `memory_block_updated`
@@ -13,7 +13,7 @@
 //       slice-1 service's resolveScope / validScopesHint (reference implementation shared the
 //       same service surface).
 //   (d) agentService for the manual Archivist run is read from
-//       req.app.locals.agentService — byte-light's idiom (server.ts:222),
+//       req.app.locals.agentService — Virelle's idiom (server.ts:222),
 //       same as internal-routes.ts and messages.ts. reference implementation read it from the
 //       identical app.locals slot, so no reshaping was needed.
 

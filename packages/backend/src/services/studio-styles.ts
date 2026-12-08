@@ -6,7 +6,9 @@ import { PROJECT_ROOT } from '../config.js';
 import { getConfig, setConfig } from './db.js';
 
 export interface StyleReference { id: string; filename: string; name: string; url: string }
-export interface StudioStyle { id: string; title: string; prompt: string; references: StyleReference[]; revision: number }
+/** How a style wants the people in a picture given to it: their saved photos, or their saved written descriptions. */
+export type StyleSubjects = 'photos' | 'written';
+export interface StudioStyle { id: string; title: string; prompt: string; references: StyleReference[]; revision: number; /** Absent means photos, as every style behaved before this existed. */ subjects?: StyleSubjects }
 export interface StudioStyleStore { styles: StudioStyle[]; defaultChatStyleId: string | null }
 export class StudioStyleError extends Error {}
 export const STYLE_REFS_DIR = join(PROJECT_ROOT, 'data', 'studio-style-refs');
@@ -30,7 +32,7 @@ export function requireStyle(id: string, store = getStudioStyles()): StudioStyle
   if (!style) throw new StudioStyleError('That saved style no longer exists. Select a style again.');
   return style;
 }
-export function saveStyle(value: { title?: unknown; prompt?: unknown; referenceIds?: unknown; revision?: unknown }, id?: string): StudioStyle {
+export function saveStyle(value: { title?: unknown; prompt?: unknown; referenceIds?: unknown; revision?: unknown; subjects?: unknown }, id?: string): StudioStyle {
   const store = getStudioStyles();
   const old = id ? requireStyle(id, store) : undefined;
   if (old && value.revision !== old.revision) throw new StudioStyleError('This style changed elsewhere. Reload it before saving.');
@@ -38,6 +40,9 @@ export function saveStyle(value: { title?: unknown; prompt?: unknown; referenceI
   if (typeof value.title !== 'string' || !value.title.trim() || value.title.length > 100) throw new StudioStyleError('Give the style a title of 1–100 characters.');
   if (typeof value.prompt !== 'string' || value.prompt.length > 12000) throw new StudioStyleError('The written style must be text, up to 12,000 characters.');
   if (hasMJFlags(value.prompt)) throw new StudioStyleError('Leave Midjourney flags out of the saved style. Use the image size controls instead.');
+  if (value.subjects !== undefined && value.subjects !== 'photos' && value.subjects !== 'written') throw new StudioStyleError('A style draws people from photos or from written descriptions.');
+  // Not sent means unchanged: an older page that knows nothing of this must not reset it.
+  const subjects = (value.subjects as StyleSubjects | undefined) ?? old?.subjects;
   let references = old?.references ?? [];
   if (value.referenceIds !== undefined) {
     if (!Array.isArray(value.referenceIds) || value.referenceIds.length > MAX_STYLE_REFS || new Set(value.referenceIds).size !== value.referenceIds.length) throw new StudioStyleError('Invalid style reference order.');
@@ -47,7 +52,7 @@ export function saveStyle(value: { title?: unknown; prompt?: unknown; referenceI
       return ref;
     });
   }
-  const style: StudioStyle = { id: old?.id ?? randomUUID(), title: value.title.trim(), prompt: value.prompt, references, revision: (old?.revision ?? 0) + 1 };
+  const style: StudioStyle = { id: old?.id ?? randomUUID(), title: value.title.trim(), prompt: value.prompt, references, revision: (old?.revision ?? 0) + 1, ...(subjects === 'written' ? { subjects } : {}) };
   store.styles = old ? store.styles.map(s => s.id === old.id ? style : s) : [...store.styles, style];
   persist(store);
   return style;
@@ -115,4 +120,11 @@ export function resolveImageModel(id = 'subscription-auto') {
   if (!model) throw new StudioStyleError('That OpenAI image model is not supported.');
   if (model.metered && getConfig('studio.allow_metered_images') !== 'true') throw new StudioStyleError('Specific API image models are metered. Enable them explicitly in Studio settings first.');
   return model;
+}
+
+/** One plain line for the owner when a written-subjects style had to use someone's photos. Empty when nobody was missing. */
+export function withoutWordsNote(names: string[] | undefined): string {
+  if (!names?.length) return '';
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `This style draws people from written descriptions, but none is saved for ${who}, so photos were used for them.`;
 }

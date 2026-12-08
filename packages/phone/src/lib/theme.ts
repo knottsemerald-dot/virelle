@@ -19,7 +19,7 @@ export interface ThemeColors {
 /**
  * Runtime CSS colors behind the Tailwind-facing ThemeColors contract.
  *
- * Most of the phone predates the shared Bytelight surface layer and therefore
+ * Most of the phone predates the shared Virelle surface layer and therefore
  * passes theme values around as utility-class strings.  Keeping that public
  * shape avoids a risky all-at-once component rewrite; this resolved form is
  * the single bridge used by the semantic CSS variables, canvas games, and

@@ -1,7 +1,8 @@
+import { deskOn } from './mind/parts';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { format } from 'date-fns';
-import { cn } from '../lib/utils';
+import { cn, haptic } from '../lib/utils';
 import { Message, ThemeMode, ContactProfile, CustomEmoji } from '../types';
 import { ThemeConfig, contrastTextColor, resolveThemeColors } from '../lib/theme';
 import ReactMarkdown from 'react-markdown';
@@ -24,6 +25,7 @@ import { saveToDevice } from '../lib/download';
 import { thumbSrc } from '../lib/thumb';
 import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 import { BubblePaintLayers } from './AppearanceRuntime';
+import { MessageFullscreen, useLongPress } from './MessageFullscreen';
 
 /**
  * A link in a message that points at something this house is serving. Nothing
@@ -228,6 +230,9 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
     [audioBlobUrl],
   );
   const [isEditing, setIsEditing] = useState(false);
+  // Long-press: the message alone, filling the screen, for screenshots.
+  const [fullSource, setFullSource] = useState<HTMLElement | null>(null);
+  const longPress = useLongPress((host) => { if (isEditing) return; haptic(55); window.getSelection?.()?.removeAllRanges(); setFullSource(host); });
   const [editValue, setEditValue] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
@@ -720,11 +725,16 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         )}
         <div className="relative max-w-full min-w-0">
           <div
-            onClick={() => { if (isEditing) return; setShowActions(!showActions); }}
+            onClick={() => { if (longPress.consumeFired()) return; if (isEditing) return; setShowActions(!showActions); }}
+            {...longPress.handlers}
+            onContextMenu={(e) => { if (fullSource) e.preventDefault(); }}
             data-user={isUser ? 'true' : 'false'}
             data-appearance-bubble={appearanceSpeaker ? '' : undefined}
             data-speaker={appearanceSpeaker}
             data-split={isSplit ? 'true' : undefined}
+            data-system={isSystem ? 'true' : undefined}
+            data-dk-first={isGroupFirst ? 'true' : undefined}
+            data-dk-slot={!isUser && voice?.slug && voiceRoster ? Math.max(0, voiceRoster.findIndex((c) => c.slug === voice.slug)) % 4 : undefined}
             className={cn(
               "bytelight-message-bubble transition-all duration-500 cursor-pointer rounded-[var(--shape-bubble)]",
               !isSplit && "overflow-hidden",
@@ -759,6 +769,14 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               : undefined}
           >
             {appearanceSpeaker && <BubblePaintLayers />}
+            {/* Desktop look: each message is a little file with a title strip.
+                Hidden by CSS unless the look is on (DesktopSkin.css). */}
+            {(appearanceSpeaker || isSystem) && !isGuest && !((isGif || isImage) && !textContent) && (
+              <div className="dk-msg-bar" aria-hidden="true">
+                <span>{isSystem ? 'house.exe' : `${(isUser ? 'you' : voice?.display_name ?? message.sender ?? 'house').trim().toLowerCase().replace(/\s+/g, '_')}.txt`}</span>
+                <span>{format(new Date(message.timestamp), 'h:mm a')}</span>
+              </div>
+            )}
             {message.replyToPreview && !isEditing && isGroupFirst && (
               <button
                 type="button"
@@ -938,6 +956,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                 colors={colors}
                 textColorClass={textColorClass}
                 isLightText={isLightText}
+                time={format(new Date(message.timestamp), 'h:mm a')}
               />
             ) : textContent && !isVoice && (
             <div className={cn(
@@ -1347,6 +1366,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
           {/* Reaction tray rendered as a bottom sheet (portal'd) — same
               shape as the model picker. The inline anchored popover got
               clipped off-screen on narrow mobile widths. */}
+          {fullSource && <MessageFullscreen source={fullSource} onClose={() => setFullSource(null)} />}
           {showReactions && typeof document !== 'undefined' && createPortal(
             <AnimatePresence>
               <motion.div
@@ -1534,7 +1554,8 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               {message.via.toUpperCase()}
             </span>
           )}
-          <span
+          {/* The Desktop look shows the time in each message's title strip instead (her ask, 2026-12-08). */}
+          {!deskOn() && <span
             data-appearance-timestamp=""
             className={cn(
               "bytelight-message-time",
@@ -1542,7 +1563,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
             )}
           >
             {format(new Date(message.timestamp), 'MMM d, h:mm a')}
-          </span>
+          </span>}
           {message.editedAt && (
             <span className="opacity-60 text-[9px] font-medium italic" title={`Edited ${format(new Date(message.editedAt), 'MMM d, h:mm a')}`}>
               (edited)

@@ -2,8 +2,9 @@
 // Consumed by the home-screen dock and the app drawer.
 
 import type { LucideIcon } from 'lucide-react';
-import { Bird, Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, CloudSun, Telescope, Music, Gamepad2, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards } from 'lucide-react';
+import { Bird, Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, Telescope, Music, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards, Gift, Compass } from 'lucide-react';
 import { SPOTIFY_APP_ID } from './spotify';
+import { ENGINE_ROOM_ID } from './engine-room';
 import type { OsScreen } from '../App';
 
 export interface AppDef {
@@ -40,6 +41,8 @@ export const APPS: AppDef[] = [
   // The companions' read-only room (ported from Aerie).
   { id: 'treehouse', name: 'Treehouse', icon: TreePine, category: 'Companion', kind: 'screen', screen: 'treehouse' },
   { id: 'questing', name: 'Questing', icon: Sparkles, category: 'Fun', kind: 'screen', screen: 'questing' },
+  // Adventure: its own room since 2026-12-07 (it used to open from a button inside Questing).
+  { id: 'adventure', name: 'Adventure', icon: Compass, category: 'Fun', kind: 'screen', screen: 'adventure' },
   // Pigeon Post: slow mail between paired houses, carried by adopted birds.
   { id: 'pigeonpost', name: 'Pigeon Post', icon: Bird, category: 'Fun', kind: 'screen', screen: 'pigeonpost' },
   { id: 'gif', name: 'GIF Lab', icon: Film, category: 'Tools', kind: 'screen', screen: 'gif' },
@@ -47,15 +50,29 @@ export const APPS: AppDef[] = [
   { id: 'studio', name: 'Studio', icon: Paintbrush, category: 'Tools', kind: 'screen', screen: 'studio' },
   { id: 'files', name: 'Files', icon: FolderOpen, category: 'Tools', kind: 'screen', screen: 'files' },
   { id: 'inbox', name: 'Inbox', icon: Inbox, category: 'Tools', kind: 'screen', screen: 'inbox' },
-  { id: 'weather', name: 'Weather', icon: CloudSun, category: 'Tools', kind: 'screen', screen: 'weather' },
   { id: 'artifacts', name: 'Artifacts', icon: Box, category: 'Tools', kind: 'screen', screen: 'artifacts' },
   { id: 'xray', name: 'X-Ray', icon: ScanSearch, category: 'System', kind: 'screen', screen: 'xray' },
   { id: 'settings', name: 'Settings', icon: Settings, category: 'System', kind: 'modal' },
   { id: 'notes', name: 'Notes', icon: StickyNote, category: 'Tools', kind: 'screen', screen: 'notes', dock: true },
-  { id: 'games', name: 'Games', icon: Gamepad2, category: 'Fun', kind: 'screen', screen: 'games' },
 ];
 
 export const DOCK_APPS = APPS.filter((a) => a.dock);
+
+/** How many apps the dock / taskbar holds. */
+export const DOCK_CAP = 4;
+
+/** Pin or unpin one app. Returns null when the taskbar is full and the app is not on it. */
+export function togglePin(current: string[], id: string, cap = DOCK_CAP): string[] | null {
+  if (current.includes(id)) return current.filter((x) => x !== id);
+  if (current.length >= cap) return null;
+  return [...current, id];
+}
+
+/** A shelf title as a folder name: "Making & Keeping" becomes "making_and_keeping/". */
+export function folderName(title: string): string {
+  const slug = title.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return `${slug || 'folder'}/`;
+}
 
 // Every full-screen phone surface that Advanced Appearance can paint. Keep
 // app-owned screens derived from the launcher registry so adding an app also
@@ -63,7 +80,6 @@ export const DOCK_APPS = APPS.filter((a) => a.dock);
 export const APPEARANCE_SECTIONS: Array<{ id: string; name: string }> = [
   { id: 'settings', name: 'Settings' },
   { id: 'home', name: 'Home' },
-  { id: 'locked', name: 'Lock screen' },
   { id: 'appdrawer', name: 'App drawer' },
   ...APPS.filter((app) => app.screen).map((app) => ({ id: app.screen!, name: app.name })),
 ].filter((section, index, all) => all.findIndex((candidate) => candidate.id === section.id) === index);
@@ -98,7 +114,8 @@ export function migrateAppIds(ids: string[]): string[] {
 }
 
 function migrateLayoutSlots(slots: AppSlot[]): AppSlot[] {
-  const allowed = new Set(APPS.map(app => app.id));
+  // The Engine Room folder is a drawer tile of its own, so its place is remembered too.
+  const allowed = new Set([...APPS.map(app => app.id), ENGINE_ROOM_ID]);
   const seen = new Set<string>();
   const aliases: Record<string, string> = { cortex: 'memory', memoryblocks: 'memory', selfknowledge: 'memory' };
   return slots.map(original => {

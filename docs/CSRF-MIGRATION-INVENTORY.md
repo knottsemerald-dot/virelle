@@ -6,7 +6,7 @@
 
 ## Background
 
-byte-light's CSRF middleware (`packages/backend/src/middleware/csrf.ts:51,57`) reads `req.cookies` without `cookie-parser` ever being installed. `req.cookies` is undefined; the middleware early-returns on every state-changing request. **All POSTs/PUTs/PATCHes/DELETEs currently bypass CSRF entirely** — the protection is mounted but functionally inert.
+Virelle's CSRF middleware (`packages/backend/src/middleware/csrf.ts:51,57`) reads `req.cookies` without `cookie-parser` ever being installed. `req.cookies` is undefined; the middleware early-returns on every state-changing request. **All POSTs/PUTs/PATCHes/DELETEs currently bypass CSRF entirely** — the protection is mounted but functionally inert.
 
 The fix path (see Agent F program in cortex memory) requires migrating raw `fetch()` callers to `apiFetch()` (which attaches the `x-csrf-token` header from the `resonant_csrf` cookie) **before** wiring `cookie-parser` and flipping CSRF on. Skipping the migration would 401 large parts of the app on enablement.
 

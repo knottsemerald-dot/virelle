@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { NookNowPlaying } from './NookNowPlaying';
+import { DeskShellContext, DeskTaskbar, deskProgramName } from './DeskChrome';
 
 interface AppShellProps {
   title: string;
@@ -24,16 +25,46 @@ interface AppShellProps {
   embedded?: boolean;
   /** Hide the Reading Nook's now-playing bar here (the Reader carries its own player). */
   hideNowPlaying?: boolean;
+  /** Keep the plain header even in the Desktop look (the Reader: a book is not a program). */
+  plain?: boolean;
 }
 
 // Shared chrome for feature-apps: a back-button header and a scrollable body.
-export function AppShell({ title, icon: Icon, onClose, themeConfig, themeMode, headerRight, bodyClassName, children, embedded, hideNowPlaying = false }: AppShellProps) {
+export function AppShell({ title, icon: Icon, onClose, themeConfig, themeMode, headerRight, bodyClassName, children, embedded, hideNowPlaying = false, plain = false }: AppShellProps) {
   const colors = themeConfig[themeMode];
   // False for the whole of the exit animation, while this is still mounted.
   const present = useIsPresent();
+  const desk = React.useContext(DeskShellContext);
 
   if (embedded) {
     return <>{children}</>;
+  }
+
+  // Desktop look: the room is one window that fills the desk, with its name on
+  // the title bar, its own controls beside it, and the taskbar underneath.
+  if (desk && !plain) {
+    return (
+      <motion.div
+        className="dk dk-quests dk-shell absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <section className="dk-win dk-shell-win">
+          <div className="dk-bar" data-desk="">
+            <button type="button" className="dk-apps-back" aria-label={`Back from ${title}`} onClick={onClose}>◂</button>
+            {Icon && <Icon size={14} aria-hidden className="shrink-0" />}
+            <span className="dk-bar-title">{deskProgramName(title)}</span>
+            {headerRight ? <span className="dk-shell-tools">{headerRight}</span> : <span className="dk-dots" aria-hidden><i /><i /><i /></span>}
+          </div>
+          <NookNowPlaying hidden={hideNowPlaying} className="shrink-0 px-3 py-2" />
+          <div className={cn('bytelight-app-body dk-shell-body min-h-0 flex-1 overflow-y-auto scrollbar-hide px-4 pt-3 pb-4', bodyClassName)}>{children}</div>
+        </section>
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active={desk.active} onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
+    );
   }
 
   return (

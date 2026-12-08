@@ -603,3 +603,33 @@ test('a loft that took the picture says so, and there is nothing to warn about',
   assert.equal(sent.notice, undefined);
   assert.equal(sent.sent[0].picture, true);
 });
+
+test('what an arriving bird carried that this house would not take is noted on the letter, in plain words', async () => {
+  const { a, tick } = await paired();
+  const peer = a.state().peers[0];
+  const rook = { id: peer.id } as any;
+  // A guest arrives with a trinket off our list, a broken picture, and a part we have no place for.
+  a.doorDeliver(rook, { letterId: 'n1', bird: { id: 'n-bird', name: 'Moss', traits: {} }, body: 'hi', arrivesAt: 1,
+    trinket: 'a <b>glass</b> acorn', picture: { type: 'image/png', data: 'AAAA' }, items: ['SECRET CONTENTS'] });
+  tick(DAY);
+  const guest = a.state().guests.find((g) => g.letterId === 'n1')!;
+  assert.equal(guest.trinket, null);
+  assert.deepEqual(guest.turnedAway, [
+    'a trinket this house did not recognise: "a b glass /b acorn"',
+    'a picture this house could not accept',
+    'something this house has no place for yet ("items")',
+  ]);
+  assert.equal(JSON.stringify(a.state()).includes('SECRET CONTENTS'), false); // named, never its contents
+
+  // Our own bird comes home with the same kind of baggage.
+  const bird = a.state().birds[0];
+  await a.send({ birdId: bird.id, peerId: peer.id, body: 'x' });
+  a.doorReturn(rook, { birdId: bird.id, letterId: 'n2', snack: 'espresso', body: 'back', arrivesAt: 1, trinket: 'a ring pop' });
+  tick(4 * DAY);
+  assert.deepEqual(a.state().inbox.find((l) => l.id === 'n2')!.turnedAway, ['a trinket this house did not recognise: "a ring pop"']);
+
+  // A plain arrival, and one with a trinket we know, note nothing.
+  a.doorDeliver(rook, { letterId: 'n3', bird: { id: 'n-bird-2', name: 'Fern', traits: {} }, body: 'hi', arrivesAt: 1, trinket: 'a sequin' });
+  tick(DAY);
+  assert.deepEqual(a.state().guests.find((g) => g.letterId === 'n3')!.turnedAway, []);
+});

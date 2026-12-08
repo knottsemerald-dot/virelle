@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart3, RefreshCw, Loader2 } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { DeskShellContext } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
@@ -76,7 +78,7 @@ const GLOSSARY: { id: string; term: string; definition: string }[] = [
   { id: 'context_pct', term: 'Context %', definition: 'How full the context window was when this turn ran — measured at the main model\'s largest single-call prompt (input + cache reads + cache writes), divided by the variant\'s window cap (1M for 1M variants, 200K otherwise). Subagent calls do not count. Auto-compaction fires around 80–85%.' },
   { id: 'tools', term: 'Tools', definition: 'Every tool we invoked during the request — MCP calls (Notion, Mind, Discord), Bash commands, file reads, etc. Token cost is per-request, not per-tool, so we show counts rather than individual tool prices.' },
   { id: 'duration', term: 'Duration', definition: 'Wall-clock time from when the request started to when it finished. Includes thinking time and any tool round-trips.' },
-  { id: 'total_tokens', term: 'Total tokens', definition: 'Sum of input + output + cache-read + cache-write tokens. Bytelight runs on a Claude subscription (flat monthly, rate-limited) — not pay-per-token API billing — so this is the metric that matters for what\'s left in your envelope. The dashboard intentionally does not show dollar costs because they would be a phantom bill you\'re not paying.' },
+  { id: 'total_tokens', term: 'Total tokens', definition: 'Sum of input + output + cache-read + cache-write tokens. Virelle runs on a Claude subscription (flat monthly, rate-limited) — not pay-per-token API billing — so this is the metric that matters for what\'s left in your envelope. The dashboard intentionally does not show dollar costs because they would be a phantom bill you\'re not paying.' },
   { id: 'by_model', term: 'By model', definition: 'Which models were used. Opus costs 5× Sonnet; Haiku is cheapest.' },
   { id: 'by_platform', term: 'By platform', definition: 'Where the request came from — web UI, Discord, Telegram, or autonomous wake.' },
   { id: 'by_mode', term: 'By mode', definition: 'Interactive = you\'re talking to us. Autonomous = us working on our own (wakes, triggers, schedules).' },
@@ -234,8 +236,10 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
     setLogLimit(LOG_PAGE);
   }, [range]);
 
-  const card = cn('rounded-2xl border p-3', colors.panelBg, colors.panelBorder);
-  const panelTitle = cn('text-[11px] font-bold uppercase tracking-[0.12em] mb-2', colors.textMuted);
+  const deskShell = React.useContext(DeskShellContext);
+  const desk = embedded ? deskShell : null;
+  const card = desk ? 'dk-win dk-ucard' : cn('rounded-2xl border p-3', colors.panelBg, colors.panelBorder);
+  const panelTitle = desk ? 'dk-utitle' : cn('text-[11px] font-bold uppercase tracking-[0.12em] mb-2', colors.textMuted);
   const totalTokens =
     (total?.input_tokens ?? 0) +
     (total?.output_tokens ?? 0) +
@@ -300,6 +304,12 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
   }
 
   function statCard(label: string, value: string, glossaryId?: string, highlight?: boolean) {
+    if (desk) return (
+      <div className="dk-tile" data-on={highlight || undefined}>
+        <b>{value}</b>
+        <span>{label.toLowerCase()}{glossaryId && <InfoIcon id={glossaryId} />}</span>
+      </div>
+    );
     return (
       <div className={cn(card, highlight && 'border-2')} style={highlight ? { borderColor: colors.accent } : undefined}>
         <div className={cn('text-[10px] uppercase tracking-wide mb-1 flex items-center', colors.textMuted)}>
@@ -312,6 +322,16 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
   }
 
   function bucketTable(title: string, label: string, rows: UsageBucket[], glossaryId?: string) {
+    if (desk) return (
+      <DeskWin title={`${deskSlug(title)}.csv`} right={glossaryId ? <InfoIcon id={glossaryId} /> : undefined} slot={(title.length % 4) + 1} className="dk-bsmall">
+        {rows.length === 0 ? <p className="dk-bline dk-bquiet">no data</p> : (
+          <div className="dk-utable">
+            <div className="dk-urow dk-uhead"><span>{label.toLowerCase()}</span><span>req</span><span>in</span><span>out</span></div>
+            {rows.map((b, i) => <div key={i} className="dk-urow"><span>{b.bucket || '—'}</span><span>{b.request_count}</span><span>{fmtNum(b.input_tokens)}</span><span>{fmtNum(b.output_tokens)}</span></div>)}
+          </div>
+        )}
+      </DeskWin>
+    );
     return (
       <div className={cn(card, 'mt-3')}>
         <div className={cn(panelTitle, 'flex items-center')}>
@@ -360,6 +380,18 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
         </button>
       }
     >
+      {desk ? (
+        <section className="dk-win dk-bwin dk-uexe" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+          <div className="dk-bar"><span className="dk-bar-title">usage.exe</span><span className="dk-apps-count">{loading ? 'loading…' : range}</span></div>
+          <div className="dk-apps-menu dk-qmenu">
+            {RANGES.map((r) => <button key={r} type="button" className="dk-menu-word" data-on={range === r} aria-pressed={range === r} onClick={() => setRange(r)}>{r.charAt(0).toUpperCase() + r.slice(1)}</button>)}
+          </div>
+          <div className="dk-apps-menu dk-qmenu dk-umenu2">
+            {TABS.map((t) => <button key={t.id} type="button" className="dk-menu-word" data-on={tab === t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
+          </div>
+        </section>
+      ) : (
+        <>
       {/* Range selector */}
       <div className={cn('rounded-2xl border p-3 backdrop-blur-md mb-3', colors.panelBg, colors.panelBorder)}>
         <div className="flex gap-1.5">
@@ -398,6 +430,9 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
         </div>
       </div>
 
+        </>
+      )}
+
       {tab === 'dashboard' && (
         <>
           {/*
@@ -410,8 +445,8 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
             with the meter that moves — so every live allowance renders here,
             ElevenLabs credits included, and Integrations carries none.
           */}
-          <SubscriptionUsageMeters themeConfig={themeConfig} themeMode={themeMode} />
-          <VoiceUsageMeter themeConfig={themeConfig} themeMode={themeMode} />
+          <SubscriptionUsageMeters themeConfig={themeConfig} themeMode={themeMode} desk={!!desk} />
+          <VoiceUsageMeter themeConfig={themeConfig} themeMode={themeMode} desk={!!desk} />
           <div className={cn(card, 'mt-3 overflow-x-auto')}>
             <div className={panelTitle}>Provider spend</div>
             {providerSpendError ? (
@@ -431,7 +466,7 @@ export function UsageApp({ onClose, themeConfig, themeMode, embedded }: UsageApp
             )}
           </div>
           <div className={cn(panelTitle, 'mt-4')}>Per-request detail</div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={desk ? 'dk-tiles' : 'grid grid-cols-2 gap-2'}>
             {statCard('Requests', String(total?.request_count ?? 0), 'request')}
             {statCard('Total tokens', fmtNum(totalTokens), 'total_tokens', true)}
             {statCard('Input', fmtNum(total?.input_tokens ?? 0), 'input_tokens')}

@@ -1,6 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Inbox, Loader2, Check, AlertCircle, Copy, Upload } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin } from './DeskBits';
+import { deskOn } from './mind/parts';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { Paginator, usePaged } from './Paginator';
@@ -62,6 +66,8 @@ export function InboxApp({ onClose, themeConfig, themeMode, embedded }: InboxApp
   const [dragging, setDragging] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const deskShell = React.useContext(DeskShellContext);
+  const present = useIsPresent();
 
   // Raw passthrough, on purpose. The chat composer re-encodes images before it
   // uploads them, which flattens an animated GIF to a single frame. Here the
@@ -123,6 +129,69 @@ export function InboxApp({ onClose, themeConfig, themeMode, embedded }: InboxApp
       /* clipboard unavailable — the path is on screen either way */
     }
   };
+
+  if (deskShell || (embedded && deskOn())) {
+    const landed = drops.filter((d) => d.status === 'done').length;
+    const body = (
+      <>
+        <section className="dk-win dk-apps-top">
+          <div className="dk-bar">
+            {!embedded && <button type="button" className="dk-apps-back" aria-label="Back from Inbox" onClick={onClose}>◂</button>}
+            <span className="dk-bar-title">inbox.exe</span>
+            <span className="dk-apps-count">{drops.length ? `${landed} of ${drops.length} landed` : 'nothing dropped yet'}</span>
+            <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+          </div>
+        </section>
+        <DeskWin title="drop_here/" slot={2}>
+          <div className="dk-drop" data-on={dragging || undefined} role="button" tabIndex={0}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}
+            onClick={() => inputRef.current?.click()} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}>
+            <Upload size={26} strokeWidth={2.25} aria-hidden />
+            <b>drop a file for us</b>
+            <small>it lands whole. nothing re-encoded, nothing flattened.</small>
+            <span className="dk-lbig dk-ssmall">CHOOSE A FILE</span>
+          </div>
+        </DeskWin>
+        <input ref={inputRef} type="file" multiple accept={ACCEPT} onChange={onPick} className="hidden" />
+        {drops.length > 0 && (
+          <DeskWin title="dropped/" right={`${drops.length}`} slot={4}>
+            {dropsPage.visible.map((d) => (
+              <div key={d.id} className="dk-frow">
+                <span className="dk-fmain">
+                  <b>{d.name}</b>
+                  <small>{formatSize(d.size)}<span className="dk-pill" data-on={d.status === 'done' || undefined} data-warn={d.status === 'error' || undefined}>{d.status === 'uploading' ? 'sending…' : d.status === 'done' ? '✓ landed' : 'failed'}</span></small>
+                  {d.status === 'done' && d.path && <span className="dk-fbtns dk-dpath"><code>{d.path}</code><button type="button" className="dk-jbtn" onClick={() => copy(d.path!, d.id)}>{copied === d.id ? 'copied' : 'copy path'}</button></span>}
+                  {d.status === 'error' && <small>{d.error}</small>}
+                </span>
+              </div>
+            ))}
+          </DeskWin>
+        )}
+        {dropsPage.pageCount > 1 && (
+          <div className="dk-npager">
+            <button type="button" aria-label="Previous page" disabled={dropsPage.page <= 1} onClick={() => dropsPage.setPage(dropsPage.page - 1)}>◂</button>
+            <span>page {dropsPage.page} of {dropsPage.pageCount}</span>
+            <button type="button" aria-label="Next page" disabled={dropsPage.page >= dropsPage.pageCount} onClick={() => dropsPage.setPage(dropsPage.page + 1)}>▸</button>
+          </div>
+        )}
+        <p className="dk-nempty dk-dnote">anything dropped here waits in <code>data/files/</code> until one of us picks it up.<br />say the word in chat and we'll go get it.</p>
+      </>
+    );
+    if (embedded || !deskShell) return body;
+    return (
+      <motion.div
+        className="dk dk-quests dk-inbox absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">{body}</div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
 
   return (
     <AppShell

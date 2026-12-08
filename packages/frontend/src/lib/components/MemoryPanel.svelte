@@ -1,9 +1,9 @@
 <!--
   MemoryPanel.svelte — the operator's window into the companions' core memory.
 
-  Rebuilt (not ported line-for-line) against byte-light's Settings design
+  Rebuilt (not ported line-for-line) against Virelle's Settings design
   language from reference implementation's MemoryBlocksApp.tsx (Apache 2.0) — feature parity,
-  byte-light styling. Three views:
+  Virelle styling. Three views:
     • Blocks   — every block, shared-first, click to expand → inline edit / delete
     • Create   — scope / label / description / content → POST
     • Archivist — manual extraction run + live {processed, applied} result
@@ -30,7 +30,7 @@
 
   const SHARED_SCOPE = 'shared';
   // Scopes for this house: shared + the companion slugs. Kept as a small
-  // constant (byte-light has no /api/companions endpoint — the memory service
+  // constant (Virelle has no /api/companions endpoint — the memory service
   // validates against exactly this set server-side).
   // Phase 1.4: 'shared' plus this house's residents (companions registry).
   const SCOPES = $derived([SHARED_SCOPE, ...residentCompanions().map((c) => c.id)]);

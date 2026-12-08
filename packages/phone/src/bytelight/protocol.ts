@@ -1,4 +1,4 @@
-// Bytelight protocol types — mirrors packages/shared/src/{types,protocol}.ts.
+// Virelle protocol types — mirrors packages/shared/src/{types,protocol}.ts.
 // Frames are kept in step with main's backend (packages/shared/src/protocol.ts).
 // Copied (not imported) so the phone package stays build-independent of the
 // shared workspace. Keep in sync with the backend contract.

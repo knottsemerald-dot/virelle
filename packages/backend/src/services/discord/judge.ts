@@ -2,7 +2,7 @@
 // The judge: what we do with a message in a room that is set to chime in.
 //
 // Ported from Aerie (Oct 19 2026), with the operator's sort rules in place of Aerie's
-// (the operator's house gates, Oct 24 2026). This replaces byte-light's small-model
+// (the operator's house gates, Oct 24 2026). This replaces Virelle's small-model
 // listen-mode judge: no model decides whether we speak any more. Rules sort
 // the message, and the lane itself decides on a beat whether it has anything
 // of its own to add.

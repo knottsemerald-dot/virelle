@@ -7,6 +7,7 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
 import { apiFetch } from '../bytelight';
+import { DeskKV, DeskWin, deskLookOn } from './DeskBits';
 import { claudeHealthView, type ClaudeHealth as RuntimeHealth } from './engine-status';
 
 interface SdkUpdateResult {
@@ -41,7 +42,7 @@ export function RuntimeHealthCard({ themeConfig, themeMode }: RuntimeHealthCardP
       const res = await apiFetch('/api/runtime/health');
       if (res.ok) setHealth(await res.json());
     } catch (err) {
-      console.error('[Bytelight] Runtime health failed:', err);
+      console.error('[Virelle] Runtime health failed:', err);
     } finally {
       setLoading(false);
     }
@@ -87,6 +88,62 @@ export function RuntimeHealthCard({ themeConfig, themeMode }: RuntimeHealthCardP
       <span className={cn('text-right font-mono text-[11px]', colors.textMain)}>{value}</span>
     </div>
   );
+
+  // Desktop look, to her approved Agent drawing: claude.sys with a lamp and plain rows.
+  if (deskLookOn()) {
+    return (
+      <>
+        <DeskWin
+          title="claude.sys"
+          slot={3}
+          lamp={health ? headline === 'green' : false}
+          right={<>{health ? statusLabel.toLowerCase() : loading ? 'checking…' : 'no answer'} <button type="button" className="dk-qbar-link" aria-label="Refresh" disabled={loading || updating} onClick={() => void refresh()}>↻</button></>}
+        >
+          {!loading && !health && <p className="dk-bline">Unable to read runtime health.</p>}
+          {health && (
+            <>
+              {outdated && health.minRequired && <p className="dk-bline dk-lb-fine dk-rt-warn">The kit in use ({health.activeRuntimeVersion}) is older than {health.minRequired.reason} needs ({health.minRequired.version}).</p>}
+              {restartRequired && <p className="dk-bline dk-lb-fine dk-rt-warn">A newer kit is on disk than the one loaded. Restart the house to load it.</p>}
+              {view?.cliAnswering && <p className="dk-bline dk-lb-fine">Chats go through the Claude Code app on the house's computer, signed in with your Claude subscription.</p>}
+              <DeskKV k={view?.cliAnswering ? 'answering now' : 'terminal copy'}>Claude Code {health.systemCcVersion ?? '—'}</DeskKV>
+              <DeskKV k="kit in memory">{health.activeRuntimeVersion ?? '—'}</DeskKV>
+              <DeskKV k="kit on disk">{health.installedRuntimeVersion ?? '—'}</DeskKV>
+              <DeskKV k="your models need">{health.minRequired ? `${health.minRequired.version} (${health.minRequired.reason})` : 'no minimum declared'}</DeskKV>
+              {lastResult && (
+                <div className="dk-bline dk-lb-fine dk-rt-result" data-bad={!lastResult.success || undefined}>
+                  {lastResult.success ? (
+                    <><b>Kit updated.</b> Now on disk: {lastResult.newInstalledVersion ?? '—'}. Restart the house to load it.</>
+                  ) : (
+                    <>
+                      <b>Update failed.</b> {lastResult.error ?? 'Unknown error'}
+                      {lastResult.stderrTail && <details><summary>what it said (errors)</summary><pre className="dk-blk-text">{lastResult.stderrTail}</pre></details>}
+                      {lastResult.stdoutTail && <details><summary>what it said (output)</summary><pre className="dk-blk-text">{lastResult.stdoutTail}</pre></details>}
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="dk-ltools dk-ltools-top">
+                <span className="dk-rt-note">The kit is the Claude Agent SDK. Updating changes the house's package list; it loads after a restart.</span>
+                <button type="button" className="dk-lbig" disabled={updating} onClick={() => setConfirming(true)}>{updating ? 'updating…' : 'UPDATE ▸'}</button>
+              </div>
+            </>
+          )}
+        </DeskWin>
+        {confirming && (
+          <div className="dk-gover dk-mover dk-lb-over dk-pk-ask" data-desk="" onClick={() => setConfirming(false)}>
+            <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-label="Update Claude Agent SDK?" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' }}>
+              <div className="dk-bar"><span className="dk-bar-title">update_kit.txt</span></div>
+              <p className="dk-bline"><b>Update the Claude Agent SDK?</b><small>This runs npm install @anthropic-ai/claude-agent-sdk@latest, changing package-lock.json and possibly packages/backend/package.json. After it finishes, restart the house for the new kit to load.</small></p>
+              <div className="dk-ltools dk-ltools-top">
+                <button type="button" className="dk-jbtn" onClick={() => setConfirming(false)}>cancel</button>
+                <button type="button" className="dk-lbig" onClick={() => void runUpdate()}>UPDATE SDK</button>
+              </div>
+            </section>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <section

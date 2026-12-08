@@ -11,6 +11,8 @@ import { parseLookFile, type LookFile } from "../lib/look-file";
 import { shareTextFile } from "../lib/share-file";
 import { useUserFonts } from "../lib/font-store";
 import { cn } from "../lib/utils";
+import { desktopPalette } from "../lib/desktop-look";
+import { DeskSwitch } from "./DesktopLookCard";
 
 type Colors = { panelBorder: string; textMain: string; textMuted: string; accentText: string };
 
@@ -22,12 +24,15 @@ interface Props {
   /** The operator: importing other people's looks is off by default. */
   allowImport: boolean;
   onAllowImport: (on: boolean) => void;
+  /** Desktop look: draw the closet as rows, like the other drawers. */
+  desk?: boolean;
 }
 
 const size = (bytes: number) =>
   bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-export function ClosetCard({ theme, onThemeChange, colors, accent, allowImport, onAllowImport }: Props) {
+export function ClosetCard({ theme, onThemeChange, colors, accent, allowImport, onAllowImport, desk }: Props) {
+  const [menu, setMenu] = useState<string | null>(null);
   const looks = useCloset();
   const fonts = useUserFonts();
   const worn = wornLook(theme, looks);
@@ -119,6 +124,90 @@ export function ClosetCard({ theme, onThemeChange, colors, accent, allowImport, 
     if (unsaved) setPendingWear(look);
     else void wear(look);
   };
+
+  if (desk) {
+    const submitName = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (naming?.mode === "rename") { await renameLook(naming.id, name); setNaming(null); setName(""); return; }
+      const ok = await doSaveNew();
+      if (ok && pendingWear) void wear(pendingWear);
+    };
+    return (
+      <div className="dk-cfg" data-desk="">
+        {looks.length === 0 && <div className="dk-srow"><div><span>Nothing saved yet</span><small>Save what the house is wearing and it lands here.</small></div></div>}
+        {looks.map((l) => {
+          const on = worn?.id === l.id;
+          return (
+            <React.Fragment key={l.id}>
+              <div className="dk-srow">
+                <button type="button" className="dk-look-pal" disabled={busy || on} onClick={() => onTapLook(l)} aria-label={on ? `${l.name}, wearing` : `Wear ${l.name}`}>
+                  {desktopPalette(l.look.desktopLook).slice(0, 4).map((c, i) => <i key={i} style={{ background: c }} />)}
+                </button>
+                <div className="dk-look-name"><span>{l.name}</span><small>{on ? "wearing now" : size(l.bytes)}</small></div>
+                <div className="dk-job">
+                  <button type="button" className="dk-lock" data-on={on} disabled={busy || on} onClick={() => onTapLook(l)}>{on ? "on" : "wear"}</button>
+                  <button type="button" className="dk-lock dk-look-more" aria-expanded={menu === l.id} aria-label={`More for ${l.name}`} onClick={() => { setMenu(menu === l.id ? null : l.id); setNote(null); }}>•••</button>
+                </div>
+              </div>
+              {menu === l.id && (
+                <div className="dk-look-menu">
+                  <button type="button" className="dk-lock" onClick={() => { setNaming({ mode: "rename", id: l.id }); setName(l.name); setMenu(null); }}>rename</button>
+                  <button type="button" className="dk-lock" disabled={busy || on} onClick={async () => { setBusy(true); const r = await updateLook(l.id, theme); setBusy(false); setMenu(null); setNote(r.ok ? { text: `"${l.name}" now matches what the house is wearing.` } : { text: "reason" in r ? r.reason : "Couldn't update.", bad: true }); }}>update</button>
+                  <button type="button" className="dk-lock" disabled={busy} onClick={() => { setMenu(null); void share(l); }}>share</button>
+                  <button type="button" className="dk-lock" onClick={() => { setConfirmDelete(l.id); setMenu(null); }}>delete</button>
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+        {confirmDelete && (
+          <div className="dk-look-ask">
+            <p>Delete "{looks.find((l) => l.id === confirmDelete)?.name}"? This can't be undone.</p>
+            <div><button type="button" className="dk-lock" data-on="true" onClick={async () => { await deleteLook(confirmDelete); setConfirmDelete(null); }}>delete</button><button type="button" className="dk-lock" onClick={() => setConfirmDelete(null)}>keep it</button></div>
+          </div>
+        )}
+        {pendingWear && !naming && (
+          <div className="dk-look-ask">
+            <p>What the house is wearing now isn't saved. Save it first?</p>
+            <div><button type="button" className="dk-lock" data-on="true" onClick={() => { setNaming({ mode: "new" }); setName(""); }}>save first</button><button type="button" className="dk-lock" onClick={() => wear(pendingWear)}>switch anyway</button><button type="button" className="dk-lock" onClick={() => setPendingWear(null)}>cancel</button></div>
+          </div>
+        )}
+        {naming ? (
+          <form className="dk-look-form" onSubmit={submitName}>
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={naming.mode === "new" ? "name this look" : "new name"} maxLength={40} aria-label={naming.mode === "new" ? "Name this look" : "New name"} />
+            <button type="submit" className="dk-sreset" disabled={busy}>{naming.mode === "new" ? "save" : "rename"}</button>
+            <button type="button" className="dk-lock" onClick={() => { setNaming(null); setName(""); }}>cancel</button>
+          </form>
+        ) : (
+          <div className="dk-srow">
+            <div><span>{unsaved ? "Save this look" : "Save a copy"}</span><small>palette, colors, windows, fonts and chat, kept as one outfit</small></div>
+            <button type="button" className="dk-sreset" disabled={busy} onClick={() => { setNaming({ mode: "new" }); setName(""); setNote(null); }}>save</button>
+          </div>
+        )}
+        <div className="dk-srow">
+          <div><span>Import looks</span><small>off keeps the house to looks you made. Sharing yours always works.</small></div>
+          <DeskSwitch on={allowImport} onChange={(on) => { onAllowImport(on); if (!on) setIncoming(null); }} label="Allow importing looks" />
+        </div>
+        {allowImport && (
+          <div className="dk-srow">
+            <div><span>Import a look</span><small>a .bllook file someone sent you. You see it before it goes in.</small></div>
+            <button type="button" className="dk-sreset" disabled={busy} onClick={() => importRef.current?.click()}>choose</button>
+            <input ref={importRef} type="file" accept=".bllook,application/json,.json" hidden onChange={onImportFile} />
+          </div>
+        )}
+        {incoming && (() => {
+          const missing = missingFonts(incoming.look, fonts.map((x) => x.family));
+          return (
+            <div className="dk-look-ask">
+              <p><b>{incoming.name}</b>{incoming.fonts.length ? ` uses ${incoming.fonts.join(", ")}.` : ""}{missing.length ? ` You don't have ${missing.join(", ")}, so it shows the house font until you add ${missing.length > 1 ? "them" : "it"}.` : ""}</p>
+              <div><button type="button" className="dk-lock" data-on="true" disabled={busy} onClick={addIncoming}>add it</button><button type="button" className="dk-lock" onClick={() => setIncoming(null)}>cancel</button></div>
+            </div>
+          );
+        })()}
+        {note && <p className="dk-set-hint" role="status">{note.text}</p>}
+      </div>
+    );
+  }
 
   return (
     <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md bytelight-theme-panel", colors.panelBorder)}>

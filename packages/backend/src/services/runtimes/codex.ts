@@ -27,7 +27,7 @@
  *   - Model picker / public selectability: not yet visible to UI.
  *   - Compaction, MCP toggle, file rewind, listSessions capabilities.
  *
- * Test seam — byte-light convention (`__TEST_PROVIDERS__` + `_resetForTests`):
+ * Test seam — Virelle convention (`__TEST_PROVIDERS__` + `_resetForTests`):
  *   Production code reads `providers.streamOpenAICodexResponses` and
  *   `providers.getModel`. Tests substitute these via property assignment
  *   on the same exported object. `_resetForTests` restores the real
@@ -118,11 +118,11 @@ export const CODEX_CAPABILITIES = {
 } as const;
 
 // ─────────────────────────────────────────────────────────────────────────
-// byte-light test seam — pi-ai surface substitution.
+// Virelle test seam — pi-ai surface substitution.
 //
 // Mirrors the pattern in services/auth/codex-oauth.ts: production code
 // reads `providers.X`, tests reassign `providers.X = mockX`, and
-// `_resetForTests()` restores the original imports. byte-light's test
+// `_resetForTests()` restores the original imports. Virelle's test
 // runner (`tsx --test` on Node 20) lacks ES module mocking, so this is
 // the canonical substitution shape across the codebase.
 // ─────────────────────────────────────────────────────────────────────────
@@ -145,7 +145,7 @@ export function _resetForTests(): void {
 // Image translation
 //
 // pi-ai's `ImageContent` shape is { type: 'image', data: '<base64>',
-// mimeType: '<mime>' }. byte-light's `NormalizedImage` already carries
+// mimeType: '<mime>' }. Virelle's `NormalizedImage` already carries
 // base64 + mime separately, so the translation is a 1:1 rename (no
 // decode / re-encode, no `data:` prefix concatenation). Matches the
 // shape codex.openai.com expects in its `input_image` content parts.
@@ -462,7 +462,7 @@ function classifyCodexError(raw: unknown): ClassifiedCodexError {
  * request (codex-breaker.ts, Aerie). The reset time is read from the
  * upstream words; the reason kept on the hold is the classified safe text,
  * never the raw upstream message (BYTE-LIGHT ADAPTATION: Aerie keeps the raw
- * text, byte-light never echoes it).
+ * text, Virelle never echoes it).
  */
 function brakeOnRateLimit(classified: ClassifiedCodexError, rawText: string): void {
   if (classified.kind !== 'rate_limit') return;
@@ -580,7 +580,7 @@ function sessionKey(threadId: string, modelRefCanonical: string): SessionKey {
 /**
  * Constructor options. The runtime is a long-lived singleton instantiated
  * once in `runtimes/index.ts`, but the singleton needs a way to reach
- * byte-light's tool surface (tools-bridge.executeRouterTool) without
+ * Virelle's tool surface (tools-bridge.executeRouterTool) without
  * importing tools-bridge directly (that would violate the Slice 1
  * out-of-scope guard — codex.ts is forbidden from depending on
  * tools-bridge so future readers can audit the dep graph at a glance).

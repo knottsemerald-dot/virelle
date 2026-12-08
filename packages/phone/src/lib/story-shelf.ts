@@ -23,10 +23,10 @@ import { STORY_MOVE_MESSAGE } from './sealed-frame';
 export const STORY_SHELF_APP_ID = 'shelf';
 
 /**
- * What the app is called in its header. byte-light adaptation: the shelf lives
+ * What the app is called in its header. Virelle adaptation: the shelf lives
  * inside the Library (its 🔷 chip) rather than in the drawer, beside the
  * Library's own Shelf tab, so it is the Story Shelf here, not Aerie's "The
- * Shelf". The drawer id above is kept for parity; byte-light registers no tile.
+ * Shelf". The drawer id above is kept for parity; Virelle registers no tile.
  */
 export const STORY_SHELF_NAME = 'Story Shelf';
 

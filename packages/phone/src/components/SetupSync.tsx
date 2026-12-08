@@ -3,6 +3,7 @@ import { Loader2, UploadCloud, DownloadCloud } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { syncNow } from '../lib/sync';
 import type { ThemeConfig } from '../lib/theme';
+import { DeskWin, deskLookOn } from './DeskBits';
 
 interface Props {
   themeConfig: ThemeConfig;
@@ -15,6 +16,7 @@ interface Props {
 // server blob next to the wallpapers.
 export const EXTRA_KEYS = [
   'bytelight_metadata',
+  'virelle_app_shelf_order_v1',
   'bytelight-studio-backend',
   'bytelight-studio-codex-model',
   'bytelight-studio-cf-model',
@@ -93,6 +95,24 @@ export function SetupSync({ themeConfig, themeMode }: Props) {
     if (r.ok) setMessage('Setup brought home.');
     else setError(`Bring failed: ${'reason' in r ? r.reason : 'unknown'}.`);
     setBusy(null);
+  }
+
+  if (deskLookOn()) {
+    return (
+      <DeskWin title="setup_sync.exe" slot={3}>
+        <p className="dk-bline dk-lb-fine">Theme, wallpapers, contacts, dock, custom emojis, Studio picks, game bests, radar notes. Send from the device that looks right; bring on the one that doesn&apos;t.</p>
+        <div className="dk-lrow dk-lrow-top">
+          <span className="dk-lb-grow">Send<small>this device&apos;s setup goes up to the house</small></span>
+          <button type="button" className="dk-lbig" disabled={busy !== null} onClick={send}>{busy === 'send' ? 'sending…' : 'SEND ▴'}</button>
+        </div>
+        <div className="dk-lrow">
+          <span className="dk-lb-grow">Bring<small>{confirmArmed ? 'this overwrites this device. press again to do it.' : "the house's copy comes down onto this device"}</small></span>
+          <button type="button" className={confirmArmed ? 'dk-lbig' : 'dk-jbtn'} disabled={busy !== null} onClick={bring}>{busy === 'bring' ? 'bringing…' : confirmArmed ? 'YES, OVERWRITE' : 'bring ▾'}</button>
+        </div>
+        {message && <p className="dk-bline" role="status">{message}</p>}
+        {error && <p className="dk-bline" role="alert">{error}</p>}
+      </DeskWin>
+    );
   }
 
   return (

@@ -968,19 +968,27 @@ export function getDailyWins(date?: string): any[] {
 // Status aggregator (pulls from everything)
 // ---------------------------------------------------------------------------
 
+/**
+ * Rooms this house took out of the Command Center (her call, 2026-12-07):
+ * to-dos live in Quests, and care, pets and finances are gone from the page.
+ * Their tables and stored rows are untouched. A retired room is left out of
+ * the summary the companions are shown and its tools are not offered.
+ */
+export const RETIRED_CC_ROOMS: ReadonlySet<string> = new Set(['tasks', 'care', 'pets', 'finances']);
+
 export function getCcStatus(): string {
   const db = getDb();
   const todayStr = today();
   const lines: string[] = [];
 
   // Moods (from care_entries with category 'mood')
-  const moods = db.prepare("SELECT * FROM care_entries WHERE date = ? AND category = 'mood'").all(todayStr) as any[];
+  const moods = RETIRED_CC_ROOMS.has('care') ? [] : db.prepare("SELECT * FROM care_entries WHERE date = ? AND category = 'mood'").all(todayStr) as any[];
   if (moods.length > 0) {
     lines.push('**Moods:** ' + moods.map(m => `${m.person}: ${m.value || ''}${m.note ? ' ' + m.note : ''}`).join(', '));
   }
 
   // Care summary — dynamic grouping by person field
-  const care = db.prepare('SELECT * FROM care_entries WHERE date = ?').all(todayStr) as any[];
+  const care = RETIRED_CC_ROOMS.has('care') ? [] : db.prepare('SELECT * FROM care_entries WHERE date = ?').all(todayStr) as any[];
   if (care.length > 0) {
     // Group care entries by person
     const byPerson = new Map<string, any[]>();
@@ -1026,7 +1034,7 @@ export function getCcStatus(): string {
   }
 
   // Active tasks
-  const tasks = db.prepare("SELECT t.*, p.name as project_name FROM tasks t LEFT JOIN projects p ON t.project_id = p.id WHERE t.status = 'active' ORDER BY t.priority DESC, t.due_date").all() as any[];
+  const tasks = RETIRED_CC_ROOMS.has('tasks') ? [] : db.prepare("SELECT t.*, p.name as project_name FROM tasks t LEFT JOIN projects p ON t.project_id = p.id WHERE t.status = 'active' ORDER BY t.priority DESC, t.due_date").all() as any[];
   if (tasks.length > 0) {
     const byProject = new Map<string, any[]>();
     for (const t of tasks) {
@@ -1062,7 +1070,7 @@ export function getCcStatus(): string {
   }
 
   // Pet care upcoming
-  const petCare = upcomingPetCare(2);
+  const petCare = RETIRED_CC_ROOMS.has('pets') ? [] : upcomingPetCare(2);
   if (petCare.length > 0) {
     lines.push('**Pet care:** ' + petCare.map(p => `${p.pet}: ${p.name}${p.overdue ? ' OVERDUE' : p.isToday ? ' TODAY' : ' due ' + p.due}`).join(', '));
   }

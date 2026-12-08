@@ -1,6 +1,10 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Download, Eye, Loader2, Palette, Settings, Sparkles, Star, Users, X } from 'lucide-react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin } from './DeskBits';
+import { thumbSrc } from '../lib/thumb';
+import { shapeOutline } from '../lib/studio-desk';
+import { BookOpen, Brush, ChevronLeft, Dices, Download, Eye, Hourglass, Loader2, Palette, ScanFace, Scissors, Settings, Sparkles, Star, Users, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../bytelight';
 import { Button, SegmentedControl } from '../ui';
@@ -10,7 +14,7 @@ import { StudioGalleryView } from './studio/StudioGalleryView';
 import { MyStylesPanel } from './studio/MyStylesPanel';
 import { PromptGamePanel } from './studio/PromptGamePanel';
 import { StudioSettingsPanel } from './studio/StudioSettingsPanel';
-import { studioRequest, type ImageSettings, type StyleLibrary, type SavedStyle } from './studio/my-styles';
+import { studioRequest, wordsFirst, type ImageSettings, type StyleLibrary, type SavedStyle } from './studio/my-styles';
 import { ZoomableImage } from './ZoomableImage';
 import { StudioTransformPanel } from './studio/StudioTransformPanel';
 import { SpellbookPanel } from './studio/SpellbookPanel';
@@ -29,6 +33,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
   const [previewText, setPreviewText] = useState('');
   const [writtenSlugs, setWrittenSlugs] = useState<string[]>([]);
   const [galleryDescriptions, setGalleryDescriptions] = useState<NonNullable<GeneratedImage['subjectDescriptions']>>([]);
+  const desk = useContext(DeskShellContext);
+  // Desktop look: the prompt game window and the rest of the shape list are folded until asked for.
+  const [gameOpen, setGameOpen] = useState(false), [moreShapes, setMoreShapes] = useState(false);
   const previewRequest = useRef(0);
   const uploadInput = useRef<HTMLInputElement>(null);
   const state = useStudioState({ themeMode, codexModels: CODEX_MODELS, antigravityModels: ANTIGRAVITY_MODELS, openartModels: OPENART_MODELS, promptStyles: [{ name: 'None', style: '' }], sizePresets: SIZE_PRESETS });
@@ -53,6 +60,17 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
   };
   const missingDescription = drawers.some(d => subjectReferences.descriptionSubjects.includes(d.slug) && !d.description);
   const refCount = (selectedStyle?.references.length ?? 0) + photoSubjects.reduce((n, d) => n + d.refs.length, 0) + oneOffRefs.length;
+  // A style set to written subjects starts the people already picked as words (those
+  // with words saved). It is only the starting choice: the three-way buttons below
+  // still decide each picture. Runs when the style changes, not on every pick.
+  const styleSubjects = selectedStyle?.subjects;
+  useEffect(() => {
+    const move = wordsFirst(selectedStyle, selectedSubjects, writtenSlugs, drawers);
+    if (!move.length) return;
+    state.setSelectedSubjects(prev => prev.filter(s => !move.includes(s)));
+    setWrittenSlugs(prev => [...prev, ...move]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [styleId, styleSubjects]);
   const chooseSubjectMode = (slug: string, mode: 'none' | 'description' | 'photos') => {
     state.setSelectedSubjects(prev => mode === 'photos' ? [...prev.filter(s => s !== slug), slug] : prev.filter(s => s !== slug));
     setWrittenSlugs(prev => mode === 'description' ? [...prev.filter(s => s !== slug), slug] : prev.filter(s => s !== slug));
@@ -92,15 +110,128 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
       if (request === previewRequest.current) { setPreviewText(data.prompt); setPreview(true); }
     } catch (e) { if (request === previewRequest.current) setNotice((e as Error).message); } finally { setPreviewBusy(false); }
   };
+  const deskTools = [
+    { id: 'face', label: ['face', 'transplant'], Icon: ScanFace, slot: 2 },
+    { id: 'smash', label: ['smash', '& mash'], Icon: Scissors, slot: 5 },
+    { id: 'spellbook', label: ['spellbook'], Icon: BookOpen, slot: 3 },
+  ] as const;
+  const deskNav = desk ? <>
+    <div className="dk-qtabs" data-desk="" role="tablist" aria-label="Studio">
+      {([{ value: 'create', label: 'create' }, { value: 'gallery', label: 'gallery' }, { value: 'styles', label: 'my styles' }] as const).map(t => <button key={t.value} type="button" role="tab" aria-selected={section === t.value} className="dk-thread-tab" data-on={section === t.value} onClick={() => go(t.value)}>{t.label}</button>)}
+    </div>
+    <section className="dk-win dk-apps-top">
+      <div className="dk-bar">
+        <button type="button" className="dk-apps-back" aria-label="Close Studio" onClick={onClose}>◂</button>
+        <span className="dk-bar-title">art_studio.exe</span>
+        <button type="button" className="dk-qbar-link" aria-pressed={section === 'create' && viewMode === 'refs'} onClick={() => { setSection('create'); setViewMode(viewMode === 'refs' ? 'generate' : 'refs'); }}>people</button>
+        <button type="button" className="dk-qbar-link" aria-pressed={section === 'create' && viewMode === 'settings'} onClick={() => { setSection('create'); setViewMode(viewMode === 'settings' ? 'generate' : 'settings'); }}>settings</button>
+        <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+      </div>
+      <div className="dk-sicons">
+        {deskTools.map(tool => <button key={tool.id} type="button" className="dk-sico" aria-pressed={section === tool.id} data-on={section === tool.id || undefined} onClick={() => go(section === tool.id ? 'create' : tool.id)}><i style={{ background: `var(--dk-bar-${tool.slot})`, color: `var(--dk-on-bar-${tool.slot})` }} aria-hidden><tool.Icon size={20} strokeWidth={2.25} /></i>{tool.label.map(line => <span key={line}>{line}</span>)}</button>)}
+        <button type="button" className="dk-sico" aria-pressed={section === 'create' && viewMode === 'draw'} data-on={(section === 'create' && viewMode === 'draw') || undefined} onClick={() => { setSection('create'); setViewMode(viewMode === 'draw' ? 'generate' : 'draw'); }}><i style={{ background: 'var(--dk-bar-4)', color: 'var(--dk-on-bar-4)' }} aria-hidden><Brush size={20} strokeWidth={2.25} /></i><span>drawing</span><span>canvas</span></button>
+      </div>
+    </section>
+    {(notice || error) && <DeskWin title="note.txt" tilt={0} className="dk-bpop" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}><p role="status" className="dk-bline" style={{ whiteSpace: 'pre-wrap' }}>{notice || error}</p></DeskWin>}
+  </> : null;
+  const firstShapes = SIZE_PRESETS.slice(0, 5);
+  const shapeShown = moreShapes || !firstShapes.some(s => s.value === size) ? SIZE_PRESETS : firstShapes;
+  const deskCreate = desk ? <>
+    <DeskWin title="scene.txt" right="what are we making?" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+      <textarea id="bytelight-studio-prompt" className="dk-jbody dk-lpage dk-lpaper dk-spaper" maxLength={4000} value={prompt} onChange={e => { setPrompt(e.target.value); setSuggestion(''); }} placeholder="Describe the scene. Your saved style stays separate." aria-label="Scene prompt" />
+      <div className="dk-ltools dk-ltools-top">
+        <button type="button" className="dk-jbtn" aria-pressed={gameOpen} onClick={() => setGameOpen(v => !v)}><Dices size={13} aria-hidden /> prompt game</button>
+        <button type="button" className="dk-jbtn" disabled={enhancing || !prompt.trim()} onClick={enhance}>{enhancing ? 'polishing…' : <><Sparkles size={13} aria-hidden /> polish it</>}</button>
+      </div>
+    </DeskWin>
+    {suggestion && <DeskWin title="suggestion.txt" right="yours is unchanged" slot={3} tilt={1} className="dk-bpop dk-bpop-right dk-swide">
+      <p className="dk-bline" style={{ whiteSpace: 'pre-wrap' }}>{suggestion}</p>
+      <div className="dk-ltools dk-ltools-top"><button type="button" className="dk-jbtn" onClick={() => setSuggestion('')}>dismiss</button><button type="button" className="dk-lbig dk-ssmall" onClick={() => { setPrompt(suggestion); setSuggestion(''); }}>use it</button></div>
+    </DeskWin>}
+    {gameOpen && <DeskWin title="prompt_game.exe" right={<button type="button" className="dk-nx" aria-label="Close the prompt game" onClick={() => setGameOpen(false)}>✕</button>} slot={5} tilt={0}>
+      <PromptGamePanel open colors={colors} styleId={styleId} onUse={p => { setPrompt(p); setSuggestion(''); setGameOpen(false); }} />
+    </DeskWin>}
+    <DeskWin title="style.cfg" right={`chat default: ${defaultStyle?.title ?? 'none'}`} slot={2}>
+      <div className="dk-lrow dk-sscroll">
+        <button type="button" className="dk-lchip" data-on={!styleId || undefined} aria-pressed={!styleId} onClick={() => setStyleId('')}>no style</button>
+        {library.styles.map(s => <button key={s.id} type="button" className="dk-lchip" data-on={styleId === s.id || undefined} aria-pressed={styleId === s.id} onClick={() => setStyleId(s.id)}>{s.title}{s.id === library.defaultChatStyleId && <Star size={11} className="fill-current" aria-label="chat default" />}</button>)}
+      </div>
+      {selectedStyle && <>
+        {selectedStyle.references.length > 0 && <div className="dk-sthumbs">{selectedStyle.references.map((r, i) => <img key={r.id} src={r.url} alt={`Style reference ${i + 1}`} />)}</div>}
+        <p className="dk-sprompt">{selectedStyle.prompt}</p>
+      </>}
+      <div className="dk-ltools dk-ltools-top">
+        <button type="button" className="dk-jbtn" onClick={() => go('styles')}>manage styles</button>
+        <button type="button" className="dk-jbtn" disabled={!selectedStyle} aria-pressed={!!styleId && library.defaultChatStyleId === styleId} onClick={star}>{styleId && library.defaultChatStyleId === styleId ? <><Star size={13} className="fill-current" aria-hidden /> chat default</> : <><Star size={13} aria-hidden /> make chat default</>}</button>
+      </div>
+    </DeskWin>
+    <DeskWin title="shape.cfg" right={size === 'custom' ? `${customWidth}×${customHeight}` : SIZE_PRESETS.find(s => s.value === size)?.dims} slot={4}>
+      <div className="dk-lrow">
+        {shapeShown.map(s => { const o = shapeOutline(s.dims); return <button key={s.value} type="button" className="dk-lchip" data-on={size === s.value || undefined} aria-pressed={size === s.value} onClick={() => setSize(s.value as typeof size)}><span className="dk-sshape">{o && <i style={{ width: o.width, height: o.height }} aria-hidden />}{s.label.toLowerCase()}</span></button>; })}
+        {shapeShown.length < SIZE_PRESETS.length && <button type="button" className="dk-lchip" onClick={() => setMoreShapes(true)}>more ▾</button>}
+      </div>
+      {size === 'custom' && <div className="dk-lrow"><span className="dk-lkey">width</span><input type="number" min={256} max={2048} className="dk-lfield" value={customWidth} onChange={e => setCustomWidth(Number(e.target.value))} aria-label="Width" /><span className="dk-lkey">height</span><input type="number" min={256} max={2048} className="dk-lfield" value={customHeight} onChange={e => setCustomHeight(Number(e.target.value))} aria-label="Height" /></div>}
+      <div className="dk-lrow"><span className="dk-lkey">model</span><select className="dk-lfield dk-sselect" value={imageModelId} onChange={e => setImageModelId(e.target.value)} aria-label="Image model">{settings?.models.map(m => <option key={m.id} value={m.id} disabled={m.metered && (!settings.allowMeteredImages || !settings.settings.hasOpenRouterKey)}>{m.label}{m.metered ? ' · paid via OpenRouter' : ''}</option>) ?? <option value="subscription-auto">ChatGPT subscription · automatic</option>}</select>
+        {selectedModel?.metered && <small className="dk-phint">Uses your OpenRouter credits. This one costs money per picture.</small>}</div>
+    </DeskWin>
+    <DeskWin title="cast.cfg" right={`${refCount} / 16 references`} slot={1}>
+      {drawers.length === 0 && <p className="dk-bline dk-bquiet">nobody saved yet. tap manage people.</p>}
+      {drawers.map(d => {
+        const mode = writtenSlugs.includes(d.slug) ? 'description' : selectedSubjects.includes(d.slug) ? 'photos' : 'none';
+        return <div key={d.slug} className="dk-swho">
+          <span className="dk-swho-top">{d.refs[0] ? <img className="dk-nface" src={thumbSrc(d.refs[0].url, 256)} alt="" /> : <i className="dk-nface" aria-hidden>{d.label.slice(0, 1).toUpperCase()}</i>}<b>{d.label}</b>
+            <span className="dk-stri" role="group" aria-label={`How ${d.label} is described`}>{([{ id: 'none', label: 'none' }, { id: 'description', label: 'words' }, { id: 'photos', label: `photos · ${d.refs.length}` }] as const).map(option => <button key={option.id} type="button" aria-pressed={mode === option.id} data-on={mode === option.id || undefined} onClick={() => chooseSubjectMode(d.slug, option.id)}>{option.label}</button>)}</span></span>
+          {mode === 'description' && (galleryDescriptions.some(ref => ref.slug === d.slug)
+            ? <small>using the words from this gallery setup. tap words again to use what's saved now.</small>
+            : !d.description && <small>no words saved for {d.label}. <button type="button" onClick={() => setViewMode('refs')}>open their drawer</button></small>)}
+          {mode === 'photos' && !d.refs.length && <small>no saved photos for {d.label}. add some under manage people, or use words.</small>}
+        </div>;
+      })}
+      {oneOffRefs.map(r => <div key={r.token} className="dk-lrow"><span className="dk-ppeer dk-sone">{r.name}</span><button type="button" className="dk-jbtn" aria-label={`Remove ${r.name}`} onClick={() => setOneOffRefs(oneOffRefs.filter(x => x.token !== r.token))}>remove</button></div>)}
+      {refCount > 16 && <p role="alert" className="dk-bline dk-bquiet">too many references. remove some; none will be silently dropped.</p>}
+      <input ref={uploadInput} type="file" accept="image/*" multiple hidden onChange={e => { void addOneOffRefs(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+      <div className="dk-ltools dk-ltools-top">
+        <button type="button" className="dk-jbtn" disabled={oneOffRefs.length >= 4} onClick={() => uploadInput.current?.click()}>+ one-off · {oneOffRefs.length}/4</button>
+        <button type="button" className="dk-jbtn" onClick={() => setViewMode('refs')}>manage people</button>
+      </div>
+    </DeskWin>
+    <div className="dk-sgen">
+      <button type="button" className="dk-jbtn" disabled={previewBusy || !prompt.trim() || missingDescription} onClick={showPreview}>{previewBusy ? '…' : preview ? 'hide preview' : 'preview'}</button>
+      <button type="button" className="dk-lbig" disabled={busy || !prompt.trim() || missingDescription || refCount > 16 || settings?.settings.enabled === false} onClick={generate}>{busy ? 'SENDING…' : `GENERATE${selectedModel?.metered ? ' · PAID' : ''} ▸`}</button>
+    </div>
+    {settings?.settings.enabled === false && <div className="dk-nlabel"><span /><span>image generation is off. turn it on in settings.</span></div>}
+    {missingDescription && <div className="dk-nlabel"><span /><span>someone on "words" has no words saved yet.</span></div>}
+    {preview && <DeskWin title="request_preview.txt" right="what gets sent" slot={3} className="dk-bsmall">
+      <p className="dk-bline dk-spreview">{previewText}<small>{selectedModel?.label ?? imageModelId} · shape: {size === 'custom' ? `${customWidth} × ${customHeight}` : size} · {refCount} reference images. Style images first, then people's photos, then one-offs.</small></p>
+      {photoSubjects.some(d => d.refs.length > 0) && <div className="dk-sthumbs">{photoSubjects.flatMap(d => d.refs.map(r => <img key={`${d.slug}-${r.filename}`} src={r.url} alt={`${d.label}: ${r.filename}`} />))}</div>}
+    </DeskWin>}
+    {activeJobs.length > 0 && <DeskWin title="queue.txt" right={`${activeJobs.length} painting`} tilt={0} className="dk-bpop dk-swide" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+      {activeJobs.map(job => <p key={job.id} className="dk-bline dk-squeue"><Hourglass size={13} className="dk-inl" aria-hidden /> {job.status}: {job.prompt}</p>)}
+    </DeskWin>}
+    {currentImage && <DeskWin title={currentImage.mediaType === 'video' ? 'latest.mp4' : 'latest.png'} slot={3}>
+      <div className="dk-spic">{currentImage.mediaType === 'video' ? <video src={currentImage.src} controls /> : <ZoomableImage src={currentImage.src} alt={currentImage.sourcePrompt || currentImage.prompt} className="max-h-[65vh] w-full object-contain" />}</div>
+      <div className="dk-ltools dk-ltools-top">
+        {currentImage.mediaType !== 'video' ? <button type="button" className="dk-jbtn" onClick={() => { state.resetEditState(); setViewMode('edit'); }}>edit · crop, rotate, color</button> : <span />}
+        <button type="button" className="dk-lbig dk-ssmall" onClick={() => handleDownload(currentImage)}>download</button>
+      </div>
+    </DeskWin>}
+    <div className="dk-nlabel"><span>recent</span><button type="button" className="dk-slink" onClick={() => go('gallery')}>open gallery ▸</button></div>
+    {history.length === 0 ? <p className="dk-nempty">the gallery is waiting for its first picture.</p> : <div className="dk-sfilm">
+      {history.slice(0, 30).map((image, i) => <button key={image.id} type="button" data-on={currentImage?.id === image.id || undefined} data-tilt={i % 4} aria-label={`Open recent creation ${image.prompt || image.id}`} onClick={() => setCurrentImage(image)}>
+        {image.mediaType === 'video' ? <video src={image.src} muted playsInline preload="metadata" /> : <img src={thumbSrc(image.src, 256)} alt="" loading="lazy" />}
+      </button>)}
+    </div>}
+  </> : null;
   const nav = <div className={cn(panel, 'space-y-3')}>
     <div className="flex items-center gap-2"><button aria-label="Close Studio" onClick={onClose} className="p-2 -ml-2 rounded-xl"><ChevronLeft className="h-5 w-5" /></button><Palette className="h-5 w-5" style={{ color: colors.accent }} /><h1 className="font-semibold flex-1">Art Studio</h1><button aria-label="Manage subject references" onClick={() => { setSection('create'); setViewMode(viewMode === 'refs' ? 'generate' : 'refs'); }} className="p-2 rounded-xl"><Users className="h-5 w-5" /></button><button aria-label="Studio settings" onClick={() => { setSection('create'); setViewMode(viewMode === 'settings' ? 'generate' : 'settings'); }} className="p-2 rounded-xl"><Settings className="h-5 w-5" /></button></div>
     <SegmentedControl colors={colors} options={[{ value: 'create', label: 'Create' }, { value: 'gallery', label: 'Gallery' }, { value: 'styles', label: 'My Styles' }]} value={section} onChange={go} />
     <div className="grid grid-cols-2 gap-2">{([{ id: 'face', label: 'Face Transplant' }, { id: 'smash', label: 'Smash & Mash' }, { id: 'spellbook', label: 'Spellbook' }] as const).map(tool => <button key={tool.id} aria-pressed={section === tool.id} onClick={() => go(tool.id)} className={cn('rounded-xl border px-3 py-2 text-xs font-medium', colors.panelBorder)} style={section === tool.id ? { backgroundColor: colors.accent, color: 'var(--bytelight-on-accent)' } : {}}>{tool.label}</button>)}<button className={cn('rounded-xl border px-3 py-2 text-xs font-medium', colors.panelBorder)} aria-pressed={section === 'create' && viewMode === 'draw'} onClick={() => { setSection('create'); setViewMode(viewMode === 'draw' ? 'generate' : 'draw'); }}>Drawing canvas</button></div>
     {(notice || error) && <p role="status" className="text-sm whitespace-pre-wrap">{notice || error}</p>}
   </div>;
-  return <div className={cn('relative flex h-full min-h-0 flex-col overflow-hidden', colors.textMain)}>
-    {section === 'gallery' ? <StudioGalleryView topSlot={nav} colors={colors} themeMode={themeMode} drawers={drawers} folders={folders} setFolders={setFolders} onUsePrompt={image => usePrompt(image, false)} onReuseSetup={image => usePrompt(image, true)} onDownload={handleDownload} onPrepareDownload={prepareDownload} onGalleryChanged={reloadRecent} onJumpToMessage={onJumpToMessage} /> : section === 'spellbook' ? <SpellbookPanel active colors={colors} themeMode={themeMode} topSlot={nav} /> : <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(var(--sab)+1rem)] space-y-4" style={{ paddingTop: 'calc(var(--sat) + 1rem)' }}>
-      {nav}
+  return <div className={cn('relative flex h-full min-h-0 flex-col overflow-hidden', colors.textMain, desk && 'dk dk-quests dk-studio')}>
+    {desk && <div className="dk-grid-paper" aria-hidden />}
+    {section === 'gallery' ? <StudioGalleryView topSlot={deskNav ?? nav} colors={colors} themeMode={themeMode} drawers={drawers} folders={folders} setFolders={setFolders} onUsePrompt={image => usePrompt(image, false)} onReuseSetup={image => usePrompt(image, true)} onDownload={handleDownload} onPrepareDownload={prepareDownload} onGalleryChanged={reloadRecent} onJumpToMessage={onJumpToMessage} /> : section === 'spellbook' ? <SpellbookPanel active colors={colors} themeMode={themeMode} topSlot={deskNav ?? nav} /> : <div className={desk ? 'dk-apps-scroll bytelight-app-body' : 'min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(var(--sab)+1rem)] space-y-4'} style={desk ? undefined : { paddingTop: 'calc(var(--sat) + 1rem)' }}>
+      {deskNav ?? nav}
       <div hidden={section !== 'face'}><StudioTransformPanel colors={colors} themeMode={themeMode} kind="face-transplant" settings={settings} imageModelId={imageModelId} onModelChange={setImageModelId} onDownload={handleDownload} onPrepareDownload={prepareDownload} /></div>
       <div hidden={section !== 'smash'}><StudioTransformPanel colors={colors} themeMode={themeMode} kind="smash" settings={settings} imageModelId={imageModelId} onModelChange={setImageModelId} onDownload={handleDownload} onPrepareDownload={prepareDownload} /></div>
       {section === 'styles' ? <MyStylesPanel colors={colors} library={library} reload={reloadLibrary} /> : section === 'face' || section === 'smash' ? null : viewMode === 'refs' ? <RefsPanel
@@ -108,19 +239,19 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
         refInputRefs={refInputRefs} handleRefFileChange={handleRefFileChange} deleteRefImage={deleteRefImage}
         renameDrawer={renameDrawer} saveDescription={state.saveDescription} deleteDrawer={deleteDrawer} newDrawerName={newDrawerName}
         setNewDrawerName={setNewDrawerName} createDrawer={createDrawer} creatingDrawer={creatingDrawer} error={error}
-      /> : viewMode === 'settings' ? <StudioSettingsPanel colors={colors} themeMode={themeMode} onSettingsChanged={reloadSettings} /> : viewMode === 'draw' ? <div className="h-[32rem] flex flex-col"><DrawingCanvas
+      /> : viewMode === 'settings' ? <StudioSettingsPanel colors={colors} themeMode={themeMode} onSettingsChanged={reloadSettings} /> : viewMode === 'draw' ? <div className={desk ? 'dk-draw-wrap' : 'h-[32rem] flex flex-col'}><DrawingCanvas
         colors={colors} themeMode={themeMode} canvasRef={state.canvasRef} drawTool={state.drawTool} setDrawTool={state.setDrawTool}
         drawColor={state.drawColor} setDrawColor={state.setDrawColor} brushSize={state.brushSize} setBrushSize={state.setBrushSize}
         drawHistory={state.drawHistory} startDrawing={state.startDrawing} draw={state.draw} stopDrawing={state.stopDrawing}
         undoDraw={state.undoDraw} clearCanvas={state.clearCanvas} sketchToReference={state.sketchToReference}
         sendingSketch={state.sendingSketch} referenceDrawerLabel={drawers[0]?.label} error={error}
-      /></div> : viewMode === 'edit' && currentImage ? <div className="h-[36rem] flex flex-col gap-3"><EditPanel
+      /></div> : viewMode === 'edit' && currentImage ? <div className={desk ? 'dk-edit-wrap' : 'h-[36rem] flex flex-col gap-3'}><EditPanel
         colors={colors} themeMode={themeMode} currentImage={currentImage} crop={state.crop} setCrop={state.setCrop}
         zoom={state.zoom} setZoom={state.setZoom} rotation={state.rotation} setRotation={state.setRotation}
         brightness={state.brightness} setBrightness={state.setBrightness} contrast={state.contrast} setContrast={state.setContrast}
         hue={state.hue} setHue={state.setHue} cropAspect={state.cropAspect} setCropAspect={state.setCropAspect}
         onCropComplete={state.onCropComplete} resetEditState={state.resetEditState}
-      /><div className="flex gap-2"><Button colors={colors} onClick={state.applyEdits}>Apply edits</Button><Button colors={colors} onClick={() => setViewMode('generate')}>Back to Create</Button></div></div> : <>
+      />{desk ? <div className="dk-sgen"><button type="button" className="dk-jbtn" onClick={() => setViewMode('generate')}>back to create</button><button type="button" className="dk-lbig" onClick={state.applyEdits}>APPLY EDITS ▸</button></div> : <div className="flex gap-2"><Button colors={colors} onClick={state.applyEdits}>Apply edits</Button><Button colors={colors} onClick={() => setViewMode('generate')}>Back to Create</Button></div>}</div> : desk ? deskCreate : <>
         <section className={cn(panel, 'space-y-4')}>
           <label className="block text-xs font-medium">OpenAI image model<select className={cn(field, 'mt-1')} value={imageModelId} onChange={e => setImageModelId(e.target.value)}>{settings?.models.map(m => <option key={m.id} value={m.id} disabled={m.metered && (!settings.allowMeteredImages || !settings.settings.hasOpenRouterKey)}>{m.label}{m.metered ? ' · paid via OpenRouter' : ''}</option>) ?? <option value="subscription-auto">ChatGPT subscription · automatic image model</option>}</select></label>
           <p className={cn('text-xs leading-relaxed', colors.textMuted)}>{selectedModel?.metered ? 'Uses your existing OpenRouter connection and credits. No separate OpenAI key is needed.' : 'Uses the existing ChatGPT subscription connection. It chooses its image model automatically. Enable paid OpenRouter image models in Settings to choose a specific image model.'}</p>
@@ -161,5 +292,6 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
         <RecentGalleryRail colors={colors} images={history} currentImage={currentImage} onSelect={setCurrentImage} onOpenGallery={() => go('gallery')} />
       </>}
     </div>}
+    {desk && <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active={desk.active} onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />}
   </div>;
 }

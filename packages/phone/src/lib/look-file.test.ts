@@ -48,7 +48,7 @@ test('not-a-look files get a plain answer, never a crash', () => {
   assert.equal(parseLookFile('').ok, false);
   assert.equal(parseLookFile('{nope').ok, false);
   const notOurs = parseLookFile(JSON.stringify({ format: 'something-else', look: {} }));
-  assert.ok(!notOurs.ok && 'reason' in notOurs && /isn't a ByteLight look/.test(notOurs.reason));
+  assert.ok(!notOurs.ok && 'reason' in notOurs && /isn't a Virelle look/.test(notOurs.reason));
   const newer = parseLookFile(JSON.stringify({ format: 'bytelight-look', version: 99, look: { mode: 'dark' } }));
   assert.ok(!newer.ok && 'reason' in newer && /newer version/.test(newer.reason));
   const empty = parseLookFile(JSON.stringify({ format: 'bytelight-look', version: 1, look: { junk: 1 } }));

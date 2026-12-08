@@ -10,12 +10,12 @@
 // Receipts are advisory. A failure to record one must NEVER fail the write it
 // describes; callers fire-and-forget (see memory-blocks.ts `receipt`).
 //
-// Ported from an reference implementation, Apache 2.0 — adapted for byte-light.
+// Ported from an reference implementation, Apache 2.0 — adapted for Virelle.
 // Adaptations vs. the source:
-//   (a) `getDb` imports from './db.js' — byte-light keeps its database module
+//   (a) `getDb` imports from './db.js' — Virelle keeps its database module
 //       flat, where the source had split it into './db/state.js'. Retarget
 //       only; the exported `getDb` surface is identical, so no shim is needed.
-//   (b) DDL ownership moved to migrations/017_memory_ledger.sql (byte-light's
+//   (b) DDL ownership moved to migrations/017_memory_ledger.sql (Virelle's
 //       canonical numbered-migration pattern) rather than the source's inline
 //       CREATE TABLE in db init.
 

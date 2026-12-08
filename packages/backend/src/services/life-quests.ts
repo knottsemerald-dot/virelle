@@ -24,13 +24,16 @@ export function categoryLevel(points: number) {
   while (points - spent >= need) { spent += need; level++; need += 25; }
   return { level, current: points - spent, needed: need };
 }
-/** Daily quests turn over with User's waking day, not the server's UTC day. */
+/** Daily quests turn over with the owner's waking day, not the server's UTC day. */
 const day = (value = new Date()) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(value);
 
 export interface QuestRow { id: string; title: string; task: string; category: LifeCategory; xp: number; bucket: QuestBucket; status: string; scheduledDate: string; createdAt: number; completedAt: number | null; }
-export interface RoomADay { enabled: boolean; rooms: string[]; next: string | null; }
+export interface RoomWeight { name: string; times: number; }
+/** `rooms` is the whole cycle in order; `weights` is the same thing as the editor shows it:
+ *  each room once, with how often it comes up. `today` is the room waiting right now, if any. */
+export interface RoomADay { enabled: boolean; rooms: string[]; weights: RoomWeight[]; today: string | null; next: string | null; }
 export interface LifeQuestState {
   quests: Array<QuestRow & { carried: boolean; roomADay: boolean }>;
   roomADay: RoomADay;
@@ -47,13 +50,39 @@ export interface LifeQuestStore {
   setRooms(body: unknown): LifeQuestState;
 }
 
-/** One Room a Day: one room per day reset to livable, as a 20 XP Dominion main
- *  quest. An unfinished room simply carries; a new room never piles on top of
- *  it, and skipping one costs nothing. */
+/** One Room a Day (Dec 2026): one room per day reset to livable, as a
+ *  20 XP Dominion main quest. An unfinished room simply carries; a new room
+ *  never piles on top of it, and skipping one costs nothing. */
+const ROOM_TITLE = 'Room of the Day: ';
+const MAX_ROOMS = 20, MAX_TIMES = 7, MAX_CYCLE = 60;
+
+/** Lay rooms out across one cycle: each comes up `times` times, as evenly spaced
+ *  as possible, and never twice in a row unless one room is most of the list. */
+export function spreadRooms(weights: RoomWeight[]): string[] {
+  const slots: Array<{ name: string; at: number }> = [];
+  weights.forEach((w, i) => { const phase = (i * 0.618034) % 1; for (let j = 0; j < w.times; j++) slots.push({ name: w.name, at: (j + phase) / w.times }); });
+  const cycle = slots.sort((a, b) => a.at - b.at).map((x) => x.name);
+  const n = cycle.length;
+  const clashes = () => cycle.reduce((count, room, i) => count + (n > 1 && room === cycle[(i + 1) % n] ? 1 : 0), 0);
+  for (let pass = 0; pass < n * 2; pass++) {
+    const before = clashes();
+    if (!before) break;
+    const from = (cycle.findIndex((room, k) => room === cycle[(k + 1) % n]) + 1) % n;
+    let fixed = false;
+    // Trade the repeated room with any slot that leaves fewer rooms beside their own kind.
+    for (let k = 0; k < n && !fixed; k++) {
+      if (cycle[k] === cycle[from]) continue;
+      [cycle[from], cycle[k]] = [cycle[k], cycle[from]];
+      if (clashes() < before) fixed = true; else [cycle[from], cycle[k]] = [cycle[k], cycle[from]];
+    }
+    if (!fixed) break;
+  }
+  return cycle;
+}
 const ROOM_TASK = 'Reset to livable: floors, trash, dishes, main surfaces. Music, bribes and doing it badly all count.';
 
 const DIGITAL_REWARDS: Record<LifeCategory, Array<[string,string]>> = {
-  artistry: [['The Rose-Ink Sigil','A collectible Artistry sigil for your Reward Vault.'],['Maker of Impossible Things','A title earned for creating when nothing demanded it.'],['Example Spark','A permanent extra shimmer attached to Artistry in your collection.']],
+  artistry: [['The Rose-Ink Sigil','A collectible Artistry sigil for your Reward Vault.'],['Maker of Impossible Things','A title earned for creating when nothing demanded it.'],['Prism Spark','A permanent extra shimmer attached to Artistry in your collection.']],
   vitality: [['The Green Pulse','A collectible Vitality charm for tending the creature you live inside.'],['Keeper of the Living Flame','A title earned for choosing your body.'],['Garden-Breath Blessing','A tiny oracle card kept in your vault: slow is still alive.']],
   dominion: [['The Brass Key','A collectible key for opening one deeply annoying mortal gate.'],['Mistress of the Realm','A title earned for handling the earthly nonsense.'],['Hearthward','A protective household sigil kept in your vault.']],
   lore: [['The Moth-Lit Page','A collectible page from the impossible library.'],['Devourer of Footnotes','A title earned for following the delicious question.'],['Star Map Fragment','A bright scrap of unknown knowledge kept in your vault.']],
@@ -114,7 +143,7 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
     const room = rooms[r.idx % rooms.length];
     const id = randomUUID();
     db.prepare("INSERT INTO life_quests(id,title,task,category,xp,bucket,status,scheduledDate,createdAt) VALUES (?,?,?,'dominion',20,'main','active',?,?)")
-      .run(id, `Room of the Day: ${room}`, ROOM_TASK, today, Date.now());
+      .run(id, `${ROOM_TITLE}${room}`, ROOM_TASK, today, Date.now());
     db.prepare('UPDATE life_room_a_day SET idx=?, lastDate=?, questId=? WHERE id=1').run((r.idx + 1) % rooms.length, today, id);
   };
   const present = (q: QuestRow, roomId: string | null) => ({ ...q, carried: q.status === 'active' && q.scheduledDate < day(), roomADay: q.id === roomId });
@@ -129,7 +158,10 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
     const rewardRows = db.prepare('SELECT * FROM life_quest_rewards ORDER BY createdAt DESC').all() as Array<{id:string;category:LifeCategory;level:number;choices:string;chosen:string|null;chosenAt:number|null}>;
     const pendingRewards: PendingReward[] = rewardRows.filter(r=>!r.chosen).map(r=>({id:r.id,category:r.category,level:r.level,choices:(JSON.parse(r.choices) as RewardChoice[]).map((c,i)=>({id:c.id,mark:['✦','☾','❧'][i]}))}));
     const collection: EarnedReward[] = rewardRows.filter(r=>r.chosen).map(r=>{const choices=JSON.parse(r.choices) as RewardChoice[];const choice=choices.find(c=>c.id===r.chosen)!;return {...choice,vaultId:r.id,category:r.category,level:r.level,chosenAt:r.chosenAt!};});
-    const roomADay: RoomADay = { enabled: !!rr.enabled, rooms: roomRooms, next: roomRooms.length ? roomRooms[rr.idx % roomRooms.length] : null };
+    const weights: RoomWeight[] = [];
+    for (const name of roomRooms) { const seen = weights.find((w) => w.name === name); if (seen) seen.times++; else weights.push({ name, times: 1 }); }
+    const waiting = quests.find((q) => q.roomADay);
+    const roomADay: RoomADay = { enabled: !!rr.enabled, rooms: roomRooms, weights, today: waiting?.title.startsWith(ROOM_TITLE) ? waiting.title.slice(ROOM_TITLE.length) : null, next: roomRooms.length ? roomRooms[rr.idx % roomRooms.length] : null };
     return { quests, categories, totalXp: categories.reduce((n, c) => n + c.points, 0), pendingRewards, collection, roomADay };
   };
   const get = (id: string) => {
@@ -167,16 +199,42 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
       return state();
     }),
     setRooms: db.transaction((body: unknown) => {
-      const b = (body ?? {}) as { enabled?: unknown; rooms?: unknown };
+      const b = (body ?? {}) as { enabled?: unknown; rooms?: unknown; weights?: unknown; today?: unknown };
       const cur = roomRow();
-      let rooms = roomList(cur);
-      if (b.rooms !== undefined) {
-        if (!Array.isArray(b.rooms) || b.rooms.length < 1 || b.rooms.length > 20) throw new QuestError('List between 1 and 20 rooms.');
+      const before = roomList(cur);
+      let rooms = before;
+      if (b.weights !== undefined) {
+        // The editor's view: each room once, with how often it comes up in a cycle.
+        if (!Array.isArray(b.weights) || b.weights.length < 1 || b.weights.length > MAX_ROOMS) throw new QuestError(`List between 1 and ${MAX_ROOMS} rooms.`);
+        const weights = b.weights.map((w: any) => {
+          const times = Number(w?.times);
+          if (!Number.isInteger(times) || times < 1 || times > MAX_TIMES) throw new QuestError(`A room can come up between 1 and ${MAX_TIMES} times per cycle.`);
+          return { name: clean(w?.name, 40, 'a room name'), times };
+        });
+        const names = weights.map((w) => w.name.toLowerCase());
+        if (new Set(names).size !== names.length) throw new QuestError('That room is on the list twice. Raise its count instead.');
+        rooms = spreadRooms(weights);
+      } else if (b.rooms !== undefined) {
+        if (!Array.isArray(b.rooms) || b.rooms.length < 1 || b.rooms.length > MAX_CYCLE) throw new QuestError(`List between 1 and ${MAX_CYCLE} rooms.`);
         rooms = b.rooms.map((x) => clean(x, 40, 'a room name'));
       }
       const enabled = b.enabled === undefined ? !!cur.enabled : !!b.enabled;
+      // A changed list keeps the rotation pointing at the room that was up next, when it is still there.
+      let idx = cur.idx;
+      if (rooms !== before) { const upNext = before.length ? before[cur.idx % before.length] : null; idx = Math.max(0, upNext ? rooms.indexOf(upNext) : 0); }
       db.prepare(`INSERT INTO life_room_a_day(id,enabled,rooms,idx,lastDate,questId) VALUES (1,?,?,0,NULL,NULL)
-        ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, rooms=excluded.rooms`).run(enabled ? 1 : 0, JSON.stringify(rooms));
+        ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, rooms=excluded.rooms, idx=?`).run(enabled ? 1 : 0, JSON.stringify(rooms), idx);
+      if (b.today !== undefined) {
+        // Swap today's room for another: the same quest gets the new room, so nothing piles up.
+        const wanted = clean(b.today, 40, 'a room name').toLowerCase();
+        const room = rooms.find((r) => r.toLowerCase() === wanted);
+        if (!room) throw new QuestError('That room is not on your list.');
+        ensureRoom();
+        const row = roomRow();
+        const open = row.questId ? db.prepare("SELECT id FROM life_quests WHERE id=? AND status='active'").get(row.questId) as { id: string } | undefined : undefined;
+        if (!open) throw new QuestError(row.enabled ? "Today's room is already settled. A new one arrives tomorrow." : 'One Room a Day is switched off.', 409);
+        db.prepare('UPDATE life_quests SET title=? WHERE id=?').run(`${ROOM_TITLE}${room}`, open.id);
+      }
       return state();
     }),
     chooseReward: db.transaction((id: string, choiceId: unknown) => {
@@ -190,4 +248,36 @@ export function createLifeQuestStore(db: Database.Database): LifeQuestStore {
       return state();
     }),
   };
+}
+
+const sharedStores = new WeakMap<object, LifeQuestStore>();
+/** One quest store per database, for callers outside the Quests page's own routes. */
+export function lifeQuestStoreFor(db: Database.Database): LifeQuestStore {
+  let s = sharedStores.get(db);
+  if (!s) { s = createLifeQuestStore(db); sharedStores.set(db, s); }
+  return s;
+}
+
+/** The short line the companions are shown about today's quests: how many are
+ *  open, today's room, the open titles (at most `max`), and a waiting vault.
+ *  Pure, so the wording can be checked without a database. */
+export function questContextLine(state: Pick<LifeQuestState, 'quests' | 'roomADay' | 'pendingRewards'>, max = 8): string {
+  const open = state.quests;
+  const parts: string[] = [];
+  if (open.length === 0) parts.push('none open today');
+  else {
+    const carried = open.filter((q) => q.carried).length;
+    parts.push(`${open.length} open today${carried ? ` (${carried} carried over)` : ''}`);
+  }
+  if (state.roomADay.enabled) {
+    parts.push(state.roomADay.today ? `today's room: ${state.roomADay.today}` : "today's room is settled");
+  }
+  const others = open.filter((q) => !q.roomADay);
+  if (others.length) {
+    const shown = others.slice(0, max).map((q) => `${q.title} (${q.category} ${q.xp})`);
+    if (others.length > max) shown.push(`and ${others.length - max} more`);
+    parts.push(shown.join(', '));
+  }
+  if (state.pendingRewards.length) parts.push(`${state.pendingRewards.length} reward vault${state.pendingRewards.length === 1 ? '' : 's'} waiting to be opened`);
+  return `**Quests:** ${parts.join(' | ')}`;
 }

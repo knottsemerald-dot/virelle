@@ -54,7 +54,7 @@ test('while held, a Codex turn is answered with the hold and nothing is sent', a
   holdCodex(Date.now() + 10 * 60_000, 'Codex reported its primary limit reached.');
   const runtime: any = new (CodexRuntime as any)();
   const events: any[] = [];
-  // byte-light's runtime contract takes a modelRef and emits `start` first.
+  // Virelle's runtime contract takes a modelRef and emits `start` first.
   for await (const e of runtime.runTurn({ prompt: 'hi', modelRef: { runtime: 'codex', provider: 'openai-codex', model: 'gpt-6-sol' } })) events.push(e);
   const error = events.find((e) => e.type === 'error');
   assert.ok(error, 'the turn is answered with the hold');

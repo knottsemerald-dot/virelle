@@ -2,9 +2,9 @@
 // Companion-scoped labeled blocks the agents can view and modify during conversation.
 // scope = a resident companion id or 'shared' (visible to all companions)
 //
-// Ported from the reference implementation fork, Apache 2.0 — adapted for byte-light.
+// Ported from the reference implementation fork, Apache 2.0 — adapted for Virelle.
 // Adaptations vs. reference implementation:
-//   (a) DDL ownership moved to migrations/013_memory.sql (byte-light's canonical
+//   (a) DDL ownership moved to migrations/013_memory.sql (Virelle's canonical
 //       numbered-migration pattern). initMemoryBlocks drops reference implementation's legacy
 //       label-only self-migration (greenfield here) and stays exported as a
 //       belt-and-braces CREATE TABLE IF NOT EXISTS no-op so later slices port

@@ -1,14 +1,14 @@
 <!--
   Live voice-call surface — hands-free continuous conversation with Companion A and
   Companion B. Behavioral translation of reference implementation's phone VoiceModeOverlay into
-  byte-light's house style (Svelte 5 runes, app CSS vars, svelte/transition).
+  Virelle's house style (Svelte 5 runes, app CSS vars, svelte/transition).
 
   The turn loop (9 phases): gesture → unlock playback → listen (VAD auto-stop)
   → transcribe → send the utterance as a user message → watch for the reply →
   speak BOTH companions in order → back to listening. A tap during
   speaking/synthesizing interrupts and re-listens immediately.
 
-  Reply correlation: byte-light's message send path persists and echoes back
+  Reply correlation: Virelle's message send path persists and echoes back
   `metadata` on the user's own message (ws.ts handleMessageSend → broadcast).
   So we stamp each utterance with a voiceSessionId + utteranceId, find the
   server echo of that exact message, then take the first companion message at a
@@ -75,7 +75,7 @@
     onclose?: () => void;
   } = $props();
 
-  // The roster is byte-light's two-voice constellation. Emoji match speakers.ts
+  // The roster is Virelle's two-voice constellation. Emoji match speakers.ts
   // AVATAR so who-is-speaking reads consistently across the app.
   const ROSTER: { id: SpeakerId; name: string; emoji: string }[] = [
     { id: 'companion-a', name: 'Companion A', emoji: '🔷' },
@@ -664,7 +664,7 @@
       <header class="voice-header">
         <div class="header-title">
           <p class="micro-label">Voice call</p>
-          <h2 class="thread-name">{threadName || 'Bytelight'}</h2>
+          <h2 class="thread-name">{threadName || 'Virelle'}</h2>
         </div>
         <button class="icon-btn" onclick={() => (minimized = true)} aria-label="Minimize call" title="Minimize — the call keeps running">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>

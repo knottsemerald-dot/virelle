@@ -14,7 +14,12 @@ export const fetchFn: FetchFn = (url, init) => apiFetch(url, init);
 
 export type Colors = ThemeColors;
 
+/** True while the Desktop look is on (it is a class on the root element). */
+export const deskOn = () => typeof document !== 'undefined' && document.documentElement.classList.contains('dk-on');
+
 export function cardClass(colors: Colors, extra?: string) {
+  // Desktop look: every Mind card is a small window.
+  if (deskOn()) return cn('dk-win dk-mcard', extra);
   return cn('rounded-2xl border p-4 backdrop-blur-md', colors.panelBg, colors.panelBorder, extra);
 }
 

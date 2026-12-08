@@ -4,7 +4,7 @@
 // and slices a mixed companion message into per-speaker chunks so each renders
 // in its own bubble.
 //
-// Adapted to byte-light's companions and marker set.
+// Adapted to Virelle's companions and marker set.
 //
 // DELIBERATE VISUAL/AUDIO DIVERGENCE: the TTS router (voice.ts) defaults any
 // leading unmarked text to Companion A's VOICE — audio has to pick a throat. Here,

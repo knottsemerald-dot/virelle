@@ -1,6 +1,57 @@
 import { makeLogo } from "../lib/nameplate";
-import { SettingsGroup } from "./SettingsGroup";
+import { SettingsGroup, DeskSettingsContext, type DeskSettings } from "./SettingsGroup";
+import { motion, useIsPresent } from "motion/react";
+import { DeskTaskbar } from "./DeskChrome";
+import type { AppDef } from "../lib/apps";
+import { AppWindow, Contrast, Grid3x3, Heart, Shapes, Sparkles as SparklesIcon, Monitor, Type as TypeIcon, MessageSquare, Home as HomeIcon } from "lucide-react";
+
+/** What the desktop look needs from the house to draw its taskbar here. */
+export interface SettingsDesk { dockApps: AppDef[]; onOpenApp: (app: AppDef) => void; onStart: () => void; onHome: () => void; badge?: number }
+
+// The control panel's icons: the appearance groups that still do something
+// while the Desktop look is on, in the order they stand on the page.
+const DESK_GROUPS = [
+  { id: "saved-looks", label: "saved looks", file: "saved_looks.cfg", Icon: Heart },
+  { id: "desktop-look", label: "palette", file: "palette.cfg", Icon: Monitor },
+  { id: "desk-colors", label: "colors", file: "colors.cfg", Icon: Contrast },
+  { id: "desk-windows", label: "windows", file: "windows.cfg", Icon: AppWindow },
+  { id: "desk-paper", label: "desk", file: "desk.cfg", Icon: Grid3x3, fresh: true },
+  { id: "desk-icons", label: "icons", file: "icons.cfg", Icon: Shapes, fresh: true },
+  { id: "desk-sparkle", label: "sparkle", file: "sparkle.cfg", Icon: SparklesIcon, fresh: true },
+  { id: "fonts", label: "fonts", file: "fonts.cfg", Icon: TypeIcon },
+  { id: "bubbles", label: "chat", file: "chat.cfg", Icon: MessageSquare },
+  { id: "screens", label: "taskbar", file: "taskbar.cfg", Icon: HomeIcon },
+] as ReadonlyArray<{ id: string; label: string; file: string; Icon: typeof Heart; fresh?: boolean }>;
+const DESK_FILES: DeskSettings["files"] = Object.fromEntries(DESK_GROUPS.map((g, i) => [g.id, { file: g.file, slot: (i % 5) + 1 }]));
+const DESK_OPEN_KEY = "virelle_desk_settings_open_v1";
+const DeskDots = () => <span className="dk-dots" aria-hidden><i /><i /><i /></span>;
+
+/** Settings' outer frame: the usual app shell, or grid paper with a taskbar. */
+function SettingsShell({ desk, onClose, themeConfig, themeMode, children }: { desk: SettingsDesk | null; onClose: () => void; themeConfig: React.ComponentProps<typeof AppShell>["themeConfig"]; themeMode: "light" | "dark"; children: React.ReactNode }) {
+  const present = useIsPresent();
+  if (!desk) return <AppShell title="Settings" icon={SettingsIcon} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>{children}</AppShell>;
+  return (
+    <motion.div
+      className="dk dk-quests dk-set absolute inset-0 z-40 flex flex-col"
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      style={{ pointerEvents: present ? undefined : "none" }}
+    >
+      <div className="dk-grid-paper" aria-hidden />
+      <div className="dk-apps-scroll bytelight-app-body">{children}</div>
+      <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active="settings" onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+    </motion.div>
+  );
+}
 import { ClosetCard } from "./ClosetCard";
+import { DesktopLookCard, DeskColorsCard, DeskWindowsCard, DeskChatCard } from "./DesktopLookCard";
+import { DeskDeskCard } from "./DeskDeskCard";
+import { DeskIconsCard } from "./DeskIconsCard";
+import { DeskSparkleCard } from "./DeskSparkleCard";
+import { DeskPreview } from "./DeskPreview";
+import { DeskFontsCard } from "./DeskFontsCard";
+import { DeskTaskbarCard } from "./DeskTaskbarCard";
 import { GlassCard } from "./GlassCard";
 import { TypeCard } from "./TypeCard";
 import { MovingWallpaperRow } from "./MovingWallpaperRow";
@@ -33,7 +84,7 @@ import { THEMES, themeRadiusPx, activeThemeFor, withAccentOverride, ACCENT_PALET
 import { APPS, migrateAppIds } from "../lib/apps";
 import { noteColorsForAccent } from '../lib/note-colors';
 import { LockPreview } from "./LockClock";
-import { HOME_WIDGETS, homeWidgetsOf, toggleWidget } from "../lib/home-widgets";
+import { HOME_WIDGETS, PICKABLE_WIDGETS, homeWidgetsOf, toggleWidget } from "../lib/home-widgets";
 import { lockCardsOf, type LockCardChoice } from "../lib/lock-cards";
 import { lockSpotifyOf } from "../lib/lock-spotify";
 import { lockClockAtOf, lockFaceOf, lockHiddenOf, lockPositionOf, lockShortcutsOf, lockShowOf, lockSizeOf, lockWeatherAtOf, withClockAt, withHidden, type LockFace, type LockPiece, type LockShow, type LockSize } from "../lib/lock-clock";
@@ -92,6 +143,11 @@ interface SettingsDashboardProps {
   ) => void;
   onClose: () => void;
   onApply?: () => void;
+  /** Desktop look: draw Settings as a control panel with a taskbar. Null keeps the usual page. */
+  desk?: SettingsDesk | null;
+  /** There are changes that Apply would keep and Discard would undo. */
+  dirty?: boolean;
+  onDiscard?: () => void;
 }
 
 export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
@@ -112,7 +168,21 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   onSettingsChange,
   onClose,
   onApply,
+  desk = null,
+  dirty = false,
+  onDiscard,
 }) => {
+  // The control panel only while the look is really on in the draft she is editing.
+  const deskOn = desk && theme.desktopLook?.on ? desk : null;
+  const [deskOpen, setDeskOpenState] = useState<string | null>(() => {
+    try { const v = localStorage.getItem(DESK_OPEN_KEY); return v === "" ? null : v && v in DESK_FILES ? v : "desktop-look"; } catch { return "desktop-look"; }
+  });
+  const setDeskOpen = useCallback((id: string | null) => {
+    setDeskOpenState(id);
+    try { localStorage.setItem(DESK_OPEN_KEY, id ?? ""); } catch { /* it still opens, it just won't remember */ }
+    if (id) requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`settings-group-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })));
+  }, []);
+  const deskSettings = React.useMemo<DeskSettings | null>(() => (deskOn ? { open: deskOpen, setOpen: setDeskOpen, files: DESK_FILES } : null), [deskOn, deskOpen, setDeskOpen]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const displayTheme = previewTheme ?? theme;
@@ -200,7 +270,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
             // never sent, so enabling push silently does nothing and there is no
             // error anywhere to find.
             await PushNotifications.addListener("registration", async (token) => {
-              console.log("[Bytelight] FCM token generated");
+              console.log("[Virelle] FCM token generated");
 
               // The house holds the Firebase credentials and does the sending,
               // so the token is registered here rather than with the old
@@ -221,7 +291,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                   setPushError("The house couldn't register this phone for push. Check the Firebase service account in Secrets.");
                 }
               } catch (e) {
-                console.error("[Bytelight] Failed to register push token:", e);
+                console.error("[Virelle] Failed to register push token:", e);
               }
             });
 
@@ -424,15 +494,13 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     return theme.id === themeId;
   };
 
+  // One preview, drawn once: in its own window on the control panel, bare on the usual page.
+  const appearancePreview = <AppearancePreview theme={displayTheme} companions={companions} section={previewSection} userAvatar={shownAvatar} userRing={appSettings.userAvatarColor} onNavigate={openAppearanceGroup} />;
+
   return (
-    <AppShell
-      title="Settings"
-      icon={SettingsIcon}
-      onClose={onClose}
-      themeConfig={activeTheme}
-      themeMode={theme.mode}
-    >
-      <div>
+    <SettingsShell desk={deskOn} onClose={onClose} themeConfig={activeTheme} themeMode={theme.mode}>
+      <DeskSettingsContext.Provider value={deskSettings}>
+      <div className={deskOn ? "dk-set-page" : undefined}>
         {cropImageSrc && (
           <div
             className="fixed left-0 right-0 bottom-0 z-[60] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4"
@@ -559,6 +627,34 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
         {/* Matches the pill-tab style used by Agent /
             Status / Packs so all wrapper apps share the same visual
             grammar for tab navigation. */}
+        {deskOn ? (
+          <>
+            <div className="dk-qtabs" data-desk="" role="tablist" aria-label="Settings sections">
+              {(["appearance", "profiles", "data"] as const).map((tab) => (
+                <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className="dk-thread-tab" data-on={activeTab === tab} onClick={() => setActiveTab(tab)}>{tab}</button>
+              ))}
+            </div>
+            <section className="dk-win dk-swin dk-qfirst" data-desk="">
+              <div className="dk-bar">
+                <button type="button" className="dk-apps-back" aria-label="Back from Settings" onClick={onClose}>◂</button>
+                <span className="dk-bar-title">control_panel.exe</span>
+                <DeskDots />
+              </div>
+              <div className="dk-apps-menu dk-qmenu">
+                <button type="button" className="dk-menu-word" onClick={() => {
+                  if (!window.confirm('Reset appearance to factory defaults? Fonts, images, saved looks, chats and account settings stay safe. Nothing is saved until you press Apply; Discard undoes it.')) return;
+                  onDraftThemeReplace({mode:'dark',id:'cobalt'});
+                  onSettingsChange({fontFamily:'font-sans',fontSize:'medium'});
+                }}>Reset</button>
+                <button type="button" className="dk-menu-word" disabled={!dirty || !onDiscard} onClick={() => {
+                  if (window.confirm('Discard every change since you opened Settings? This closes Settings and puts everything back.')) onDiscard?.();
+                }}>Discard</button>
+                {dirty && <em className="dk-set-unsaved">unsaved changes</em>}
+                <button type="button" className="dk-qadv dk-set-apply" onClick={onApply ?? onClose}>APPLY ▸</button>
+              </div>
+            </section>
+          </>
+        ) : (
         <div className={cn("p-3 rounded-2xl border backdrop-blur-md mb-4 flex justify-center", colors.panelBg, colors.panelBorder)}>
           <div role="tablist" aria-label="Settings sections" className="flex gap-1.5 overflow-x-auto scrollbar-hide">
           {(["appearance", "profiles", "data"] as const).map((tab) => (
@@ -588,53 +684,97 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
           ))}
           </div>
         </div>
+        )}
 
         {/* No inner scroll container — AppShell already provides the
             scrollable body, so tabs scroll with content the way Agent /
             Agent / Status do, instead of being pinned. */}
-        <div className="space-y-8">
+        <div className={deskOn ? "dk-set-stack" : "space-y-8"}>
           {syncError && <div data-theme-editor="" role="alert" className={cn('flex flex-wrap items-center gap-2 rounded-xl border p-3', colors.panelBorder)}>
             <p className="min-w-0 flex-1 text-xs text-amber-400">{syncError}</p>
             <button type="button" disabled={settingsSaving} onClick={() => void onRetrySync()} className={cn('rounded-lg border px-3 py-2 text-xs disabled:opacity-40', colors.panelBorder, colors.textMain)}>{settingsSaving ? 'Saving…' : 'Retry sync'}</button>
           </div>}
           {activeTab === "appearance" && (
             <>
-              <div className="flex justify-end" data-theme-editor="">
+              <div className={deskOn ? "hidden" : "flex justify-end"} data-theme-editor="">
                 <button type="button" className={cn('rounded-xl border px-3 py-2 text-xs',colors.panelBorder,colors.textMain)} onClick={()=>{
                   if (!window.confirm('Reset appearance to factory defaults? Fonts, images, saved looks, chats and account settings stay safe. Use Apply Settings to save or Discard to undo.')) return;
                   onDraftThemeReplace({mode:'dark',id:'cobalt'});
                   onSettingsChange({fontFamily:'font-sans',fontSize:'medium'});
                 }}>Reset appearance</button>
               </div>
-              <AppearancePreview theme={displayTheme} companions={companions} section={previewSection} userAvatar={shownAvatar} userRing={appSettings.userAvatarColor} onNavigate={openAppearanceGroup} />
+              {deskOn ? (
+                <>
+                  <section className="dk-win dk-swin" data-slot="1">
+                    <div className="dk-bar" data-desk=""><span className="dk-bar-title">preview.png</span><span className="dk-apps-count">live</span><DeskDots /></div>
+                    <div className="dk-sbody">
+                      <DeskPreview companions={companions} userAvatar={shownAvatar} onNavigate={openAppearanceGroup} />
+                      <p className="dk-set-hint" data-desk="">Changes show here first. Nothing is saved until you press APPLY.</p>
+                    </div>
+                  </section>
+                  <section className="dk-win dk-swin" data-desk="" data-slot="2">
+                    <div className="dk-bar"><span className="dk-bar-title">appearance/</span><span className="dk-apps-count">{DESK_GROUPS.length} items</span><DeskDots /></div>
+                    <div className="dk-apps-grid">
+                      {DESK_GROUPS.map((g) => (
+                        <button key={g.id} type="button" className="dk-app" data-pinned={deskOpen === g.id ? 'true' : undefined} aria-pressed={deskOpen === g.id} onClick={() => setDeskOpen(deskOpen === g.id ? null : g.id)}>
+                          <i aria-hidden><g.Icon size={23} /></i>
+                          <span className="dk-app-name">{g.label}{g.fresh && <b className="dk-app-new">new</b>}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="dk-apps-foot dk-q-foot"><span>tap an icon to open it below</span><span>Virelle v3.2.5</span></div>
+                  </section>
+                </>
+              ) : appearancePreview}
               <SettingsGroup id="saved-looks" title="Saved looks" summary="Choose or save a look" colors={colors}>
-                <ClosetCard theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} allowImport={!!appSettings.allowLookImport} onAllowImport={(allowLookImport) => onSettingsChange({allowLookImport})} />
-                <AssetCloset colors={colors} />
-                <details><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Earlier saved looks & theme files</summary>
+                <ClosetCard theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} allowImport={!!appSettings.allowLookImport} onAllowImport={(allowLookImport) => onSettingsChange({allowLookImport})} desk={!!deskOn} />
+                {!deskOn && <AssetCloset colors={colors} />}
+                <details hidden={!!deskOn}><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Earlier saved looks & theme files</summary>
                   <EarlierLooks theme={theme} presets={appSettings.themePresets || []} onPresetsChange={onPresetsSave} validatePresets={validatePresets} onLoad={onDraftThemeReplace} colors={colors} />
                 </details>
               </SettingsGroup>
+              <SettingsGroup id="desktop-look" title="Desktop look" summary="Retro windows everywhere, your palette, shuffle" defaultOpen customized={Boolean(theme.desktopLook?.on)} colors={colors}>
+                <DesktopLookCard theme={theme} onThemeChange={onThemeChange} colors={colors} desk={!!deskOn} />
+                {!deskOn && <p className={cn("text-xs", colors.textMuted)}>This is the house's look. Your fonts, corner roundness, bubble layout, avatar and saved looks all apply to it.</p>}
+              </SettingsGroup>
+              <SettingsGroup id="desk-colors" hidden={!deskOn} title="Colors" summary="A color per job, locks and night mode" customized={Boolean(theme.desktopLook?.pins || theme.desktopLook?.night)} colors={colors}>
+                <DeskColorsCard theme={theme} onThemeChange={onThemeChange} />
+              </SettingsGroup>
+              <SettingsGroup id="desk-windows" hidden={!deskOn} title="Windows" summary="Outline, shadow, corners, title buttons and paper" customized={Boolean(theme.desktopLook?.corners !== undefined || theme.desktopLook?.shadowSide || theme.desktopLook?.dots || theme.desktopLook?.texture)} colors={colors}>
+                <DeskWindowsCard theme={theme} onThemeChange={onThemeChange} />
+              </SettingsGroup>
+              <SettingsGroup id="desk-paper" hidden={!deskOn} title="Desk" summary="The pattern behind every window, its color fade, or your own picture" customized={Boolean(theme.desktopLook?.desk)} colors={colors}>
+                <DeskDeskCard theme={theme} onThemeChange={onThemeChange} />
+              </SettingsGroup>
+              <SettingsGroup id="desk-icons" hidden={!deskOn} title="Icons" summary="App sticker colors and shape, taskbar names and clock" customized={Boolean(theme.desktopLook?.icons)} colors={colors}>
+                <DeskIconsCard theme={theme} onThemeChange={onThemeChange} />
+              </SettingsGroup>
+              <SettingsGroup id="desk-sparkle" hidden={!deskOn} title="Sparkle" summary="Title stars, how buttons press, quest fireworks" customized={Boolean(theme.desktopLook?.sparkle)} colors={colors}>
+                <DeskSparkleCard theme={theme} onThemeChange={onThemeChange} />
+              </SettingsGroup>
               <SettingsGroup id="fonts" title="Fonts & text" summary="Typefaces, sizing and text details" customized={hasKeys(theme.type) || hasKeys(appearance?.typography) || Boolean(theme.textOverride)} colors={colors}>
+                {deskOn ? <DeskFontsCard theme={theme} legacySystemFont={appSettings.fontFamily} onThemeChange={onThemeChange} /> : <>
                 <TypeCard theme={theme} legacySystemFont={appSettings.fontFamily} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} />
                 <details><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Text styling</summary><div className="pt-4"><AppearanceDetails category="type" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} /></div></details>
+                </>}
               </SettingsGroup>
-              <SettingsGroup id="surfaces" title="Cards & glass" summary="Transparency, layers and controls" customized={hasKeys(theme.glass) || hasKeys(appearance?.cards) || hasKeys(appearance?.sectionOverrides)} colors={colors}>
+              <SettingsGroup id="surfaces" hidden={Boolean(theme.desktopLook?.on)} title="Cards & glass" summary="Transparency, layers and controls" customized={hasKeys(theme.glass) || hasKeys(appearance?.cards) || hasKeys(appearance?.sectionOverrides)} colors={colors}>
                 <GlassCard theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} roundness={themeRadiusPx(activeTheme.radius)} />
                 <AppearanceDetails category="surfaces" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
               </SettingsGroup>
               <SettingsGroup id="bubbles" title="Chat bubbles" summary="Your messages and each companion’s" customized={hasKeys(appearance?.chat)} colors={colors}>
-                <AppearanceDetails category="bubbles" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
+                {deskOn ? <DeskChatCard theme={theme} onThemeChange={onThemeChange} speakers={companions} /> : <AppearanceDetails category="bubbles" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />}
               </SettingsGroup>
-              <SettingsGroup id="wallpaper-details" title="Wallpaper & motion" summary="Moving backgrounds, image styling and animations" customized={Boolean(theme.wallpaper || theme.wallpapers?.length || theme.movingWallpaper) || hasKeys(appearance?.wallpaper) || hasKeys(appearance?.motion)} colors={colors}>
+              <SettingsGroup id="wallpaper-details" hidden={Boolean(theme.desktopLook?.on)} title="Wallpaper & motion" summary="Moving backgrounds, image styling and animations" customized={Boolean(theme.wallpaper || theme.wallpapers?.length || theme.movingWallpaper) || hasKeys(appearance?.wallpaper) || hasKeys(appearance?.motion)} colors={colors}>
                 <MovingWallpaperRow theme={theme} onThemeChange={onThemeChange} colors={colors} accent={colors.accent} />
                 <AppearanceDetails category="wallpaper" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
                 <details><summary className={cn("cursor-pointer text-xs", colors.textMuted)}>Motion & accessibility</summary><div className="pt-4"><AppearanceDetails category="motion" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} /></div></details>
               </SettingsGroup>
-              <SettingsGroup id="small-details" title="Icons & details" summary="Icons, dividers and highlights" customized={hasKeys(appearance?.controls) || hasKeys(appearance?.details)} colors={colors}>
+              <SettingsGroup id="small-details" hidden={Boolean(theme.desktopLook?.on)} title="Icons & details" summary="Icons, dividers and highlights" customized={hasKeys(appearance?.controls) || hasKeys(appearance?.details)} colors={colors}>
                 <AppearanceDetails category="details" theme={theme} colors={colors} companions={companions} onThemeChange={onThemeChange} />
               </SettingsGroup>
 
-              <SettingsGroup id="foundation" title="Theme foundation" summary="Light or dark, palette, accent and atmosphere" customized={theme.id !== "cobalt" || theme.mode !== "dark" || Boolean(theme.skin && theme.skin !== "none") || Boolean(theme.accentOverride || theme.accentPalette || theme.fx)} colors={colors}>
+              <SettingsGroup id="foundation" hidden={Boolean(theme.desktopLook?.on)} title="Theme foundation" summary="Light or dark, palette, accent and atmosphere" customized={theme.id !== "cobalt" || theme.mode !== "dark" || Boolean(theme.skin && theme.skin !== "none") || Boolean(theme.accentOverride || theme.accentPalette || theme.fx)} colors={colors}>
               {/* Appearance Mode */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <div className="grid grid-cols-2 gap-4">
@@ -811,7 +951,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
 
               </SettingsGroup>
 
-              <SettingsGroup id="personal" title="Personal colors & avatar" summary="Your avatar, palette builder and note colors" customized={Boolean(shownAvatar || appSettings.userAvatarColor || theme.customColors || theme.stickyNoteColors)} colors={colors}>
+              <SettingsGroup id="personal" hidden={Boolean(deskOn)} title="Personal colors & avatar" summary="Your avatar, palette builder and note colors" customized={Boolean(shownAvatar || appSettings.userAvatarColor || theme.customColors || theme.stickyNoteColors)} colors={colors}>
               {/* Your Avatar — the owner's bubble face + ring color, the
                   user-side counterpart of the companion voice avatars */}
               <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
@@ -1169,7 +1309,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
 
               </SettingsGroup>
 
-              <SettingsGroup id="branding" title="App identity" summary="Logo, names and send button" customized={Boolean(appSettings.appLogo || appSettings.osName || appSettings.groupChatName || appSettings.sendIconId)} colors={colors}>
+              <SettingsGroup id="branding" hidden={Boolean(deskOn)} title="App identity" summary="Logo, names and send button" customized={Boolean(appSettings.appLogo || appSettings.osName || appSettings.groupChatName || appSettings.sendIconId)} colors={colors}>
               {/* App Identity */}
                   <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                     <h3 className={cn("micro-label", colors.accentText)}>
@@ -1221,7 +1361,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                               "bytelight-field w-full rounded-xl px-3 py-2 focus:outline-none text-lg italic tracking-tight mb-1",
                               colors.textMain,
                             )}
-                            placeholder="e.g. Bytelight OS"
+                            placeholder="e.g. Virelle OS"
                           />
                           <p
                             className={cn(
@@ -1269,7 +1409,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                             "bytelight-field w-full rounded-xl px-3 py-2 focus:outline-none text-sm",
                             colors.textMain,
                           )}
-                          placeholder="Bytelight"
+                          placeholder="Virelle"
                         />
                         <p
                           className={cn(
@@ -1337,8 +1477,9 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
               </SettingsGroup>
 
               <SettingsGroup id="screens" title="Wallpaper, lock & Home" summary="Atmosphere, lock screen, widgets and dock" customized={Boolean(theme.wallpaper || theme.wallpapers?.length || theme.lockScreenWallpaper || theme.homeWidgets || appSettings.dockAppIds)} colors={colors}>
+              {deskOn && <DeskTaskbarCard dockAppIds={appSettings.dockAppIds} onChange={(dockAppIds) => onSettingsChange({ dockAppIds })} />}
               {/* Wallpaper */}
-              <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+              <section hidden={!!deskOn} className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <div className="flex items-center justify-between">
                   <h3 className={cn("micro-label", colors.accentText)}>
                     Atmosphere
@@ -1498,295 +1639,12 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                 </div>
               </section>
 
-              {/* Lock screen (ported from Aerie's Settings > Lock screen pane). */}
-              {(() => {
-                const face = lockFaceOf(theme.lockFace);
-                const position = lockPositionOf(theme.lockClockPosition);
-                const size = lockSizeOf(theme.lockClockSize);
-                const wallpaper = theme.lockScreenWallpaper || theme.wallpaper;
-                // Set once this face's clock, or the weather, has been dragged
-                // somewhere by hand.
-                const movedAt = lockClockAtOf(theme.lockClockAt, face);
-                const weatherMoved = lockWeatherAtOf(theme.lockWeatherAt);
-                // What has been tucked away; its chip brings it back.
-                const hidden = lockHiddenOf(theme.lockHidden);
-                const chip = (on: boolean) => cn(
-                  "flex items-center justify-center px-3 py-2.5 rounded-2xl border text-[11px] font-bold uppercase tracking-widest transition-all duration-300",
-                  on ? "border-transparent" : `${colors.panelBg} ${colors.panelBorder} ${colors.accentText} hover:opacity-80`,
-                );
-                const chipStyle = (on: boolean) => on ? { background: colors.accent, color: 'var(--bytelight-on-accent)' } : undefined;
-                const FACES: { id: LockFace; label: string; hint: string }[] = [
-                  { id: "stacked", label: "Stacked", hint: "Hour over minute, big" },
-                  { id: "dateline", label: "Dateline", hint: "Your picture up top, time along the bottom" },
-                  { id: "classic", label: "Classic", hint: "Today's clock, moved and sized your way" },
-                ];
-                return (<>
-                  <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                    <h3 className={cn("micro-label", colors.accentText)}>Lock screen</h3>
-                    {/* Its own picture, which falls back to the home wallpaper when unset. */}
-                    <div className="flex gap-6 items-center">
-                      <div
-                        className={cn(
-                          "w-24 h-32 shrink-0 rounded-[24px] border-2 border-dashed flex items-center justify-center overflow-hidden relative group transition-all duration-500",
-                          colors.panelBg,
-                          colors.panelBorder,
-                          "hover:border-opacity-50",
-                        )}
-                      >
-                        <label className="absolute inset-0 cursor-pointer z-10">
-                          <input
-                            type="file"
-                            onChange={(e) => handleImageUpload(e, "lockscreen")}
-                            className="hidden"
-                            accept="image/*"
-                          />
-                        </label>
-                        {theme.lockScreenWallpaper ? (
-                          <>
-                            <img
-                              src={theme.lockScreenWallpaper}
-                              className="w-full h-full object-cover opacity-60"
-                              alt="Lock Screen Wallpaper"
-                            />
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <Upload size={24} className="text-white" />
-                            </div>
-                          </>
-                        ) : (
-                          <ImageIcon
-                            size={28}
-                            className={colors.textMuted}
-                            strokeWidth={1.5}
-                          />
-                        )}
-                      </div>
-                      <div className="flex-1 space-y-3">
-                        <p
-                          className={cn(
-                            "text-xs leading-relaxed font-medium text-left",
-                            colors.textMuted,
-                          )}
-                        >
-                          Lock Screen Background
-                        </p>
-                        {theme.lockScreenWallpaper && (
-                          <button
-                            onClick={() =>
-                              onThemeChange({ lockScreenWallpaper: undefined })
-                            }
-                            className="text-[10px] font-bold uppercase tracking-widest transition-colors opacity-80 hover:opacity-100"
-                            style={{ color: colors.accent }}
-                          >
-                            Reset Lock Screen
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </section>
-                  <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                    <h3 className={cn("micro-label", colors.accentText)}>Clock face</h3>
-                    <div className="grid grid-cols-3 gap-3">
-                      {FACES.map((f) => (
-                        <button
-                          key={f.id}
-                          onClick={() => onThemeChange({ lockFace: f.id })}
-                          className="flex flex-col items-center gap-2 text-center"
-                          aria-pressed={face === f.id}
-                        >
-                          <span
-                            className="rounded-[18px] p-[3px]"
-                            style={{ background: face === f.id ? colors.accent : 'transparent' }}
-                          >
-                            <LockPreview face={f.id} position={position} size={size} wallpaper={wallpaper} width={88} at={lockClockAtOf(theme.lockClockAt, f.id)} />
-                          </span>
-                          <span className={chip(face === f.id)} style={chipStyle(face === f.id)}>{f.label}</span>
-                          <span className={cn("text-[10px] leading-snug", colors.textMuted)}>{f.hint}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                  {/* Holding the clock or the weather on the lock screen moves it,
-                      so every face takes a size instead of a Top / Middle / Low
-                      row. Each face keeps its own spot. */}
-                  <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                    <h3 className={cn("micro-label", colors.accentText)}>Size</h3>
-                    <div className="grid grid-cols-3 gap-2">
-                      {([["s", "Small"], ["m", "Medium"], ["l", "Large"]] as [LockSize, string][]).map(([id, label]) => (
-                        <button key={id} onClick={() => onThemeChange({ lockClockSize: id })} className={chip(size === id)} style={chipStyle(size === id)}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    <h3 className={cn("micro-label pt-1", colors.accentText)}>On the lock screen</h3>
-                    <p className={cn("text-[10px] leading-relaxed", colors.textMuted)}>
-                      Hold the clock or the weather until it lifts, drag it anywhere, and let go. Drag it up to the top to hide it, and tap it here to show it again. Each face remembers where its clock sits; Clock home and Weather home send them back to where they started.
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {([["clock", "Clock"], ["weather", "Weather"]] as [LockPiece, string][]).map(([piece, label]) => {
-                        const on = !hidden.has(piece);
-                        return (
-                          <button
-                            key={piece}
-                            onClick={() => onThemeChange({ lockHidden: withHidden(theme.lockHidden, piece, on) })}
-                            className={chip(on)}
-                            style={chipStyle(on)}
-                            aria-pressed={on}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {(movedAt || weatherMoved) && (
-                      <div className="grid grid-cols-2 gap-2">
-                        {movedAt && (
-                          <button onClick={() => onThemeChange({ lockClockAt: withClockAt(theme.lockClockAt, face, null) })} className={chip(false)}>
-                            Clock home
-                          </button>
-                        )}
-                        {weatherMoved && (
-                          <button onClick={() => onThemeChange({ lockWeatherAt: undefined })} className={chip(false)}>
-                            Weather home
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </section>
-                  {(() => {
-                    const corners = lockShortcutsOf(theme.lockShortcuts);
-                    const current = corners[lockCorner];
-                    const setCorner = (id: string | null) => {
-                      const next: [string | null, string | null] = [corners[0], corners[1]];
-                      next[lockCorner] = id;
-                      onThemeChange({ lockShortcuts: next });
-                    };
-                    return (
-                      <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                        <h3 className={cn("micro-label", colors.accentText)}>Shortcuts</h3>
-                        <p className={cn("text-[10px] leading-relaxed", colors.textMuted)}>
-                          Two circles in the bottom corners of the lock screen. Each one opens its app straight away.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          {([[0, "Left corner"], [1, "Right corner"]] as [0 | 1, string][]).map(([c, label]) => (
-                            <button key={label} onClick={() => setLockCorner(c)} className={chip(lockCorner === c)} style={chipStyle(lockCorner === c)}>
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            onClick={() => setCorner(null)}
-                            className={cn('flex items-center gap-2 px-3 py-2 rounded-xl border text-xs text-left', colors.panelBorder, colors.textMain)}
-                            style={current === null ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
-                          >
-                            <span className="flex-1 truncate">Nothing there</span>
-                          </button>
-                          {[...APPS].filter((a) => a.id !== 'settings').sort((a, b) => a.name.localeCompare(b.name)).map((app) => (
-                            <button
-                              key={`lock-corner-${app.id}`}
-                              onClick={() => setCorner(app.id)}
-                              className={cn('flex items-center gap-2 px-3 py-2 rounded-xl border text-xs text-left', colors.panelBorder, colors.textMain)}
-                              style={current === app.id ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
-                            >
-                              <app.icon size={14} />
-                              <span className="flex-1 truncate">{app.name}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </section>
-                    );
-                  })()}
-                  <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                    <h3 className={cn("micro-label", colors.accentText)}>Who's written you</h3>
-                    <p className={cn("text-[10px] leading-relaxed", colors.textMuted)}>
-                      A card on the lock screen when there's something new. Names keeps the words off it, for when your phone is face up at work.
-                    </p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {([["names", "Names"], ["first-line", "First line"], ["nothing", "Nothing"]] as [LockShow, string][]).map(([id, label]) => (
-                        <button key={id} onClick={() => onThemeChange({ lockShow: id })} className={chip(lockShowOf(theme.lockShow) === id)} style={chipStyle(lockShowOf(theme.lockShow) === id)}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                  <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                    <h3 className={cn("micro-label", colors.accentText)}>Spotify</h3>
-                    <p className={cn("text-[10px] leading-relaxed", colors.textMuted)}>
-                      A card on the lock screen while a song is playing or paused: its cover, the song and the artist, with previous, play or pause, and next. Tap the cover to open Spotify.
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {([[true, "On"], [false, "Off"]] as [boolean, string][]).map(([on, label]) => (
-                        <button key={label} onClick={() => onThemeChange({ lockSpotify: on })} className={chip(lockSpotifyOf(theme.lockSpotify) === on)} style={chipStyle(lockSpotifyOf(theme.lockSpotify) === on)} aria-pressed={lockSpotifyOf(theme.lockSpotify) === on}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                  {/* One look for every card on the lock screen. */}
-                  <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                    <h3 className={cn("micro-label", colors.accentText)}>Cards</h3>
-                    <p className={cn("text-[10px] leading-relaxed", colors.textMuted)}>
-                      How the message, note and Spotify cards look on the lock screen. Light suits a light wallpaper, with dark words on it. Auto looks at your wallpaper behind the cards and picks.
-                    </p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {([["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]] as [LockCardChoice, string][]).map(([id, label]) => (
-                        <button key={id} onClick={() => onThemeChange({ lockCards: id })} className={chip(lockCardsOf(theme.lockCards) === id)} style={chipStyle(lockCardsOf(theme.lockCards) === id)} aria-pressed={lockCardsOf(theme.lockCards) === id}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                </>);
-              })()}
+              {/* Lock screen retired 2026-12-06 (her call). Backup: /root/backups/lockscreen-retire-20261206. */}
 
-              {/* Home widgets. A long press on the home screen
-                  opens the same choices. */}
-              <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
-                <h3 className={cn("micro-label", colors.accentText)}>Widgets</h3>
-                <p className={cn("text-[10px] leading-relaxed", colors.textMuted)}>
-                  They sit low on your home screen so your wallpaper keeps the top. Holding an empty spot on the home screen opens these too, and holding a widget lets you put it anywhere on the grid.
-                </p>
-                <div className="space-y-2">
-                  {HOME_WIDGETS.map((w) => {
-                    const on = homeWidgetsOf(theme.homeWidgets).includes(w.id);
-                    return (
-                      <button
-                        key={`widget-${w.id}`}
-                        onClick={() => onThemeChange({ homeWidgets: toggleWidget(homeWidgetsOf(theme.homeWidgets), w.id) })}
-                        className={cn('flex w-full items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left', colors.panelBorder, colors.textMain)}
-                        style={on ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
-                      >
-                        <span className="flex flex-col">
-                          <span className="text-xs font-bold">{w.label}</span>
-                          <span className="text-[10px] opacity-75">{w.hint}</span>
-                        </span>
-                        <span className="text-[10px] font-bold tracking-widest">{w.cols}×{w.rows}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    onClick={() => onThemeChange({ homeQuietLine: !theme.homeQuietLine })}
-                    className={cn('flex w-full items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left', colors.panelBorder, colors.textMain)}
-                    style={theme.homeQuietLine ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
-                  >
-                    <span className="flex flex-col">
-                      <span className="text-xs font-bold">Quiet line</span>
-                      <span className="text-[10px] opacity-75">One line of the latest reply, riding on the dock</span>
-                    </span>
-                  </button>
-                  {theme.homeWidgetSpots && Object.keys(theme.homeWidgetSpots).length > 0 && (
-                    <button
-                      onClick={() => onThemeChange({ homeWidgetSpots: undefined })}
-                      className={cn('flex w-full items-center justify-center px-3 py-2.5 rounded-xl border text-[11px] font-bold uppercase tracking-widest', colors.panelBorder, colors.accentText)}
-                    >
-                      Put the widgets back
-                    </button>
-                  )}
-                </div>
-              </section>
+              {/* Home widgets retired 2026-12-06: Home is one authored page now (VirelleHome). */}
 
               {/* Dock apps */}
-              <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+              <section hidden={!!deskOn} className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <h3 className={cn("micro-label", colors.accentText)}>
                   Home dock
                 </h3>
@@ -1826,8 +1684,8 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
               </section>
               </SettingsGroup>
 
-              {/* Apply Settings stays outside every collapsed group. */}
-              <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+              {/* Apply Settings stays outside every collapsed group. (The control panel keeps Apply at the top.) */}
+              <section className={cn("space-y-3 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder, deskOn && "hidden")}>
                 <div className="flex flex-col items-center gap-3">
                   <button
                     onClick={onApply ?? onClose}
@@ -1845,7 +1703,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                       colors.textMuted,
                     )}
                   >
-                    Bytelight v3.2.5
+                    Virelle v3.2.5
                   </div>
                 </div>
               </section>
@@ -1854,15 +1712,21 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
 
 
 
-          {activeTab === "profiles" && (
+          {activeTab === "profiles" && (deskOn ? (
+            <section className="dk-win dk-swin" data-slot="3">
+              <div className="dk-bar" data-desk=""><span className="dk-bar-title">profiles.cfg</span><DeskDots /></div>
+              <div className="dk-sbody"><ProfilesPanel themeConfig={activeTheme} themeMode={theme.mode} /></div>
+            </section>
+          ) : (
             <ProfilesPanel themeConfig={activeTheme} themeMode={theme.mode} />
-          )}
+          ))}
 
           {activeTab === "data" && (
-            <>
+            <div className={deskOn ? "dk-data" : "contents"} data-desk={deskOn ? "" : undefined}>
+              <div className="contents">
               {/* Backend & Worker URLs */}
               {Capacitor.isNativePlatform() ? (
-              <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+              <section className={deskOn ? "dk-win dk-bwin dk-oldform dk-data-native" : cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
                 <h3 className={cn("micro-label", colors.accentText)}>
                   Notifications
                 </h3>
@@ -1919,10 +1783,12 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                   new build meant typing the URL by hand. Stays silent unless
                   the native layer actually moved. */}
               <AppUpdate themeConfig={activeTheme} themeMode={theme.mode} />
-            </>
+              </div>
+            </div>
           )}
         </div>
       </div>
-    </AppShell>
+      </DeskSettingsContext.Provider>
+    </SettingsShell>
   );
 };

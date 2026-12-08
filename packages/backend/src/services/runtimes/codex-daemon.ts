@@ -2,7 +2,7 @@
  * InteractiveCodexRuntime — warm ChatGPT/Codex lane on the Codex app-server
  * daemon. The subscription-billed counterpart to the claude-cli lane.
  *
- * Unlike byte-light's stateless CodexRuntime (pi-ai `openai-codex-responses`,
+ * Unlike Virelle's stateless CodexRuntime (pi-ai `openai-codex-responses`,
  * the June API door), this connects to the local Codex daemon via WebSocket
  * over a Unix socket and maintains persistent, daemon-resident threads. The
  * daemon manages its own auth (`~/.codex/auth.json` — the CLI-login door),
@@ -13,12 +13,12 @@
  *
  * Ported whole from the reference implementation fork codex-daemon.ts. The
  * WebSocket connection class is verbatim; the runtime class shell was
- * REWRITTEN onto byte-light's `AgentRuntime` contract (id/providerId,
- * `AgentTurnInput`, byte-light's `AgentRuntimeEvent` union with
+ * REWRITTEN onto Virelle's `AgentRuntime` contract (id/providerId,
+ * `AgentTurnInput`, Virelle's `AgentRuntimeEvent` union with
  * `start`/`session`/`text_delta`/`done{finishReason}`/`error{recoverable}`),
  * mirroring the claude-cli lane in `../heartbeat/runtime.ts`. The upstream (reference implementation) daemon
  * implemented its own `AgentRuntime` shape (name/capabilities/RuntimeTurnInput
- * and `done{finishReason:'complete'}`), which is not byte-light's interface.
+ * and `done{finishReason:'complete'}`), which is not Virelle's interface.
  * Every interface adaptation is commented inline with `BYTE-LIGHT ADAPTATION`.
  * Identity references scrubbed per H2 preflight §5.
  */
@@ -137,10 +137,10 @@ function cleanupOldTempImages(): void {
 }
 
 /**
- * Write a byte-light `NormalizedImage` to a temp file, returning the path.
+ * Write a Virelle `NormalizedImage` to a temp file, returning the path.
  *
  * BYTE-LIGHT ADAPTATION: The upstream helper read pi-ai/Anthropic-shaped image
- * blocks (`block.source.data` / `block.source.media_type`). byte-light's
+ * blocks (`block.source.data` / `block.source.media_type`). Virelle's
  * `NormalizedImage` carries `{ base64, mimeType }` (no `data:` prefix); mirror
  * the claude-cli lane's `writeImages` shape translation — the only delta.
  */
@@ -470,7 +470,7 @@ export const CODEX_CLI_CAPABILITIES = {
 } as const;
 
 /**
- * Test seam (byte-light convention — mirrors `__TEST_PROVIDERS__` /
+ * Test seam (Virelle convention — mirrors `__TEST_PROVIDERS__` /
  * `_resetForTests` in codex.ts). Production never sets these; when unset
  * the runtime uses the real `CodexDaemonConnection` + `codexSupervisor`.
  */
@@ -508,8 +508,8 @@ export interface CodexDaemonRuntimeOptions {
   toolProgressIntervalMs?: number;
   // BYTE-LIGHT ADAPTATION (was the fork's identity-prefixed thread-id field — upstream codex-daemon.ts:354-355):
   // renamed to the identity-neutral `historyThreadId` per H2 preflight §5. It
-  // names the byte-light-side thread whose history the recovery path loads.
-  /** byte-light thread ID for loading history on recovery */
+  // names the Virelle-side thread whose history the recovery path loads.
+  /** Virelle thread ID for loading history on recovery */
   historyThreadId?: string;
   /** Load message history for recovery (called when stale thread detected) */
   loadHistory?: (threadId: string, limit: number) => Promise<Array<{ role: 'user' | 'assistant'; content: string }>>;
@@ -553,9 +553,9 @@ export function buildCodexRecoveryHistory(
 //
 // Adapted from the reference implementation reference behavior (private repo, commits
 // ad2081a "live Codex activity" / 1ec7604 "warm parity + tool progress +
-// rate-limit behavior") re-expressed onto byte-light's own
+// rate-limit behavior") re-expressed onto Virelle's own
 // `AgentRuntimeEvent` union — field names and event vocabulary here are
-// byte-light's (types.ts), not reference implementation's. The daemon's item/* lifecycle
+// Virelle's (types.ts), not reference implementation's. The daemon's item/* lifecycle
 // notifications become normalized tool/thinking/diagnostic events; the
 // final answer stays buffered-and-exactly-once (agentMessage items are
 // deliberately NOT surfaced live so the companion bubble can never
@@ -569,7 +569,7 @@ interface OpenToolState {
 }
 
 /**
- * Describe a daemon item as a byte-light tool surface, or null for item
+ * Describe a daemon item as a Virelle tool surface, or null for item
  * types that aren't tool-shaped (agentMessage, reasoning, unknown).
  * Field access is defensive throughout — daemon payload shapes vary
  * across Codex versions and we normalize best-effort.
@@ -690,7 +690,7 @@ function stripThoughtMarker(text: string): string {
 }
 
 /**
- * Normalize one daemon notification into zero-or-more byte-light runtime
+ * Normalize one daemon notification into zero-or-more Virelle runtime
  * events, updating open-tool bookkeeping as a side effect. Terminal
  * outcomes (turn/failed, turn completion) are NOT produced here — the
  * poll loop owns terminal emission so done/error stay exactly-once.
@@ -768,7 +768,7 @@ function normalizeDaemonNotification(
   const rl = params?.rateLimits;
   if (rl) {
     // PORT ADAPTATION (reference implementation usage meter): reference implementation scans Codex transcript
-    // files at read time. byte-light already has this live signal in hand,
+    // files at read time. Virelle already has this live signal in hand,
     // so persist every routine update before applying warning thresholds.
     // DB initialization is outside this parser's lifecycle in unit tests;
     // persistence failure must never break a running model turn.
@@ -798,7 +798,7 @@ function normalizeDaemonNotification(
       statusRaw === 'rejected' || statusRaw === 'limited' || statusRaw === 'blocked';
     // The Codex brake (codex-breaker.ts, Aerie): a genuine limit holds every
     // Codex request until the reset Codex named. Aerie reads
-    // `rateLimitReachedType`; byte-light also takes its own exhausted /
+    // `rateLimitReachedType`; Virelle also takes its own exhausted /
     // limit-status signals above, never the routine `resetsAt` telemetry alone.
     const reachedType = typeof rl.rateLimitReachedType === 'string' ? rl.rateLimitReachedType : '';
     if (reachedType || isExhausted || hasLimitStatus) {
@@ -833,7 +833,7 @@ function normalizeDaemonNotification(
   return events;
 }
 
-/** Which byte-light thread the live codex turn serves — read by the
+/** Which Virelle thread the live codex turn serves — read by the
  *  /mcp/belt route to bind belt tools (voice notes, images, history search)
  *  to the right thread. One warm daemon means at most one live codex turn,
  *  which is the constraint that makes a module-level slot safe here where
@@ -843,7 +843,7 @@ export function codexActiveBeltThread(): string | null { return activeBeltThread
 
 export class InteractiveCodexRuntime implements AgentRuntime {
   // BYTE-LIGHT ADAPTATION: The upstream runtime declared `readonly name = 'codex-daemon'`
-  // + a `capabilities` object of its own shape. byte-light's `AgentRuntime` requires
+  // + a `capabilities` object of its own shape. Virelle's `AgentRuntime` requires
   // `id: RuntimeId` + `providerId: ProviderId`. Provider 'codex-cli' maps here
   // via providerToRuntime (model-manifest.ts).
   readonly id: RuntimeId = 'codex-cli';
@@ -851,7 +851,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
 
   private connection: CodexDaemonConnectionLike | null = null;
   private threadId: string | null = null;
-  /** byte-light thread currently bound to `threadId`. The production runtime is
+  /** Virelle thread currently bound to `threadId`. The production runtime is
    *  a singleton, so this fence prevents one named room from inheriting the
    *  daemon conversation that belonged to another. */
   private boundThreadId: string | null = null;
@@ -868,7 +868,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
   /** Set when a guest's turn reached for a tool; the turn is interrupted and
    *  ends unanswered (see GUEST_SANDBOX_POLICY). Reset every turn. */
   private guestRefusal: string | null = null;
-  /** Per byte-light thread: the newest row this lane last READ there (see
+  /** Per Virelle thread: the newest row this lane last READ there (see
    *  nextOtherLaneMark). Bounds the other-lane net. In memory only, like the
    *  Claude lane's: after a restart the net is blind in a room until this
    *  lane's first turn there. */
@@ -886,7 +886,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
   }
 
   abort(): void {
-    // BYTE-LIGHT ADAPTATION: byte-light's `AgentRuntime.abort` returns void
+    // BYTE-LIGHT ADAPTATION: Virelle's `AgentRuntime.abort` returns void
     // (the upstream version returned boolean). Slice 2 (from reference implementation
     // 1ec7604): besides flipping the poll-loop flag, actively interrupt the
     // daemon-side turn so cancel stops the provider's work instead of just
@@ -939,7 +939,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
 
     // AgentService already resolves the provider-specific session sidecar and
     // supplies it as `input.sessionId`. Adopt that persisted daemon thread at
-    // the singleton boundary. On a byte-light thread switch, never keep using
+    // the singleton boundary. On a Virelle thread switch, never keep using
     // the previous room's daemon conversation: resume the new room's saved
     // session, or start fresh when it has none.
     if (!intentionalRecycle && this.boundThreadId !== input.thread.id) {
@@ -956,7 +956,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     // MCP tool calls from the codex CLI reach /mcp/belt as fresh HTTP
     // requests with no async context, so the belt cannot learn the thread
     // from AsyncLocalStorage the way in-process lanes do. Mark which
-    // byte-light thread the live codex turn serves (one warm daemon → one
+    // Virelle thread the live codex turn serves (one warm daemon → one
     // live turn); cleared in the dispatch finally below.
     activeBeltThread = input.thread.id;
     activeTurnAudience = input.audience ?? null;
@@ -965,7 +965,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     // interrupt target; rejoin adoption (turn/started below) re-fills it.
     this.activeTurnId = null;
 
-    // BYTE-LIGHT ADAPTATION: byte-light's runtime contract requires a `start`
+    // BYTE-LIGHT ADAPTATION: Virelle's runtime contract requires a `start`
     // event first (types.ts) — the upstream shape had no such event. Mirror the
     // claude-cli lane (heartbeat/runtime.ts:291).
     yield { type: 'start', runtimeId: this.id, modelRef: input.modelRef };
@@ -1017,7 +1017,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     // signal-only exactly as before (failures and tool executions get one
     // line; per-token deltas / item/updated chatter stay out of the logs).
     // On top of that, notifications relevant to THIS turn's daemon thread
-    // are normalized into byte-light runtime events and queued; the poll
+    // are normalized into Virelle runtime events and queued; the poll
     // loop below drains the queue between reads so activity surfaces live
     // while the final answer stays buffered-and-exactly-once.
     //
@@ -1027,7 +1027,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     // shared warm connection outlives each turn and must not leak queue
     // state across turns. `turnState.lastActivityAt` is the Slice 2 silence
     // clock the poll loop checks. Adapted from reference implementation ad2081a/788025b
-    // semantics onto byte-light's event contract.
+    // semantics onto Virelle's event contract.
     const activityQueue: AgentRuntimeEvent[] = [];
     const openTools = new Map<string, OpenToolState>();
     const turnState = { live: true, lastActivityAt: Date.now() };
@@ -1123,7 +1123,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     // (generator finally runs on .return()). The warm connection outlives
     // the turn; without this, a stale capture handler would keep growing
     // an orphaned queue off late daemon notifications (the 788025b leak
-    // shape, re-expressed for byte-light's single-handler connection).
+    // shape, re-expressed for Virelle's single-handler connection).
     // The other-lane mark (same rule as the Claude lane, other-lane-net.ts):
     // it moves to the newest row this turn read, only when the turn finished.
     const turnStartedIso = new Date().toISOString();
@@ -1191,8 +1191,8 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       try {
         const init = await connection.send('initialize', {
           // BYTE-LIGHT ADAPTATION (was the fork's identity clientInfo name — upstream codex-daemon.ts:453):
-          // scrubbed to 'byte-light' per H2 preflight §5.
-          clientInfo: { name: 'byte-light', version: '1.0.0' },
+          // scrubbed to 'Virelle' per H2 preflight §5.
+          clientInfo: { name: 'Virelle', version: '1.0.0' },
           capabilities: { experimentalApi: true, requestAttestation: false },
         });
 
@@ -1207,7 +1207,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       }
     }
 
-    // Build the system-prompt / base-instructions string from byte-light's
+    // Build the system-prompt / base-instructions string from Virelle's
     // RuntimeSystemPrompt union. The daemon takes plain base instructions;
     // both union arms carry the text we want (SDK-preset `append` or plain).
     const rawBaseInstructions =
@@ -1276,7 +1276,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       const threadParams: Record<string, unknown> = {
         // BYTE-LIGHT ADAPTATION (was the fork's identity-named session title — upstream codex-daemon.ts:473):
         // scrubbed per H2 preflight §5.
-        title: 'byte-light session',
+        title: 'Virelle session',
         cwd: agentCwd,
         baseInstructions: baseInstructionsToSend,
         developerInstructions: this.options.developerInstructions,
@@ -1302,7 +1302,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       console.log(`[CodexDaemon] New thread: ${this.threadId}`);
 
       if (this.threadId) {
-        // BYTE-LIGHT ADAPTATION: byte-light's session event is
+        // BYTE-LIGHT ADAPTATION: Virelle's session event is
         // `{ type: 'session', sessionId }` (the upstream event was the same shape here).
         yield { type: 'session', sessionId: this.threadId };
         if (intentionalRecycle) {
@@ -1321,7 +1321,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     }
 
     // Build input blocks — text + any images.
-    // BYTE-LIGHT ADAPTATION: byte-light delivers the latest user turn via
+    // BYTE-LIGHT ADAPTATION: Virelle delivers the latest user turn via
     // `input.messages` (the upstream passed `input.prompt`). Pull the newest user
     // message's text + images, mirroring the claude-cli lane.
     const userContent = extractLatestUserPrompt(input.messages);
@@ -1401,7 +1401,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       }
     }
 
-    // Convert byte-light `NormalizedImage`s to Codex app-server localImage
+    // Convert Virelle `NormalizedImage`s to Codex app-server localImage
     // inputs. We used to send images as data: URLs over the WebSocket control
     // socket, but larger base64 payloads can make the daemon close the
     // connection before turn/start returns. The CLI's own --image path flow
@@ -1447,7 +1447,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       // history belongs in its first user turn below, so later instruction
       // refreshes cannot erase the recovered transcript.
       const threadParams: Record<string, unknown> = {
-        title: 'byte-light session',
+        title: 'Virelle session',
         cwd: agentCwd,
         baseInstructions: baseInstructionsToSend,
         developerInstructions: this.options.developerInstructions,
@@ -1523,7 +1523,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       // terminal emission below.
       while (activityQueue.length) yield activityQueue.shift()!;
 
-      // BYTE-LIGHT ADAPTATION: wire byte-light's AbortSignal into the internal
+      // BYTE-LIGHT ADAPTATION: wire Virelle's AbortSignal into the internal
       // flag (the upstream loop only checked its own `aborted`). Same as claude-cli
       // lane — a message-edit retraction cancels the in-flight turn. Slice 2:
       // both cancel doors now also interrupt the daemon-side turn (abort()
@@ -1542,12 +1542,12 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       const now = Date.now();
       const hardExceeded = now - startTime > hardTimeout;
       if (hardExceeded || now - turnState.lastActivityAt > silenceTimeout) {
-        // BYTE-LIGHT ADAPTATION: byte-light's `done.finishReason` union has no
+        // BYTE-LIGHT ADAPTATION: Virelle's `done.finishReason` union has no
         // 'timeout' (the upstream used one). Surface an error + 'error' finishReason.
         // Continuity (reference implementation 17c86f3, re-sited): a timeout only means OUR
         // polling window closed — `this.threadId` is deliberately KEPT so
         // the next turn resumes the same daemon thread with its context.
-        // (byte-light's sidecar in agent.ts only ever writes sessions, so
+        // (Virelle's sidecar in agent.ts only ever writes sessions, so
         // preserving the runtime-held thread is the whole continuity story.)
         this.activeTurnId = null;
         yield {
@@ -1565,7 +1565,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
 
       // Synthesized tool_progress ticks — the daemon has no native
       // mid-tool progress ping, so long-running tools get an elapsed-time
-      // tick at most every `progressInterval` (drives byte-light's
+      // tick at most every `progressInterval` (drives Virelle's
       // tool-running indicator, same consumer as the Claude SDK lane).
       const tickNow = Date.now();
       for (const [toolId, tool] of openTools) {
@@ -1697,8 +1697,8 @@ export class InteractiveCodexRuntime implements AgentRuntime {
           }
         }
 
-        // BYTE-LIGHT ADAPTATION: byte-light's success finishReason is 'stop'
-        // (the upstream used 'complete', which is not in byte-light's union).
+        // BYTE-LIGHT ADAPTATION: Virelle's success finishReason is 'stop'
+        // (the upstream used 'complete', which is not in Virelle's union).
         this.activeTurnId = null;
         yield { type: 'done', finishReason: 'stop' };
         return;

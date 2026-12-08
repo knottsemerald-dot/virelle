@@ -86,7 +86,7 @@ router.get('/usage/message/:messageId', authMiddleware, (req, res) => {
 });
 
 // PORT ADAPTATION: reference implementation mounts these reads in its monolithic api.ts.
-// byte-light already has an authenticated usage concern router, so the URL
+// Virelle already has an authenticated usage concern router, so the URL
 // shapes are preserved while wiring them here.
 router.get('/usage/claude', authMiddleware, async (_req, res) => {
   try {

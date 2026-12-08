@@ -112,7 +112,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   const data = event.data?.json() ?? {};
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Bytelight', {
+    self.registration.showNotification(data.title || 'Virelle', {
       body: data.body || '',
       icon: `${base}/icons/icon-192.png`,
       badge: `${base}/icons/icon-192.png`,

@@ -12,7 +12,7 @@
  *   - supervisor / connect failures → single normalized error event
  *   - exactly one terminal event (done XOR error-without-done) per turn
  *
- * Test seam — byte-light convention (`__TEST_OVERRIDES__` + reset fn,
+ * Test seam — Virelle convention (`__TEST_OVERRIDES__` + reset fn,
  * mirroring codex.test.ts): the Unix-socket daemon connection and the
  * daemon supervisor are substituted with scripted fakes; no daemon
  * binary, socket, or subprocess is touched.

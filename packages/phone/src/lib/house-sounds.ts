@@ -47,25 +47,36 @@ function audio(): AudioContext | null {
 
 /**
  * Phones keep an audio engine asleep until the screen is touched. A sound asked
- * for before that (a bird that landed while the app was closed) waits for the
- * next touch, for a little while, then gives up quietly.
+ * for before that waits for the next touch. Most sounds give up quietly after a
+ * little while; a bird that landed while the app was closed waits for the first
+ * touch however long it takes (her friends' coos were lost to the old 20-second
+ * limit, 2026-12-08). iPhones count a finished tap, not a finger going down, as
+ * permission to play, so every kind of touch is listened for.
  */
-function whenAwake(c: AudioContext, play: () => void): void {
+const WAKE_EVENTS = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
+type Waker = Pick<Window, 'addEventListener' | 'removeEventListener' | 'setTimeout' | 'clearTimeout'>;
+export function whenAwake(c: AudioContext, play: () => void, patienceMs: number | null = 20_000, target: Waker = window): void {
   if (c.state === 'running') { play(); return; }
   let done = false;
-  const wake = () => { void c.resume().catch(() => undefined); };
+  let timer: number | undefined;
+  const wake = () => {
+    // resume() has to be called inside the touch itself, or the phone refuses.
+    let resumed: Promise<void>;
+    try { resumed = c.resume(); } catch { return; }
+    void resumed.then(() => { if (c.state === 'running') finish(true); }, () => undefined);
+  };
+  const changed = () => { if (c.state === 'running') finish(true); };
   const finish = (run: boolean) => {
     if (done) return;
     done = true;
     c.removeEventListener('statechange', changed);
-    window.removeEventListener('pointerdown', wake, true);
-    window.clearTimeout(timer);
+    WAKE_EVENTS.forEach((e) => target.removeEventListener(e, wake, true));
+    if (timer !== undefined) target.clearTimeout(timer);
     if (run) play();
   };
-  const changed = () => { if (c.state === 'running') finish(true); };
-  const timer = window.setTimeout(() => finish(false), 20_000);
+  if (patienceMs !== null) timer = target.setTimeout(() => finish(false), patienceMs);
   c.addEventListener('statechange', changed);
-  window.addEventListener('pointerdown', wake, true);
+  WAKE_EVENTS.forEach((e) => target.addEventListener(e, wake, true));
 }
 
 let noise: AudioBuffer | null = null;
@@ -181,6 +192,7 @@ function playCoo(c: AudioContext, at: number, volume: number): void {
 export function playPigeon(kind: 'depart' | 'arrive'): void {
   const c = audio();
   if (!c) return;
+  // A landing waits for the first touch, however long; a departure is always a tap away.
   whenAwake(c, () => {
     const start = c.currentTime + 0.03;
     if (kind === 'depart') {
@@ -190,5 +202,97 @@ export function playPigeon(kind: 'depart' | 'arrive'): void {
       const settled = wingbeats(c, start, true);
       playCoo(c, settled + 0.1, 0.9);
     }
-  });
+  }, kind === 'arrive' ? null : 20_000);
+}
+
+// ── Button clicks (her ask, 2026-12-07) ──────────────────────────────────────
+// A small mechanical click on every button press, made on the spot like the
+// other house sounds. It has its own switch, and the house-wide switch above
+// silences it too.
+const CLICK_KEY = 'bytelight.click-sounds';
+
+export function clickSoundsOn(): boolean {
+  try { return localStorage.getItem(CLICK_KEY) !== 'off'; } catch { return true; }
+}
+export function setClickSounds(on: boolean): void {
+  try { localStorage.setItem(CLICK_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+  window.dispatchEvent(new Event('bytelight:house-sounds'));
+}
+
+/** What counts as a button for the click: real buttons, tabs, links, switches and pickers. */
+export const CLICKABLE = 'button, [role="button"], [role="tab"], [role="switch"], a[href], summary, select, input[type="checkbox"], input[type="radio"], input[type="range"], label.dk-jbtn';
+
+/** The pressed thing to click for, or null: nothing outside a control, nothing disabled. */
+export function clickTarget(target: { closest?: (selector: string) => unknown } | null): unknown {
+  const hit = target?.closest?.(CLICKABLE) as { disabled?: boolean; getAttribute?: (name: string) => string | null } | null | undefined;
+  if (!hit) return null;
+  if (hit.disabled || hit.getAttribute?.('aria-disabled') === 'true') return null;
+  if (hit.getAttribute?.('data-own-sound') != null) return null; // the picker's rows play their own sound
+  return hit;
+}
+
+/**
+ * The click sounds she can choose between (her ask, 2026-12-07: she disliked the first one
+ * and wanted a list to audition). Each is a tiny recipe of noise ticks and tones. The first,
+ * 'key', is the original. Kept on this phone like the switches.
+ */
+type ClickRecipe = (c: AudioContext, at: number) => void;
+export const CLICK_STYLES: ReadonlyArray<{ id: string; name: string; plain: string; play: ClickRecipe }> = [
+  { id: 'key', name: 'plastic key', plain: 'the first one: a tick with a low thump', play: (c, t) => { hiss(c, t, 0.022, 0.16, 'highpass', 3200, 1800, 0.7); tone(c, t, 0.045, 0.12, 190, 95, 'square'); } },
+  { id: 'tick', name: 'soft tick', plain: 'barely there, like a fingernail on paper', play: (c, t) => { hiss(c, t, 0.012, 0.09, 'highpass', 5200, 3600, 0.6); } },
+  { id: 'pop', name: 'bubble pop', plain: 'round and quick, going up', play: (c, t) => { tone(c, t, 0.06, 0.16, 300, 640, 'sine'); } },
+  { id: 'drop', name: 'water drop', plain: 'a small wet plink', play: (c, t) => { tone(c, t, 0.075, 0.13, 640, 1380, 'sine'); } },
+  { id: 'tock', name: 'wood tock', plain: 'a knuckle on a wooden box', play: (c, t) => { tone(c, t, 0.05, 0.17, 540, 380, 'sine'); tone(c, t, 0.02, 0.05, 1080, 900, 'triangle'); } },
+  { id: 'thud', name: 'soft thud', plain: 'low and padded, no tick at all', play: (c, t) => { tone(c, t, 0.075, 0.24, 150, 70, 'sine'); } },
+  { id: 'typewriter', name: 'typewriter', plain: 'a dry clack with a little bounce after', play: (c, t) => { hiss(c, t, 0.028, 0.2, 'bandpass', 2400, 1500, 1.4); tone(c, t, 0.02, 0.05, 900, 500, 'square'); hiss(c, t + 0.034, 0.014, 0.06, 'bandpass', 3000, 2200, 1.4); } },
+  { id: 'switch', name: 'light switch', plain: 'two small snaps, down and up', play: (c, t) => { hiss(c, t, 0.014, 0.15, 'bandpass', 1900, 1500, 2); hiss(c, t + 0.05, 0.012, 0.1, 'bandpass', 2600, 2100, 2); } },
+  { id: 'glass', name: 'glass tap', plain: 'a fingernail on a wine glass', play: (c, t) => { tone(c, t, 0.1, 0.08, 2100, 2040, 'sine'); tone(c, t, 0.06, 0.035, 3150, 3100, 'sine'); } },
+  { id: 'chime', name: 'tiny bell', plain: 'one soft bell note that rings a moment', play: (c, t) => { tone(c, t, 0.2, 0.07, 1318, 1312, 'sine'); tone(c, t, 0.13, 0.03, 1976, 1970, 'sine'); } },
+  { id: 'sparkle', name: 'sparkle', plain: 'two high notes, the second one higher', play: (c, t) => { tone(c, t, 0.06, 0.06, 1760, 1760, 'sine'); tone(c, t + 0.045, 0.1, 0.055, 2637, 2637, 'sine'); } },
+  { id: 'blip', name: 'arcade blip', plain: 'an old video game menu', play: (c, t) => { tone(c, t, 0.05, 0.055, 660, 990, 'square'); } },
+];
+const CLICK_STYLE_KEY = 'bytelight.click-style';
+/** Her pick (2026-12-07): the wood tock. What a screen that has never chosen plays. */
+const DEFAULT_CLICK = 'tock';
+
+export function clickStyle(): string {
+  try { const id = localStorage.getItem(CLICK_STYLE_KEY); return CLICK_STYLES.some((s) => s.id === id) ? id as string : DEFAULT_CLICK; } catch { return DEFAULT_CLICK; }
+}
+export function setClickStyle(id: string): void {
+  if (!CLICK_STYLES.some((s) => s.id === id)) return;
+  try { localStorage.setItem(CLICK_STYLE_KEY, id); } catch { /* private mode */ }
+  window.dispatchEvent(new Event('bytelight:house-sounds'));
+}
+
+let lastClick = 0;
+/** One click, in the style she chose. */
+export function playClick(): void {
+  if (!clickSoundsOn()) return;
+  const c = audio();
+  if (!c || c.state !== 'running') return; // never queue clicks; a late click is worse than none
+  const now = c.currentTime;
+  if (now - lastClick < 0.035) return;
+  lastClick = now;
+  const id = clickStyle();
+  (CLICK_STYLES.find((s) => s.id === id) ?? CLICK_STYLES[0]).play(c, now);
+}
+
+/** Audition one style from the picker. Plays even when button clicks are switched off (not when the whole house is muted). */
+export function previewClick(id: string): void {
+  const style = CLICK_STYLES.find((s) => s.id === id);
+  const c = audio();
+  if (!style || !c) return;
+  whenAwake(c, () => { lastClick = c.currentTime; style.play(c, c.currentTime + 0.005); });
+}
+
+/** Listen for presses on anything button-like, anywhere in the house. Returns the remover. */
+export function installClickSounds(): () => void {
+  const onDown = (e: Event) => { if (clickTarget(e.target as Element | null)) playClick(); };
+  // iPhones only let the audio engine start from a finished tap, not from the press itself,
+  // so the first tap anywhere wakes it (silently) and every press after that can click.
+  const wake = () => { if (clickSoundsOn()) audio(); };
+  window.addEventListener('pointerdown', onDown, true);
+  window.addEventListener('click', wake, true);
+  window.addEventListener('touchend', wake, true);
+  return () => { window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('click', wake, true); window.removeEventListener('touchend', wake, true); };
 }

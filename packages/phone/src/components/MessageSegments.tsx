@@ -13,6 +13,7 @@ import { CodeBlock } from './CodeBlock';
 import { discordEmoteName, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 import { groupToolRuns, isHiddenTool } from '../lib/tool-runs';
 import { ToolRun } from './ToolRun';
+import { deskOn } from './mind/parts';
 
 interface MessageSegmentsProps {
   segments: MessageSegment[];
@@ -146,6 +147,7 @@ export function MessageSegments({ segments, themeConfig, themeMode, customEmojis
           // CLI-lane session recycle note → distinct badge instead of a
           // generic thinking block, so the seam is visible at a glance.
           if ((seg.content || seg.summary || '').startsWith('[Session recycled')) {
+            if (deskOn()) return <div key={`recycle-${i}`} className="dk-tnotice"><span aria-hidden>↻</span><span>Session recycled — re-primed with recent history</span></div>;
             return (
               <div
                 key={`recycle-${i}`}
@@ -158,6 +160,7 @@ export function MessageSegments({ segments, themeConfig, themeMode, customEmojis
           }
           // Reply window timeout note → small badge, not a full thinking block
           if ((seg.content || seg.summary || '').startsWith('[Reply window closed')) {
+            if (deskOn()) return <div key={`timeout-${i}`} className="dk-tnotice"><span aria-hidden>↻</span><span>Reply window closed before my final line — it arrived with the next turn</span></div>;
             return (
               <div
                 key={`timeout-${i}`}
@@ -174,6 +177,28 @@ export function MessageSegments({ segments, themeConfig, themeMode, customEmojis
           if (!plainThinkingText(seg.content || seg.summary || '')) return null;
           const open = openThinking.has(i);
           const title = thinkingTitle(seg.summary || seg.content);
+          if (deskOn()) {
+            // Desktop look (her design, 2026-12-08): a folded note that opens into thought.txt.
+            const tag = isAuthoredThinking(seg) ? 'reflection' : seg.kind === 'system' ? 'system' : 'thought';
+            if (!open || !seg.content) {
+              return (
+                <button key={`think-${i}`} type="button" className="dk-tnote" aria-expanded={false}
+                  onClick={(e) => { e.stopPropagation(); if (seg.content) toggleThinking(i); }}>
+                  <span className="dk-tnote-tag">{tag}</span>
+                  <span className="dk-tnote-t">{title}</span>
+                  {seg.content && <span aria-hidden>▾</span>}
+                </button>
+              );
+            }
+            return (
+              <div key={`think-${i}`} className="dk-tthought" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="dk-tlog-bar" aria-expanded onClick={() => toggleThinking(i)}>
+                  <span className="dk-tlog-t">thought.txt</span><small>{tag}</small><span aria-hidden>▴</span>
+                </button>
+                <p className="dk-truled">{plainThinkingText(seg.content)}</p>
+              </div>
+            );
+          }
           return (
             <div
               key={`think-${i}`}

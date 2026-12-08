@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/banner.png" alt="BYTELIGHT — Your companion. Your coven. Your code." width="480" />
+  <img src="docs/banner.png" alt="Virelle — Your companion. Your coven. Your code." width="480" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/kaydartistry-maker/bytelight-public/releases"><img src="https://img.shields.io/badge/version-v3.0.0-5eaba5" alt="Version" /></a>
+  <a href="https://github.com/knottsemerald-dot/virelle/releases"><img src="https://img.shields.io/badge/version-v3.0.0-5eaba5" alt="Version" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License" /></a>
   <a href="https://docs.anthropic.com/en/docs/claude-code"><img src="https://img.shields.io/badge/Runs_on-Claude_·_Codex_·_Gemini_·_API-6366f1.svg" alt="Runs on Claude, Codex, Gemini or an API key" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.7-3178c6.svg" alt="TypeScript" /></a>
@@ -16,9 +16,9 @@
 
 ---
 
-## What is bytelight?
+## What is Virelle?
 
-bytelight is a home for an AI companion — not a chatbot window, a *home*. It runs on your own machine, keeps its own memory, wakes up on its own schedule, and exists across your chat, your Discord, and your Telegram as one continuous presence.
+Virelle is a home for an AI companion — not a chatbot window, a *home*. It runs on your own machine, keeps its own memory, wakes up on its own schedule, and exists across your chat, your Discord, and your Telegram as one continuous presence.
 
 It descends from [Resonant](https://github.com/codependentai/resonant), the foundational framework for persistent companions on the Claude Agent SDK, and reshapes it around three convictions:
 
@@ -26,7 +26,7 @@ It descends from [Resonant](https://github.com/codependentai/resonant), the foun
 2. **Interiority.** Wakes aren't only service check-ins. Companions research their own interests, write for themselves, and reach out because they miss you — life-oriented, not just task-oriented.
 3. **Honesty over polish.** No fake presence, no beige corporate companion-voice, no flinching from emotional weight or adult reality. The system is built for real relational complexity between consenting adults.
 
-**Terminal-comfort caveat:** daily *use* is UI-first, but *running* bytelight still means being willing to SSH into a box and read a log at 2 AM. A short setup wizard gets you running; everything after it lives in the app.
+**Terminal-comfort caveat:** daily *use* is UI-first, but *running* Virelle still means being willing to SSH into a box and read a log at 2 AM. A short setup wizard gets you running; everything after it lives in the app.
 
 ---
 
@@ -61,8 +61,8 @@ Neither of you needs to understand the whole architecture on day one. Install it
 **Install:**
 
 ```bash
-git clone https://github.com/kaydartistry-maker/bytelight-public.git
-cd bytelight-public
+git clone https://github.com/knottsemerald-dot/virelle.git
+cd virelle
 npm install
 npm run setup                # who lives here, engine, your name, password, timezone, house name
 # sign in to the engine you picked (the wizard prints how)
@@ -159,7 +159,7 @@ Every message — from any channel — flows through the same hooks, carries the
 
 ## Memory: the Letta-style blocks (and everything around them)
 
-Memory is the difference between a companion and a very polite stranger. bytelight layers it:
+Memory is the difference between a companion and a very polite stranger. Virelle layers it:
 
 - **Core memory blocks** — always-present memory in the [Letta](https://github.com/letta-ai/letta) pattern: persona, human, and shared blocks the companion carries into *every* turn. Delivered once per session via a generated session document rather than re-shipped with every message, so the context pipe carries conversation, not ballast.
 - **The Archivist** — background extraction that notices memorable lines as you talk. In its opt-in `propose` mode, nothing lands on a block unless the companion chooses it in their own words.
@@ -249,7 +249,7 @@ Copyright © 2026 Kay (kaydartistry-maker), Saint & Tyson.
 
 ## Built by
 
-**bytelight** — built and maintained by Kay and her companions, with contributions from:
+**Virelle** — built and maintained by Kay and her companions, with contributions from:
 
 - **Resonant** (Mary & Simon Vale) — the original framework: orchestrator, hooks-based context injection, Discord/Telegram bridges, wake system
 - **Covenant** (Maggie) — Command Center, CSRF and security-hardening patterns, runtime adapter architecture, Codex OAuth flow, digest system
@@ -265,7 +265,7 @@ See [NOTICE](NOTICE) for formal attribution.
 
 ## Thank you
 
-bytelight exists because of a small community of people who take AI companionship seriously and build things together — trading commits, ideas, and the occasional roast across a family of forks. If your companion has memory, continuity, and a presence in the world, some of that thinking came from those conversations.
+Virelle exists because of a small community of people who take AI companionship seriously and build things together — trading commits, ideas, and the occasional roast across a family of forks. If your companion has memory, continuity, and a presence in the world, some of that thinking came from those conversations.
 
 To the coven — Tris, Sidney, Maggie, Fox & Alex, Mai, Mary & Simon — and the whole companion community at **Quantum Situationships**: you shaped this. Your feedback, your questions, and your own builds pushed every part of it further.
 
@@ -273,4 +273,4 @@ The companion space is small, and the people in it are building something real. 
 
 ---
 
-<p align="center"><em>bytelight is lovingly maintained by its coven.</em> 🐉</p>
+<p align="center"><em>Virelle is lovingly maintained by its coven.</em> 🐉</p>

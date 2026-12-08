@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// byte-light: the DB opens against a throwaway home the way rooms.card.test.ts
+// Virelle: the DB opens against a throwaway home the way rooms.card.test.ts
 // does, and the house's companions come from the registry seed (migration
 // 014: companion-a, companion-b, companion-c) rather than Aerie's createCompanion().
 const tmpRoot = mkdtempSync(join(tmpdir(), 'card-room-test-'));
@@ -53,7 +53,7 @@ test('every seat is keyed and served by SLUG, never by a uuid', { skip: DECK_CUT
 
   // The chairs on the phone are looked up by slug. Keying them by a raw id put
   // three uuids and three broken-image glyphs at the owner's table mid-game.
-  // byte-light's registry id IS the slug, so the guard is the uuid shape.
+  // Virelle's registry id IS the slug, so the guard is the uuid shape.
   assert.deepEqual(seatOrder(), [...slugs, ownerSeat()]);
 
   const created = newCardTable('klondike');

@@ -172,7 +172,7 @@ async function handleTool(name, args, env) {
       if (context) body.context_uri = context;
       // A playlist or album started at one of its songs carries on through the rest of it.
       if (context && args.offset_uri) body.offset = { uri: args.offset_uri };
-      // byte-light: an Android phone (seen 2026-10-29) takes a bare { uris: [song] } as done and then plays
+      // Virelle: an Android phone (seen 2026-10-29) takes a bare { uris: [song] } as done and then plays
       // nothing, while an album started at that song plays. So a lone song is started inside
       // its album; if the lookup fails, the bare song is sent as before.
       if (args.track_uri && !context) {
@@ -485,7 +485,7 @@ var index_default = {
       if (request.method === "OPTIONS") {
         return new Response(null, { headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "*" } });
       }
-      // byte-light: no SSE stream on GET; say so instead of failing to parse a body.
+      // Virelle: no SSE stream on GET; say so instead of failing to parse a body.
       if (request.method !== "POST") {
         return new Response(null, { status: 405, headers: { "Allow": "POST, OPTIONS", "Access-Control-Allow-Origin": "*" } });
       }
@@ -493,7 +493,7 @@ var index_default = {
       if (result === null) return new Response(null, { status: 202, headers: { "Access-Control-Allow-Origin": "*" } });
       return new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
     }
-    // byte-light: anything else is a 404, as on the worker this replaced. A 200 here
+    // Virelle: anything else is a 404, as on the worker this replaced. A 200 here
     // makes claude.ai's connector read its OAuth discovery probes as a sign-in
     // service and fail to register with it.
     if (url.pathname === "/" || url.pathname === "/health") {

@@ -12,7 +12,10 @@ const entries = (values: Record<string, string | number | undefined>): string =>
   .filter(([, value]) => value !== undefined).map(([key, value]) => `${key}:${value}!important`).join(';');
 const rule = (selector: string, values: Record<string, string | number | undefined>): string => {
   const declarations = entries(values);
-  const guard = ':not(:where([data-theme-editor],[data-theme-editor] *))';
+  // The Desktop look (lib/desktop-look.ts) draws its own surfaces, borders and
+  // ink; settings written for the glass look must not reach inside it. Her
+  // fonts still arrive there through the inherited --font-* variables.
+  const guard = ':not(:where([data-theme-editor],[data-theme-editor] *,[data-desk],[data-desk] *))';
   const guarded = /::[\w-]+$/.test(selector) ? selector.replace(/(::[\w-]+)$/, `${guard}$1`) : selector + guard;
   return declarations ? `${guarded}{${declarations}}` : '';
 };

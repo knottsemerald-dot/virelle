@@ -9,6 +9,8 @@ import { apiFetch, useMemoryBlockVersion } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
 import { MemoryBlockHistory, DeletedMemoryBlocks } from './MemoryBlockHistory';
 import { OldWindowsSwitch } from './OldWindowsSwitch';
+import { DeskKV, DeskWin, deskSlug } from './DeskBits';
+import { deskOn } from './mind/parts';
 
 interface MemoryBlocksAppProps {
   onClose: () => void;
@@ -388,9 +390,86 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
     }
   };
 
+  const desk = deskOn() && embedded;
+  const deskMenu = desk ? (
+    <section className="dk-win">
+      <div className="dk-apps-menu dk-qmenu dk-nmenu dk-umenu-only">
+        {TABS.map((t) => <button key={t.id} type="button" className="dk-menu-word" data-on={tab === t.id} aria-pressed={tab === t.id} onClick={() => { setTab(t.id); setOpResult(null); }}>{t.label}</button>)}
+        <button type="button" className="dk-qadv" onClick={() => { fetchBlocks(); fetchArchivistStatus(); fetchProposals(proposalView); }}>↻ refresh</button>
+      </div>
+    </section>
+  ) : null;
+  const deskBlocks = desk ? (
+    isLoading ? <p className="dk-nempty">loading blocks…</p>
+      : blocks.length === 0 ? <p className="dk-nempty">no memory blocks yet.</p>
+        : selectedBlock ? (
+          <>
+            <section className="dk-win dk-bwin" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+              <div className="dk-bar">
+                <button type="button" className="dk-apps-back" aria-label="Back to all blocks" onClick={() => { setEditingKey(null); setSelectedBlock(null); }}>◂</button>
+                <span className="dk-bar-title">{deskSlug(selectedBlock.label, 20) || 'block'}.blk</span>
+                <span className="dk-apps-count">{selectedBlock.scope} · {kChars(selectedBlock.content.length)} chars</span>
+              </div>
+              {selectedBlock.description && <p className="dk-sprompt dk-tx-hint">{selectedBlock.description}</p>}
+              <div className="dk-lrow">
+                <span className="dk-ldark">{onTheShelf(selectedBlock) ? 'on the shelf' : 'carried every session'}<small>{onTheShelf(selectedBlock)
+                  ? 'we carry one line saying what this holds, and open it when its subject comes up. takes effect from our next fresh session.'
+                  : `all ${kChars(selectedBlock.content.length)} characters ride into every session we open.`}</small></span>
+                <span className="dk-lonoff" role="group" aria-label="Carry">
+                  {([{ id: 'always', label: 'carried' }, { id: 'on_demand', label: 'shelf' }] as { id: 'always' | 'on_demand'; label: string }[]).map((option) => {
+                    const active = (selectedBlock.carry ?? 'always') === option.id;
+                    return <button key={option.id} type="button" data-on={active || undefined} aria-pressed={active} disabled={carryBusy} onClick={() => handleCarry(selectedBlock, option.id)}>{option.label}</button>;
+                  })}
+                </span>
+              </div>
+              {editingKey === blockKey(selectedBlock)
+                ? <textarea className="dk-jbody dk-lpage dk-lpaper dk-blk-edit" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={12} aria-label="Block content" />
+                : <pre className="dk-blk-text">{selectedBlock.content || '(empty)'}</pre>}
+              <div className="dk-ltools dk-ltools-top">
+                <small className="dk-phint">updated {new Date(selectedBlock.updated_at).toLocaleString()}</small>
+                {editingKey === blockKey(selectedBlock) ? (
+                  <span className="dk-lbtns"><button type="button" className="dk-jbtn" onClick={() => setEditingKey(null)}>cancel</button><button type="button" className="dk-lbig dk-ssmall" onClick={() => handleUpdate(selectedBlock)}>SAVE</button></span>
+                ) : (
+                  <span className="dk-lbtns"><button type="button" className="dk-jbtn" onClick={() => handleDelete(selectedBlock)}>delete</button><button type="button" className="dk-jbtn" onClick={() => { setEditingKey(blockKey(selectedBlock)); setEditContent(selectedBlock.content); }}>edit</button></span>
+                )}
+              </div>
+            </section>
+            <div className="dk-oldform dk-oldform-bare">
+              <MemoryBlockHistory scope={selectedBlock.scope} label={selectedBlock.label} refreshKey={`${selectedBlock.updated_at}:${selectedBlock.content.length}`} colors={colors} onRestored={fetchBlocks} />
+            </div>
+          </>
+        ) : (
+          <>
+            <DeskWin title="what_we_carry.txt" slot={1}>
+              <DeskKV k="every session">{carriedBlocks.length} {carriedBlocks.length === 1 ? 'block' : 'blocks'} · {kChars(sumChars(carriedBlocks))} chars</DeskKV>
+              <DeskKV k="on the shelf">{shelvedBlocks.length === 0 ? 'none. open a block to move it there.' : `${shelvedBlocks.length} ${shelvedBlocks.length === 1 ? 'block' : 'blocks'} · ${kChars(sumChars(shelvedBlocks))} chars`}</DeskKV>
+            </DeskWin>
+            <div className="dk-nlabel"><span>blocks</span><span>{blocks.length}</span></div>
+            {blocksPage.visible.map((block, i) => (
+              <button key={blockKey(block)} type="button" className="dk-win dk-blk" onClick={() => setSelectedBlock(block)} style={{ ['--dk-bar' as string]: `var(--dk-bar-${(i % 5) + 1})`, ['--dk-on-bar' as string]: `var(--dk-on-bar-${(i % 5) + 1})` }}>
+                <span className="dk-bar"><span className="dk-bar-title">{deskSlug(block.label, 20) || 'block'}.blk</span><span className="dk-apps-count">{kChars(block.content.length)} chars ▸</span></span>
+                <span className="dk-blk-body">
+                  {block.description && <span className="dk-blk-desc">{block.description}</span>}
+                  <span className="dk-bpills dk-mfirst"><span className="dk-pill" data-on={block.scope !== SHARED_SCOPE || undefined}>{block.scope}</span>{onTheShelf(block) && <span className="dk-pill">on the shelf</span>}</span>
+                </span>
+              </button>
+            ))}
+            {blocksPage.pageCount > 1 && (
+              <div className="dk-npager">
+                <button type="button" aria-label="Previous page" disabled={blocksPage.page <= 1} onClick={() => blocksPage.setPage(blocksPage.page - 1)}>◂</button>
+                <span>page {blocksPage.page} of {blocksPage.pageCount}</span>
+                <button type="button" aria-label="Next page" disabled={blocksPage.page >= blocksPage.pageCount} onClick={() => blocksPage.setPage(blocksPage.page + 1)}>▸</button>
+              </div>
+            )}
+            <div className="dk-oldform dk-oldform-bare"><DeletedMemoryBlocks refreshKey={`${blocks.length}:${memoryBlockVersion}`} colors={colors} onRestored={fetchBlocks} /></div>
+          </>
+        )
+  ) : null;
+
   return (
     <AppShell embedded={embedded} title="Memory Blocks" icon={Layers} onClose={handleBack} themeConfig={themeConfig} themeMode={themeMode}>
       {/* Tab bar */}
+      {desk ? deskMenu : (<>
       <div className={cn("p-3 rounded-2xl border backdrop-blur-md mb-4 flex items-center", colors.panelBg, colors.panelBorder)}>
         <div className="flex gap-1.5 overflow-x-auto scrollbar-hide flex-1 justify-center">
           {TABS.map((t) => (
@@ -409,6 +488,7 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
         </button>
       </div>
 
+      </>)}
       {archivistStatus && (
         <div
           className={cn('mb-4 rounded-xl border px-3 py-2 text-xs', colors.panelBorder, colors.panelBg)}
@@ -428,12 +508,12 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
         </div>
       )}
 
-      <ArchivistSettings themeConfig={themeConfig} themeMode={themeMode} />
+      <div className={desk ? 'dk-oldform dk-oldform-bare' : undefined}><ArchivistSettings themeConfig={themeConfig} themeMode={themeMode} />
 
-      <OldWindowsSwitch colors={colors} />
+      <OldWindowsSwitch colors={colors} /></div>
 
       {/* Blocks list */}
-      {tab === 'blocks' && (
+      {tab === 'blocks' && (desk ? deskBlocks : (
         <div className="space-y-2">
           {isLoading ? (
             <div className="text-center py-8 opacity-50">Loading blocks...</div>
@@ -561,11 +641,11 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
             <DeletedMemoryBlocks refreshKey={`${blocks.length}:${memoryBlockVersion}`} colors={colors} onRestored={fetchBlocks} />
           )}
         </div>
-      )}
+      ))}
 
       {/* Review — the Archivist's proposals to the companions */}
       {tab === 'review' && (
-        <div className="space-y-2">
+        <div className={desk ? 'dk-win dk-oldform' : 'space-y-2'}>
           <div className="flex gap-1.5">
             {([
               { id: 'review', label: 'Live' },
@@ -649,7 +729,7 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
 
       {/* Create new block */}
       {tab === 'create' && (
-        <div className={cn('rounded-2xl border p-4 backdrop-blur-md space-y-4', colors.panelBg, colors.panelBorder)}>
+        <div className={desk ? 'dk-win dk-oldform' : cn('rounded-2xl border p-4 backdrop-blur-md space-y-4', colors.panelBg, colors.panelBorder)}>
           <div>
             <label className={cn('text-xs mb-1 block', colors.textMuted)}>Scope</label>
             <select
@@ -703,7 +783,7 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
 
       {/* Operations (Letta-style) */}
       {tab === 'operations' && (
-        <div className="space-y-4">
+        <div className={desk ? 'dk-oldform dk-oldform-bare' : 'space-y-4'}>
           <div className={cn('rounded-2xl border p-3 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
             <label className={cn('text-xs mb-1 block', colors.textMuted)}>Target Block</label>
             <select

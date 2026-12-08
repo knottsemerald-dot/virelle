@@ -295,7 +295,7 @@ public class PocketVoicePlugin extends Plugin {
             case "thinking": return PocketVoiceService.who + (PocketVoiceService.whoPlural ? " are" : " is") + " with you";
             case "synthesizing": return "Finding their voices";
             case "speaking": return PocketVoiceService.who + (PocketVoiceService.whoPlural ? " are" : " is") + " speaking";
-            case "error": return "Voice paused — tap Bytelight to continue";
+            case "error": return "Voice paused — tap Virelle to continue";
             default: return "Voice conversation active";
         }
     }

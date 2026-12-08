@@ -1,7 +1,7 @@
 {
-  "name": "byte-light",
-  "short_name": "byte-light",
-  "description": "byte-light — AI Companion",
+  "name": "Virelle",
+  "short_name": "Virelle",
+  "description": "Virelle — AI Companion",
   "start_url": "./chat",
   "display": "standalone",
   "background_color": "#09090b",

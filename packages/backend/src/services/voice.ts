@@ -176,7 +176,7 @@ export class VoiceService {
 
   /**
    * Live ElevenLabs credit usage for the meter. Copied whole from Aerie
-   * d070b26f; only the existing byte-light DB-first key getter differs.
+   * d070b26f; only the existing Virelle DB-first key getter differs.
    */
   async getElevenLabsUsage(): Promise<ElevenLabsUsage> {
     if (!this.elevenLabsKey) throw new Error('ElevenLabs API key not configured');

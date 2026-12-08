@@ -5,8 +5,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// byte-light: the DB opens against a throwaway home the way rooms.card.test.ts
-// does. Aerie seeds a house with createCompanion(); byte-light's registry is
+// Virelle: the DB opens against a throwaway home the way rooms.card.test.ts
+// does. Aerie seeds a house with createCompanion(); Virelle's registry is
 // the companions table (migration 014), so a test house is written into it
 // directly, replacing the seeded residents for the length of the test.
 const tmpRoot = mkdtempSync(join(tmpdir(), 'house-cast-test-'));

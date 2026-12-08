@@ -106,7 +106,7 @@ const run = (b: MessageBatch) => preflight(b, pairing);
 const switchedOn = () => setConfig('discord.owner_mentions', 'true');
 
 test('switched off, a message about the owner is turned away exactly as before', async () => {
-  // byte-light ships it on, so switch it off on purpose.
+  // Virelle ships it on, so switch it off on purpose.
   setConfig('discord.owner_mentions', 'false');
   const result = await run(batchOf([discordMessage({ content: `<@${OWNER}> hi`, mentioned: [OWNER] })]));
   assert.equal(result.allowed, false);

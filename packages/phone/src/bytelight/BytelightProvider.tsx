@@ -1,4 +1,4 @@
-// Runs the Bytelight connection lifecycle: checks auth on mount, then connects
+// Runs the Virelle connection lifecycle: checks auth on mount, then connects
 // the WebSocket once the user is authenticated (or auth is disabled).
 
 import { useEffect, type ReactNode } from 'react';

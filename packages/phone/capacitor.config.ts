@@ -19,7 +19,7 @@ try {
 
 const config: CapacitorConfig = {
   appId: 'com.bytelight.phone',
-  appName: 'Bytelight',
+  appName: 'Virelle',
   webDir: 'dist',
   ...(serverUrl ? { server: { url: serverUrl } } : {}),
   plugins: {

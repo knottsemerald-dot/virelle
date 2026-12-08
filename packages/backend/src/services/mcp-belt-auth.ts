@@ -8,7 +8,7 @@ const TOKEN_FILE = join(process.cwd(), 'data', 'runtime', 'mcp-belt-token');
 let cachedToken: string | null = null;
 
 /**
- * One private credential shared only by byte-light and the Codex app-server
+ * One private credential shared only by Virelle and the Codex app-server
  * process it owns. The file survives backend restarts so an adopted warm
  * daemon keeps working; mode 0600 keeps it inside the single-user boundary.
  */

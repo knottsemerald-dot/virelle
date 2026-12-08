@@ -8,10 +8,10 @@
  * (Slice 3) read and write a thread's roster.
  *
  * Schema shape ported from NESTstack's rooms-worker (cindiekinzz-coder, MIT):
- * a room's participant list = the set of companion ids seated in it. byte-light
+ * a room's participant list = the set of companion ids seated in it. Virelle
  * stores that as thread_companions rows joined back to the companions registry.
  *
- * Style matches byte-light's flat-service pattern (services/db.ts,
+ * Style matches Virelle's flat-service pattern (services/db.ts,
  * services/db/companion-settings.ts): prepared statements per call
  * (better-sqlite3 caches them), plain row → typed object casts at the boundary.
  * The roster write runs in a transaction (delete-then-insert) so a thread's

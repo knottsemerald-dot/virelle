@@ -3,16 +3,16 @@
 // run every six hours (the first run of a UTC day does the work; later runs
 // that day skip). Each completed round files a receipt in the memory ledger.
 //
-// Ported from Aerie. byte-light adaptations:
+// Ported from Aerie. Virelle adaptations:
 //   (a) memory_round_runs is owned by migrations/039_memory_round_runs.sql
 //       (Aerie creates it inline in init.ts).
-//   (b) Only the checks whose tables byte-light has are ported:
+//   (b) Only the checks whose tables Virelle has are ported:
 //         - selfKnowledgeIndex (missing / orphaned / hash drift against
 //           self_knowledge_embeddings, then refreshSelfKnowledgeIndex) — the
-//           hash input matches byte-light's self-knowledge-index.ts exactly.
+//           hash input matches Virelle's self-knowledge-index.ts exactly.
 //         - staleProposals (self_knowledge rows still 'proposed' after 30 days;
 //           a count only, nothing is changed).
-//       Left out, because byte-light has no such columns/tables:
+//       Left out, because Virelle has no such columns/tables:
 //         - invalidLifecycle (self_knowledge.heat / .confidence / 'contradicted')
 //         - brokenJournalSources, journalAnomalies (journal_entries was dropped
 //           in migrations/024_drop_journal.sql)

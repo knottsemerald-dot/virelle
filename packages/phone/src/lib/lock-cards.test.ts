@@ -44,16 +44,3 @@ test('with no way to read a picture, auto stays dark rather than guessing', asyn
   assert.equal(await readWallpaperLook('/api/files/abc', { width: 400, height: 800 }), null);
 });
 
-test('the switch reaches the lock screen cards, from Settings, and nothing is blurred', () => {
-  const lock = read('../components/LockScreen.tsx');
-  assert.equal((lock.match(/\$\{ink\.card\}/g) ?? []).length, 3, 'the message card, the note card and the status card wear the look');
-  assert.match(lock, /const look = useLockCardLook\(cards, backgroundAsset \? themeAssetUrl\(backgroundAsset\) : wallpaper\);/, 'one look, from the owner switch and the actual legacy or appearance wallpaper behind it');
-  assert.doesNotMatch(lock, /rounded-2xl border border-white\/15 bg-black\/45/, 'no card keeps the old fixed dark');
-  assert.match(read('../App.tsx'), /cards=\{lockCardsOf\(theme\.lockCards\)\}/, 'the owner switch reaches the lock screen');
-  const settings = read('../components/SettingsDashboard.tsx');
-  assert.match(settings, /\[\["dark", "Dark"\], \["light", "Light"\], \["auto", "Auto"\]\]/, 'Settings offers dark, light and auto');
-  assert.match(settings, /onClick=\{\(\) => onThemeChange\(\{ lockCards: id \}\)\}/, 'and keeps their pick');
-  for (const source of [lock, read('./lock-cards.ts')]) {
-    assert.doesNotMatch(source, /backdrop-blur|backdrop-filter|backdropFilter/, 'nothing is blurred');
-  }
-});

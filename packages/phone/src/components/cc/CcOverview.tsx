@@ -4,12 +4,17 @@ import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
 import { todayYmd } from '../../lib/local-date';
+import { DeskWin, deskLookOn } from '../DeskBits';
+import { DeskEventForm, Ticket } from './CcDeskBits';
+import { dayName, flipDigits, jarFill, monthName, shortDay } from '../../lib/cc-desk';
 
 const CC_API = '/api/cc';
 
 interface CcSubPageProps {
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** Desktop look: the door to Quests, where her to-dos live. */
+  onOpenQuests?: () => void;
 }
 
 interface ScratchItem {
@@ -23,8 +28,12 @@ function todayStr(): string {
   return todayYmd();
 }
 
-export function CcOverview({ themeConfig, themeMode }: CcSubPageProps) {
+export function CcOverview({ themeConfig, themeMode, onOpenQuests }: CcSubPageProps) {
   const colors = themeConfig[themeMode];
+  // Desktop look (her approved drawing, 2026-12-07): no tasks in here, Quests has them.
+  const desk = deskLookOn();
+  const [addingEvent, setAddingEvent] = useState(false);
+  const [writingNote, setWritingNote] = useState(false);
   const [loading, setLoading] = useState(true);
   const [taskCount, setTaskCount] = useState(0);
   const [events, setEvents] = useState<any[]>([]);
@@ -43,9 +52,9 @@ export function CcOverview({ themeConfig, themeMode }: CcSubPageProps) {
     try {
       const today = todayStr();
       const [taskRes, eventRes, petRes, scratchRes, winRes, cdRes] = await Promise.all([
-        apiFetch(`${CC_API}/tasks?status=active`).then((r) => r.json()),
+        desk ? Promise.resolve({ tasks: [] }) : apiFetch(`${CC_API}/tasks?status=active`).then((r) => r.json()),
         apiFetch(`${CC_API}/events?start_date=${today}&end_date=${today}`).then((r) => r.json()),
-        apiFetch(`${CC_API}/pets/upcoming?days=2`).then((r) => r.json()),
+        desk ? Promise.resolve({ items: [] }) : apiFetch(`${CC_API}/pets/upcoming?days=2`).then((r) => r.json()),
         apiFetch(`${CC_API}/scratchpad`).then((r) => r.json()),
         apiFetch(`${CC_API}/wins?date=${today}`).then((r) => r.json()),
         apiFetch(`${CC_API}/countdowns`).then((r) => r.json()),
@@ -103,6 +112,92 @@ export function CcOverview({ themeConfig, themeMode }: CcSubPageProps) {
   async function deleteCountdown(id: string) {
     await apiFetch(`${CC_API}/countdowns/${id}`, { method: 'DELETE' });
     await load();
+  }
+
+  async function addEventToday(ev: { title: string; time: string; category: string }) {
+    await apiFetch(`${CC_API}/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: ev.title, start_date: todayStr(), start_time: ev.time || undefined, category: ev.category }),
+    });
+    setAddingEvent(false);
+    await load();
+  }
+
+  if (desk) {
+    const today = todayStr();
+    const hot = { ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' };
+    const notes = scratch.filter((it) => it.type === 'note');
+    const sorted = [...events].sort((a, b) => String(a.start_time || '').localeCompare(String(b.start_time || '')));
+    return (
+      <>
+        <DeskWin title="today.pad" style={hot} right={loading ? 'opening…' : events.length === 0 ? 'nothing on' : `${events.length} ${events.length === 1 ? 'thing' : 'things'} on`}>
+          <div className="dk-cc-perf" aria-hidden />
+          <div className="dk-cc-day">
+            <div className="dk-cc-big"><small>{dayName(today)}</small><b>{Number(today.slice(8))}</b><small>{monthName(today)}</small></div>
+            <div className="dk-cc-on">
+              {!loading && sorted.length === 0 && <span className="dk-cc-free">Nothing on.<br />The day is yours.</span>}
+              {sorted.map((ev) => <Ticket key={ev.id} event={ev} />)}
+              <button type="button" className="dk-jbtn dk-cc-add" aria-expanded={addingEvent} onClick={() => setAddingEvent(!addingEvent)}>+ put something on today</button>
+            </div>
+          </div>
+          <div className="dk-ltools dk-ltools-top"><span>to-dos live in Quests</span>{onOpenQuests && <button type="button" className="dk-jbtn" onClick={onOpenQuests}>open Quests ▸</button>}</div>
+        </DeskWin>
+        {addingEvent && <DeskEventForm dayLabel="today" onCancel={() => setAddingEvent(false)} onSave={addEventToday} />}
+
+        <DeskWin title="countdowns.clk" slot={5} right="days to go">
+          <div className="dk-cc-flips">
+            {countdowns.map((c) => (
+              <div key={c.id} className="dk-cc-flip">
+                <div className="dk-cc-digits" role="img" aria-label={c.days_until === 0 ? 'today' : `${c.days_until} days`}>{flipDigits(c.days_until).map((d, i) => <b key={i}>{d}</b>)}</div>
+                <small>{c.title}</small>
+                <span>{c.days_until === 0 ? 'today' : shortDay(c.target_date)} <button type="button" className="dk-cc-x" aria-label={`Stop counting to ${c.title}`} onClick={() => deleteCountdown(c.id)}>✕</button></span>
+              </div>
+            ))}
+            <button type="button" className="dk-cc-flip dk-cc-flipadd" aria-expanded={showCd} onClick={() => setShowCd(!showCd)}>
+              <div className="dk-cc-digits" aria-hidden><b>+</b></div>
+              <small>count to…</small>
+            </button>
+          </div>
+        </DeskWin>
+        {showCd && (
+          <DeskWin title="new_countdown.txt" tilt={0} slot={5} className="dk-bpop dk-cc-pop" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setShowCd(false)}>✕</button>}>
+            <div className="dk-lrow"><span className="dk-cc-lab">counting to</span><input className="dk-lfield" placeholder="Title" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} aria-label="What you are counting to" /></div>
+            <div className="dk-lrow"><span className="dk-cc-lab">on</span><input type="date" className="dk-ldate dk-cc-date" value={cdDate} min={today} onChange={(e) => setCdDate(e.target.value)} aria-label="The day" /></div>
+            <div className="dk-ltools"><button type="button" className="dk-jbtn" onClick={() => setShowCd(false)}>cancel</button><button type="button" className="dk-lbig" disabled={!cdTitle.trim() || !cdDate} onClick={addCountdown}>START COUNTING ▸</button></div>
+          </DeskWin>
+        )}
+
+        <DeskWin title="scratchpad/" slot={0} right={`${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}>
+          <div className="dk-cc-stickies">
+            {notes.map((n, i) => (
+              <div key={n.id} className="dk-cc-sticky" data-c={i % 3}>
+                {n.text}
+                <button type="button" className="dk-cc-x" aria-label="Peel this note off" onClick={() => deleteNote(n.id)}>✕</button>
+              </div>
+            ))}
+            {writingNote ? (
+              <div className="dk-cc-sticky dk-cc-writing" data-c={notes.length % 3}>
+                <textarea autoFocus rows={3} placeholder="Quick note…" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Quick note" />
+                <span><button type="button" className="dk-cc-x" aria-label="Never mind" onClick={() => { setWritingNote(false); setNote(''); }}>✕</button><button type="button" className="dk-jbtn" disabled={!note.trim()} onClick={async () => { await addNote(); setWritingNote(false); }}>stick it</button></span>
+              </div>
+            ) : (
+              <button type="button" className="dk-cc-sticky dk-cc-stickynew" onClick={() => setWritingNote(true)}>+ quick note</button>
+            )}
+          </div>
+        </DeskWin>
+
+        <DeskWin title="wins.jar" slot={2} right="today">
+          <div className="dk-cc-jarrow">
+            <div className="dk-cc-jar" aria-hidden><i /><div style={{ ['--fill' as string]: `${jarFill(wins.length)}%` }}>{wins.slice(0, 9).map((_, i) => <b key={i} />)}</div></div>
+            <div className="dk-cc-wins">
+              <b>{wins.length === 0 ? 'Empty so far' : `${wins.length} ${wins.length === 1 ? 'win' : 'wins'} today`}</b>
+              {wins.length === 0 ? <span>Anything that goes right today lands in here.</span> : wins.map((w, i) => <span key={i}>{w.text || w.description || w.title}</span>)}
+            </div>
+          </div>
+        </DeskWin>
+      </>
+    );
   }
 
   const card = cn('rounded-2xl border p-3 mb-3', colors.panelBg, colors.panelBorder);

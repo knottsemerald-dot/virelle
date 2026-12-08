@@ -1,6 +1,6 @@
 # Keys you'll want
 
-Bytelight runs on your own accounts. Almost every extra (voice, web search, GIFs, subtitles, push) needs a key from somewhere else. None of them are required to chat with your companions; each one turns on one thing.
+Virelle runs on your own accounts. Almost every extra (voice, web search, GIFs, subtitles, push) needs a key from somewhere else. None of them are required to chat with your companions; each one turns on one thing.
 
 Where they go:
 

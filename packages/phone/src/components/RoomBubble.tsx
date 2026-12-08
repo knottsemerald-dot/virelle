@@ -7,7 +7,7 @@
 // so anything their person changes in Look & feel follows into every room with nothing
 // to keep in sync.
 //
-// byte-light adaptation: byte-light's MessageBubble has no `look`, `ownerName`,
+// Virelle adaptation: Virelle's MessageBubble has no `look`, `ownerName`,
 // `mirror` or `emojiPacks` props (its look comes from the theme, its owner face
 // from userAvatar), so those are not handed on and are left off the settings.
 // `mirror` is still accepted, so RoomTable.tsx ports whole; a bubble here sits

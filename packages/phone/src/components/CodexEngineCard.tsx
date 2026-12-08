@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
 import { apiFetch } from '../bytelight';
+import { DeskKV, DeskWin, deskLookOn } from './DeskBits';
 import { codexEngineView, expiresIn, type CodexStatus } from './engine-status';
 
 const STATUS_COLOR = { red: '#e5484d', green: '#30a46c' } as const;
@@ -30,7 +31,7 @@ export function CodexEngineCard({ themeConfig, themeMode, onOpenProviders }: Cod
       setStatus(await res.json());
       setFailed(false);
     } catch (err) {
-      console.error('[Bytelight] Codex status failed:', err);
+      console.error('[Virelle] Codex status failed:', err);
       setFailed(true);
     } finally {
       setLoading(false);
@@ -49,6 +50,28 @@ export function CodexEngineCard({ themeConfig, themeMode, onOpenProviders }: Cod
       <span className={cn('text-right text-[11px]', colors.textMain)}>{value}</span>
     </div>
   );
+
+  if (deskLookOn()) {
+    return (
+      <DeskWin
+        title="codex.sys"
+        slot={2}
+        lamp={!!status && view.ok}
+        right={<>{failed && !status ? 'no answer' : !status ? 'checking…' : view.ok ? 'ready' : 'not signed in'} <button type="button" className="dk-qbar-link" aria-label="Refresh" disabled={loading} onClick={() => void load()}>↻</button></>}
+      >
+        {failed && !status ? <p className="dk-bline">Couldn't check Codex right now.</p>
+          : !status ? <p className="dk-bline">checking…</p>
+            : (
+              <>
+                <DeskKV k="signed in with">{view.login}</DeskKV>
+                {expiry && <DeskKV k="next renewal">{expiry}</DeskKV>}
+                {!view.ok && <p className="dk-bline dk-lb-fine">Codex models can't answer until the house is signed in to ChatGPT.</p>}
+                {!view.ok && onOpenProviders && <div className="dk-ltools dk-ltools-top dk-ltools-end"><button type="button" className="dk-lbig" onClick={onOpenProviders}>SIGN IN ON PROVIDERS ▸</button></div>}
+              </>
+            )}
+      </DeskWin>
+    );
+  }
 
   return (
     <section

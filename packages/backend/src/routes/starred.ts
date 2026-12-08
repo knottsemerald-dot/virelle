@@ -1,4 +1,4 @@
-// Adapted for byte-light under Apache 2.0 (generic multi-actor).
+// Adapted for Virelle under Apache 2.0 (generic multi-actor).
 // Starred messages — favorites the operator and the companions can flag for later.
 // Mounted in api.ts AFTER auth middleware.
 import { Router } from 'express';

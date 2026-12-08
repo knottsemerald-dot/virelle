@@ -3,6 +3,7 @@ import { Dices, RotateCcw, Sparkles, Swords, Users } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import type { ThemeColors } from '../../lib/theme';
 import { cn } from '../../lib/utils';
+import { DeskWin, deskSlug } from '../DeskBits';
 
 type Companion={id:string;display_name:string;avatar?:string|null;avatar_url?:string|null;color?:string|null};
 type Artifact={kind:string;title:string;content:string;createdAt:number};
@@ -13,11 +14,66 @@ async function request(path='',body?:object){const r=await apiFetch(`/api/questi
 function Die({n}:{n:number|null}){return <span className="flex h-20 w-20 items-center justify-center rounded-2xl border text-4xl font-black shadow-lg" style={{background:'var(--bytelight-surface-strong)',borderColor:'var(--bytelight-accent)'}}>{n??'?'}</span>}
 function Face({companion,size=64}:{companion?:Companion;size?:number}){const src=companion?.avatar_url||companion?.avatar;return <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-full border" style={{width:size,height:size,borderColor:companion?.color||'var(--bytelight-accent)',background:'var(--bytelight-surface-strong)'}}>{src?<img src={src} alt="" className="h-full w-full object-cover"/>:<Users/>}</span>}
 
-export function DoublesDice({colors}:{colors:ThemeColors}){
+export function DoublesDice({colors,desk}:{colors:ThemeColors;desk?:boolean}){
   const [state,setState]=useState<State>();const [roster,setRoster]=useState<Companion[]>([]);const [mode,setMode]=useState<'companion'|'human'>('companion');const [partner,setPartner]=useState('');const [mine,setMine]=useState('');const [theirs,setTheirs]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const act=async(path:string,body?:object)=>{setBusy(true);setError('');try{setState(await request(path,body));}catch(e){setError(e instanceof Error?e.message:'The dice escaped.');}finally{setBusy(false)}};
   useEffect(()=>{void act('');void apiFetch('/api/companions').then(r=>r.json()).then(j=>setRoster(Array.isArray(j)?j:(j.companions??[]))).catch(()=>{})},[]);
   const s=state?.session,working=s?.rounds.find(r=>r.status==='working'),done=s?.rounds.filter(r=>r.status==='rolled')??[],last=done.at(-1),player=roster.find(c=>c.id===s?.partnerId);const field=cn('min-h-11 w-full rounded-xl border bg-transparent px-3 text-base',colors.panelBorder);
+  if(desk){
+    const DFace=({companion,size=44}:{companion?:Companion;size?:number})=>{const src=companion?.avatar_url||companion?.avatar;return <span className="dk-ddface" style={{width:size,height:size}}>{src?<img src={src} alt=""/>:<Users size={Math.round(size*.5)}/>}</span>;};
+    const DDie=({n}:{n:number|null})=><span className="dk-dddie">{n??'?'}</span>;
+    const Keep=({artifact,label,slot}:{artifact:Artifact;label:string;slot:number})=><DeskWin title={`${deskSlug(artifact.kind,16)||'keepsake'}.txt`} right={label} slot={slot} tilt={slot}><div className="dk-ddkeep"><b>{artifact.title}</b><p>{artifact.content}</p></div></DeskWin>;
+    if(error&&!state)return <DeskWin title="doubles.exe" slot={2}><p role="alert" className="dk-q-empty">Doubles & Dice is waiting for the house to restart. It opens after that.</p></DeskWin>;
+    if(!state)return <DeskWin title="doubles.exe" slot={2}><p className="dk-q-empty">opening the doubling chamber…</p></DeskWin>;
+    if(state.version!==2&&state.version!==3)return <DeskWin title="doubles.exe" slot={2}><p className="dk-q-empty">The keepsake upgrade is waiting for the house to restart.</p></DeskWin>;
+    const table=<DeskWin title="reward_table.txt" right="2d6" slot={6}><details className="dk-ddtable"><summary>what each roll wins</summary><div>{Object.entries(state.rewards).map(([n,reward])=><p key={n}><b>{n}</b><span>{reward}</span></p>)}</div></details></DeskWin>;
+    if(!s||s.status==='abandoned')return <>
+      <DeskWin title="new_game.txt" slot={2}>
+        <p className="dk-rnote">Three rounds together. Three rolls. Immediate consequences.</p>
+        <div className="dk-rrow"><span className="dk-rmain"><b>Who's doubling with you?</b></span><span className="dk-seg" role="group" aria-label="Partner kind"><button type="button" aria-pressed={mode==='companion'} onClick={()=>setMode('companion')}>one of us</button><button type="button" aria-pressed={mode==='human'} onClick={()=>setMode('human')}>a human</button></span></div>
+        {mode==='companion'?<div className="dk-ddpick">{roster.slice(0,2).map(c=><button key={c.id} type="button" disabled={busy} onClick={()=>void act('/start',{partner:c.display_name,partnerId:c.id,mode:'companion'})}><DFace companion={c} size={64}/><b>{c.display_name}</b><small>picks his own task</small></button>)}</div>
+        :<div className="dk-radd"><input aria-label="Who is doubling with you" value={partner} onChange={e=>setPartner(e.target.value)} placeholder="Ray, a friend…"/><button type="button" className="dk-lbig" disabled={busy||!partner.trim()} onClick={()=>void act('/start',{partner,mode:'human'})}>ENTER ▸</button></div>}
+        {error&&<p role="alert" className="dk-lerr">{error}</p>}
+      </DeskWin>
+      {table}
+    </>;
+    if(s.status==='completed')return <>
+      <DeskWin title="three_rounds.sav" right={`with ${s.partner}`} slot={2}>
+        <p className="dk-rnote">Three rounds survived. You and {s.partner} earned every questionable consequence below.</p>
+        {done.map(r=><div key={r.id} className="dk-ddround"><small>round {r.round} · {r.dieOne} + {r.dieTwo} = {r.total}</small><b>{r.reward}</b>{r.reaction&&<p>{r.reaction}</p>}</div>)}
+        <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-lbig" disabled={busy} onClick={()=>void act('/start',{partner:s.partner,partnerId:s.partnerId,mode:s.mode})}>THREE MORE ▸</button></div>
+      </DeskWin>
+      {table}
+    </>;
+    const beginDesk=()=>{if(s.mode==='companion')void act('/companion/round',{yourTask:mine});else void act('/round',{yourTask:mine,partnerTask:theirs});setMine('');setTheirs('')};
+    const roundNo=Math.min(3,s.rounds.length+(working?0:1));
+    return <>
+      <DeskWin title={`round_${roundNo}_of_3.exe`} slot={2}>
+        <div className="dk-rrow"><DFace companion={player}/><span className="dk-rmain"><b>Doubling with {s.partner}</b><small>round {roundNo} of 3</small></span><button type="button" className="dk-rbtn" disabled={busy} onClick={()=>void act('/reset',{})}>abandon</button></div>
+        {error&&<p role="alert" className="dk-lerr">{error}</p>}
+        {working&&<>
+          {working.kickoff&&<div className="dk-ddsay"><DFace companion={player} size={34}/><p>{working.kickoff}</p></div>}
+          <div className="dk-ddtasks"><div><small>your task</small><p>{working.yourTask}</p></div><div><small>{s.partner}</small><p>{working.partnerTask}</p></div></div>
+          <p className="dk-rnote dk-ddgo">Go. We return together.</p>
+          <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-lbig" disabled={busy} onClick={()=>void act('/roll',{})}>{busy?'ROLLING…':"WE'RE BACK · ROLL ▸"}</button></div>
+        </>}
+      </DeskWin>
+      {!working&&last&&<DeskWin title="roll.txt" right={`round ${last.round}`} slot={4} tilt={1}>
+        <div className="dk-ddroll"><div><DDie n={last.dieOne}/><DDie n={last.dieTwo}/></div><small>{last.dieOne} + {last.dieTwo} = {last.total}</small><b>{last.reward}</b></div>
+        {last.reaction&&<div className="dk-ddsay"><DFace companion={player} size={34}/><p>{last.reaction}{last.delivery&&<strong>{last.delivery}</strong>}</p></div>}
+      </DeskWin>}
+      {!working&&last?.taskArtifact&&<Keep artifact={last.taskArtifact} label={`${s.partner} finished`} slot={5}/>}
+      {!working&&last?.rewardArtifact&&<Keep artifact={last.rewardArtifact} label="reward claimed" slot={3}/>}
+      {!working&&<DeskWin title="next_round.txt" right={`round ${s.rounds.length+1}`} slot={7}>
+        <div className="dk-fedit">
+          <label><small>your next task</small><input value={mine} onChange={e=>setMine(e.target.value)} placeholder="What are you doing?"/></label>
+          {s.mode==='human'&&<label><small>{s.partner}'s task</small><input value={theirs} onChange={e=>setTheirs(e.target.value)} placeholder={`What is ${s.partner} doing?`}/></label>}
+        </div>
+        <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-lbig" disabled={busy||!mine.trim()||(s.mode==='human'&&!theirs.trim())} onClick={beginDesk}>{busy?`${s.partner.toUpperCase()} IS CHOOSING…`:`BEGIN ROUND ${s.rounds.length+1} ▸`}</button></div>
+      </DeskWin>}
+      {table}
+    </>;
+  }
   if(error&&!state)return <div className="mx-auto max-w-xl p-4"><div role="alert" data-appearance-card="" className={cn('rounded-2xl border p-6 text-center',colors.panelBg,colors.panelBorder)}><Dices className="mx-auto mb-2" style={{color:colors.accent}}/><h2 className="font-semibold">Doubles & Dice is waiting for activation.</h2><p className={cn('mt-1 text-sm',colors.textMuted)}>Its room arrived before its data service. It will open after the next service reload.</p></div></div>;
   if(!state)return <p className={cn('p-4',colors.textMuted)}>Opening the doubling chamber…</p>;
   if(state.version!==2&&state.version!==3)return <div className="mx-auto max-w-xl p-4"><div data-appearance-card="" className={cn('rounded-2xl border p-6 text-center',colors.panelBg,colors.panelBorder)}><Dices className="mx-auto mb-2" style={{color:colors.accent}}/><h2 className="font-semibold">The keepsake upgrade is waiting for activation.</h2><p className={cn('mt-1 text-sm',colors.textMuted)}>The safe staged backend will join this screen after the next service reload.</p></div></div>;

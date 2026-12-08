@@ -140,7 +140,7 @@ export async function handleCommand(
   if (threadId && name !== 'new' && isPreservedCloudThread(threadId)) {
     return { type: 'command_result', name, success: false, error: 'This preserved Cloud conversation is read-only. Start a new native conversation.', display: 'toast' };
   }
-  // Ported from reference implementation (reference implementation) — adapted for byte-light.
+  // Ported from reference implementation (reference implementation) — adapted for Virelle.
   // Alias normalization: /agents matches Claude Code muscle memory but the
   // honest name here is /subagents. Accept both; canonicalize to /subagents
   // for dispatch and command_result reporting.
@@ -377,14 +377,14 @@ function handleTriggers(): ServerMessage {
   };
 }
 
-// Ported from reference implementation (reference implementation) — adapted for byte-light.
+// Ported from reference implementation (reference implementation) — adapted for Virelle.
 // Lists the helper-agent surface from a user's point of view: available model
 // choices for spawned workers plus named presets discovered in
 // <AGENT_CWD>/.claude/agents/. Read-only discovery: no Agent SDK invocation,
 // no token spend, no runtime spawning.
 //
-// byte-light adaptation: reference implementation sourced models from a `MODELS` table with a
-// `minClaudeCodeVersion` field. byte-light's single source of truth is
+// Virelle adaptation: reference implementation sourced models from a `MODELS` table with a
+// `minClaudeCodeVersion` field. Virelle's single source of truth is
 // MODEL_VARIANTS (@bytelight/shared), which has no version field — we map
 // { modelApiId, label } → { id, label } and omit the version badge.
 function handleSubagents(): ServerMessage {

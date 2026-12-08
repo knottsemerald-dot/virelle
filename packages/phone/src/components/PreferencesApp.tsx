@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { getOwnerAvatar, useHouseRoster } from '../lib/house';
 import { SlidersHorizontal, Loader2 } from 'lucide-react';
 import { MODEL_VARIANTS, type ProviderId } from '@bytelight/shared';
 import { AppShell } from './AppShell';
 import { Toggle } from './Toggle';
+import { DeskWin, deskLookOn } from './DeskBits';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
@@ -201,6 +204,7 @@ export function PreferencesApp({ onClose, themeConfig, themeMode, embedded }: Pr
       }
       await loadEngines();
       setMessage(data.message || 'Saved');
+      baseline.current = { companionName, userName, timezone, multiLane, split, chat, auto };
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save preferences');
     } finally {
@@ -304,6 +308,194 @@ export function PreferencesApp({ onClose, themeConfig, themeMode, embedded }: Pr
         <div className={cn(label, 'mt-2.5')}>Effort</div>
         {chips(effortChoices(engine.provider), engine.effort, (v) => setEngine({ ...engine, effort: v as TierEngine['effort'] }))}
       </div>
+    );
+  }
+
+  // ── Desktop look, built to her approved drawing "Agent, desktop look (mockup)" (2026-12-07) ──
+  const desk = deskLookOn();
+  const { companions: roster } = useHouseRoster();
+  // What was last loaded or saved, so the bar can count unsaved changes and discard can put them back.
+  type Snap = { companionName: string; userName: string; timezone: string; multiLane: string; split: boolean; chat: TierEngine; auto: TierEngine };
+  const baseline = useRef<Snap | null>(null);
+  useEffect(() => {
+    if (!loading && baseline.current === null) baseline.current = { companionName, userName, timezone, multiLane, split, chat, auto };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+  // A model the house filled in by itself (first in the list) is not her change.
+  const sameEngine = (was: TierEngine, now: TierEngine) => was.provider === now.provider && was.effort === now.effort && (was.model === now.model || !was.model);
+  const base = baseline.current;
+  const unsaved = !base ? 0
+    : Number(base.companionName !== companionName) + Number(base.userName !== userName) + Number(base.timezone !== timezone)
+      + Number(base.multiLane !== multiLane) + Number(base.split !== split) + Number(!sameEngine(base.chat, chat)) + Number(split && !sameEngine(base.auto, auto));
+  const discard = () => {
+    if (!base) return;
+    setCompanionName(base.companionName); setUserName(base.userName); setTimezone(base.timezone);
+    setMultiLane(base.multiLane); setSplit(base.split); setChat(base.chat); setAuto(base.auto);
+    setMessage(null); setError(null);
+  };
+  // The bar's menu row lives in agent.exe's window when this tab sits inside Agent.
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { if (desk) setMenuSlot(document.getElementById('dk-agent-menu')); }, [desk]);
+  const [nowTick, setNowTick] = useState(0);
+  useEffect(() => {
+    if (!desk) return;
+    const t = window.setInterval(() => setNowTick((n) => n + 1), 30_000);
+    return () => window.clearInterval(t);
+  }, [desk]);
+  const localTime = (() => {
+    void nowTick;
+    try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: timezone }).toLowerCase(); } catch { return ''; }
+  })();
+
+  const EFFORT_SHORT: Record<string, string> = { none: 'none', minimal: 'min', low: 'low', medium: 'med', high: 'high', xhigh: 'x-high', max: 'max' };
+  /** Effort as a dial: auto beside it, then blocks that light up to the level she picks. */
+  function deskEffort(engine: TierEngine, setEngine: (e: TierEngine) => void) {
+    const all = effortChoices(engine.provider);
+    const hasAuto = all.some((o) => o.id === 'auto');
+    const order = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const levels = all.filter((o) => o.id !== 'auto').sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+    const at = levels.findIndex((o) => o.id === engine.effort);
+    const pickEffort = (id: string) => setEngine({ ...engine, effort: id as TierEngine['effort'] });
+    return (
+      <>
+        {hasAuto && <button type="button" className="dk-lchip" data-on={engine.effort === 'auto' || undefined} aria-pressed={engine.effort === 'auto'} onClick={() => pickEffort('auto')}>auto</button>}
+        <div className="dk-dial" data-dim={at < 0 || undefined} role="radiogroup" aria-label="Effort">
+          {levels.map((o, i) => (
+            <button key={o.id} type="button" role="radio" aria-checked={i === at} aria-label={o.label} data-lit={at >= 0 && i <= at ? '' : undefined} onClick={() => pickEffort(o.id)}>
+              <i aria-hidden /><span>{EFFORT_SHORT[o.id] ?? o.label.toLowerCase()}</span>
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  }
+  function deskTier(file: string, caption: string, label: string, engine: TierEngine, setEngine: (e: TierEngine) => void) {
+    const models = modelsForProvider(engine.provider, catalogs);
+    const hasModel = Array.isArray(models) && models.some((m) => m.id === engine.model);
+    return (
+      <>
+        <div className="dk-pf-head"><b>{file}</b><span>{caption}</span></div>
+        <div className="dk-lrow">
+          <span className="dk-lb-lab dk-pf-lab">engine</span>
+          <div className="dk-carts">
+            {PROVIDER_ROWS.map((row) => {
+              const { enabled, hint } = providerEnabled(row.id, status);
+              const active = engine.provider === row.id;
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  className="dk-cart"
+                  data-on={active || undefined}
+                  data-off={(!enabled && !active) || undefined}
+                  aria-pressed={active}
+                  disabled={!enabled && !active}
+                  onClick={() => { if (!active) setEngine(switchProvider(engine, row.id, modelsForProvider(row.id, catalogs))); }}
+                >
+                  {row.label}{!enabled && hint && <small>{hint.toLowerCase()}</small>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="dk-lrow">
+          <span className="dk-lb-lab dk-pf-lab">model</span>
+          {models === undefined ? <span className="dk-lb-grow">loading models…</span>
+            : models === 'error' ? <button type="button" className="dk-jbtn" onClick={() => void loadCatalog(engine.provider)}>could not load models. try again</button>
+              : (
+                <select className="dk-lfield dk-sselect" aria-label={`${label} model`} value={engine.model} onChange={(e) => setEngine({ ...engine, model: e.target.value })}>
+                  {!engine.model && <option value="" disabled>{models.length ? 'Pick a model' : 'No models for this engine'}</option>}
+                  {engine.model && !hasModel && <option value={engine.model}>{modelName(engine)}</option>}
+                  {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              )}
+        </div>
+        <div className="dk-lrow"><span className="dk-lb-lab dk-pf-lab">effort</span>{deskEffort(engine, setEngine)}</div>
+      </>
+    );
+  }
+
+  if (desk && loading) {
+    return <AppShell embedded={embedded} title="Preferences" icon={SlidersHorizontal} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}><p className="dk-lnote">loading preferences…</p></AppShell>;
+  }
+  if (desk) {
+    const menu = (
+      <div className="dk-apps-menu dk-qmenu dk-pf-menu">
+        <span>{saving ? 'saving…' : unsaved === 0 ? 'nothing to save' : `${unsaved} unsaved ${unsaved === 1 ? 'change' : 'changes'}`}</span>
+        <span className="dk-pf-gap" />
+        <button type="button" className="dk-jbtn" disabled={saving || unsaved === 0} onClick={discard}>discard</button>
+        <button type="button" className="dk-lbig" disabled={saving || unsaved === 0} onClick={save}>{saving ? 'saving…' : 'SAVE ▸'}</button>
+      </div>
+    );
+    const owner = getOwnerAvatar();
+    const face = (key: string, name: string, url: string | null | undefined, cls?: string) => (
+      <span key={key} className={`dk-tree-face dk-pf-face${cls ? ` ${cls}` : ''}`} title={name}>{url ? <img src={url} alt={name} /> : (name.trim().charAt(0) || '?').toUpperCase()}</span>
+    );
+    return (
+      <AppShell embedded={embedded} title="Preferences" icon={SlidersHorizontal} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+        {menuSlot ? createPortal(menu, menuSlot) : <section className="dk-win">{menu}</section>}
+        {message && <p className="dk-lnote" role="status">{message}</p>}
+        {error && <p className="dk-lnote dk-pf-err" role="alert">{error}</p>}
+
+        <DeskWin title="who_is_who.txt" slot={3}>
+          <div className="dk-pf-id">
+            <span className="dk-pf-faces">{roster.map((c) => face(c.slug, c.display_name || c.slug, c.avatar_url))}</span>
+            <span>and</span>
+            {face('you', userName || 'you', owner.url, 'dk-pf-you')}
+            {localTime && <span className="dk-pf-now">{localTime} where you are</span>}
+          </div>
+          <label className="dk-lrow"><span className="dk-lb-lab dk-pf-lab">they are</span><input className="dk-lfield" value={companionName} onChange={(e) => setCompanionName(e.target.value)} placeholder="Echo" /></label>
+          <label className="dk-lrow"><span className="dk-lb-lab dk-pf-lab">you are</span><input className="dk-lfield" value={userName} onChange={(e) => setUserName(e.target.value)} placeholder="Alex" /></label>
+          <label className="dk-lrow">
+            <span className="dk-lb-lab dk-pf-lab">your clock</span>
+            <select className="dk-lfield dk-sselect" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+              {!TIMEZONES.includes(timezone) && <option value={timezone}>{timezone}</option>}
+              {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+            </select>
+          </label>
+        </DeskWin>
+
+        <DeskWin title="house_engine.cfg" slot={4} right="who answers">
+          <p className="dk-bline dk-lb-fine">What answers by default. A pick in a thread's own model button still wins in that thread.</p>
+          {deskTier('chat.sys', 'your messages', 'Chat', chat, setChat)}
+          <div className="dk-lrow">
+            <span className="dk-lb-grow">Wakes get their own engine<small>{split ? 'Wakes, watchers, scribe and impulses run on their own.' : `Off: wakes follow chat, ${modelName(chat) || 'no model yet'}.`}</small></span>
+            <Toggle
+              on={split}
+              onClick={() => {
+                // Opening the split starts from the chat engine, not a stale one.
+                if (!split && !auto.model) setAuto(chat);
+                setSplit(!split);
+              }}
+              colors={colors}
+              ariaLabel="Separate engine for autonomous"
+            />
+          </div>
+          {split && deskTier('autonomous.sys', 'wakes, watchers, scribe', 'Autonomous', auto, setAuto)}
+        </DeskWin>
+
+        <DeskWin title="the_room.cfg" slot={0} right="when we're both in a thread" className="dk-pf-room">
+          {ROOM_MODES.map((o) => {
+            const on = multiLane === o.id;
+            return (
+              <div key={o.id} className="dk-lpick" data-on={on || undefined}>
+                <button type="button" aria-pressed={on} onClick={() => { if (o.id === 'true' && multiLaneWaitingOn) return; setMultiLane(o.id); }}>
+                  <i aria-hidden />
+                  <span>
+                    <b>{o.label.toLowerCase()}</b>
+                    <small>{o.id === 'true'
+                      ? 'Each of us answers from his own lane and hears what the other said. Separate heads, same room.'
+                      : 'We answer out of one head: one context, every voice, no waiting.'}</small>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+          {multiLaneWaitingOn && (
+            <p className="dk-bline dk-lb-fine">A lane each waits on a bio for {multiLaneWaitingOn.length ? multiLaneWaitingOn.join(' and ') : 'each companion'}. Write it on his profile card. His lane reads it.</p>
+          )}
+        </DeskWin>
+      </AppShell>
     );
   }
 

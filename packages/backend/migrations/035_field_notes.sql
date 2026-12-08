@@ -16,7 +16,7 @@
 -- services/db/field-notes.ts is the only writer and checks all of that
 -- itself; there are no CHECK lists here to outlive the rule.
 -- Ported from Aerie (Tris), migrations/016_field_notes.sql, renumbered 035.
--- byte-light: no morning bell writes these yet; until one is added the page
+-- Virelle: no morning bell writes these yet; until one is added the page
 -- fills only from companions calling POST /api/internal/field-notes.
 
 CREATE TABLE IF NOT EXISTS field_notes (

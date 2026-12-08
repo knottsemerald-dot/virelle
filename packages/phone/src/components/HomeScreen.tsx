@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Nameplate } from './Nameplate';
 import type { Nameplate as NameplateData } from '../lib/nameplate';
 import { motion, useIsPresent } from 'motion/react';
-import { LayoutGrid, Lock } from 'lucide-react';
+import { ChevronLeft, LayoutGrid } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn, haptic } from '../lib/utils';
 import { APPS, type AppDef } from '../lib/apps';
@@ -12,6 +11,9 @@ import type { WidgetCompanion } from './HomeWidgets';
 import { NookNowPlaying } from './NookNowPlaying';
 import { useNookPlayerMaybe } from '../lib/nook-player';
 import { VirellePostHome } from './VirellePostHome';
+import { VirelleHome } from './VirelleHome';
+import { desktopVars, type DesktopLook } from '../lib/desktop-look';
+import { DeskTaskbar } from './DeskChrome';
 
 interface HomeScreenProps {
   onOpenApp: (app: AppDef) => void;
@@ -35,6 +37,11 @@ interface HomeScreenProps {
   // The custom theme's accent, the one the Notes app paints from.
   themeAccent?: string;
   onThemeChange: (updates: Partial<AppTheme>) => void;
+  // The Desktop look (lib/desktop-look.ts): Home as little windows on grid paper.
+  desktopLook?: DesktopLook | null;
+  /** Her own profile picture, for her row in the status window. */
+  ownerAvatar?: string | null;
+  ownerName?: string;
 }
 
 export function HomeScreen({
@@ -46,7 +53,13 @@ export function HomeScreen({
   themeMode,
   messagesBadge = 0,
   dockApps,
+  companions,
+  desktopLook,
+  ownerAvatar,
+  ownerName,
 }: HomeScreenProps) {
+  const desk = !!desktopLook?.on;
+  const [postOpen, setPostOpen] = useState(false);
   const colors = themeConfig[themeMode];
   // The audiobook's bar rides just above the dock while a book is loaded; the
   // widgets sit up by its height so it never covers one.
@@ -81,7 +94,7 @@ export function HomeScreen({
 
   return (
     <motion.div
-      className={cn('absolute inset-0 z-40 flex flex-col overflow-hidden', colors.textMain)}
+      className={cn('absolute inset-0 z-40 flex flex-col overflow-hidden', colors.textMain, desk && 'dk-root')}
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 1.05, transition: { duration: 0.3 } }}
@@ -90,40 +103,52 @@ export function HomeScreen({
       // tappable. Without this, a tap into the chat input during those 300ms
       // lands on whichever icon happens to sit at those coordinates and opens
       // that app instead. Leaving means leaving: stop taking taps immediately.
-      style={{ pointerEvents: present ? undefined : 'none' }}
+      style={{ pointerEvents: present ? undefined : 'none', ...(desk ? (desktopVars(desktopLook) as React.CSSProperties) : {}) }}
     >
+      {desk && <div className="dk-grid-paper" aria-hidden />}
       {/* Header */}
       <div
-        className="relative z-10 flex min-h-[64px] w-full items-center justify-end px-6 py-2 gap-3"
+        className="pointer-events-none absolute left-0 right-0 top-0 z-20 flex min-h-[64px] w-full items-center justify-end px-6 py-2 gap-3 [&>button]:pointer-events-auto"
         style={{ paddingTop: 'calc(var(--sat) + 1.5rem)' }}
       >
-        {/* Her house nameplate, top left (App Identity). Empty space when off. */}
-        <div className="pointer-events-none absolute left-1/2 top-[calc(var(--sat)+2.7rem)] -translate-x-1/2">{nameplate?.logo && <Nameplate plate={{ logo: nameplate.logo }} />}</div>
-        <button
-          onClick={onLock}
-          className={cn('bytelight-glass-button p-2 rounded-full opacity-80 hover:opacity-100', colors.textMain)}
-          title="Lock Screen"
-        >
-          <Lock size={18} strokeWidth={1.5} />
-        </button>
       </div>
 
-      {/* The daily Post is the Home surface now. The dock remains a phone dock;
-          the middle is one authored publication instead of a widget board. */}
+      {/* Home is one authored page (VirelleHome, 2026-12-06): the month's
+          painted world, the door into the chat, statuses, right now, the
+          day's dispatch. The full Post opens from its card. */}
+      {/* Her nameplate star: pinned to the bottom of the screen, behind every
+          card, still while the page scrolls over it (her ask, 2026-12-06). */}
+      {nameplate?.logo && (
+        <div className="vh-floor-logo" style={{ bottom: nookBar - 350 }} aria-hidden>
+          <img src={nameplate.logo} alt="" />
+        </div>
+      )}
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        className="relative z-[1] min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
         style={{ paddingBottom: 106 + nookBar, WebkitOverflowScrolling: 'touch' }}
       >
-        <VirellePostHome onOpenAppId={openById} />
+        <VirelleHome companions={companions} onOpenAppId={openById} onOpenPost={() => setPostOpen(true)} desktop={desktopLook} ownerAvatar={ownerAvatar} ownerName={ownerName} />
       </div>
+
+      {postOpen && (
+        <div className="vh-post-sheet">
+          <div className="vh-post-sheet-bar">
+            <button onClick={() => { haptic(55); setPostOpen(false); }} aria-label="Back to Home" className="bytelight-back-button rounded-full p-2"><ChevronLeft size={20} /></button>
+            <span className="text-sm font-semibold">The Virelle Post</span>
+          </div>
+          <div className="vh-post-sheet-body"><VirellePostHome onOpenAppId={(id) => { setPostOpen(false); openById(id); }} /></div>
+        </div>
+      )}
 
       {/* Dock — each button gets a fixed width so swapping the theme font
           (sans/serif/mono) can't make the labels widen the row and push
           the dock past the viewport. Long labels truncate; the icon is
           the primary affordance. */}
-      <div className="absolute bottom-4 left-0 right-0 flex flex-col items-center gap-2 px-4">
+      <div className="absolute bottom-4 left-0 right-0 z-[3] flex flex-col items-center gap-2 px-4">
         <NookNowPlaying className="max-w-[380px]" />
-        <div data-appearance-card="" className="bytelight-dock flex items-center gap-2 rounded-[1.4rem] px-3 py-2 max-w-full overflow-hidden">
+        {desk ? (
+          <DeskTaskbar apps={dockApps.slice(0, 4)} active="home" onOpenApp={onOpenApp} onStart={onOpenDrawer} badge={messagesBadge} className="dk-taskbar-home" />
+        ) : <div data-appearance-card="" className="bytelight-dock flex items-center gap-2 rounded-[1.4rem] px-3 py-2 max-w-full overflow-hidden">
           {/* Quick picks scroll sideways when there are more than fit;
               the Apps launcher stays pinned on the right. */}
           <div
@@ -178,7 +203,7 @@ export function HomeScreen({
             </div>
             <span className="bytelight-dock-label w-full truncate text-center text-[8px] font-medium tracking-[0.1em] uppercase opacity-80">Apps</span>
           </motion.button>
-        </div>
+        </div>}
       </div>
     </motion.div>
   );

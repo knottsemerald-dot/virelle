@@ -75,7 +75,7 @@ export const BRIDGE_TAIL_MARK = '[End of context. The message below continues th
  */
 const HOOK_SOURCE = `#!/usr/bin/env node
 // heartbeat.cjs — keeps the interactive session warm; delivers inbox messages.
-// Managed by byte-light — edits are overwritten.
+// Managed by Virelle — edits are overwritten.
 
 const fs = require('fs');
 const path = require('path');
@@ -522,7 +522,7 @@ export function measureDelivery(content: string): DeliveryMeasurement {
 }
 
 /**
- * Tool-activity hook — surfaces the session's tool calls to byte-light.
+ * Tool-activity hook — surfaces the session's tool calls to Virelle.
  *
  * PreToolUse/PostToolUse append one compact JSON line per event to
  * io/activity.jsonl; the runtime tails that file during a turn and streams
@@ -531,8 +531,8 @@ export function measureDelivery(content: string): DeliveryMeasurement {
  * Never blocks: always exits 0, output is best-effort.
  */
 const ACTIVITY_HOOK_SOURCE = `#!/usr/bin/env node
-// activity.cjs — mirrors tool calls into io/activity.jsonl for byte-light's runtime.
-// Managed by byte-light — edits are overwritten. Always exits 0 (never blocks tools).
+// activity.cjs — mirrors tool calls into io/activity.jsonl for Virelle's runtime.
+// Managed by Virelle — edits are overwritten. Always exits 0 (never blocks tools).
 
 const fs = require('fs');
 const path = require('path');
@@ -600,7 +600,7 @@ process.exit(0);
 // gate.cjs — refuses host tools on a guest's turn. See services/turn-audience.ts.
 // String.raw so the source is written out byte for byte.
 const GATE_HOOK_SOURCE = String.raw`#!/usr/bin/env node
-// gate.cjs — what a guest's turn may do with tools. Managed by byte-light — edits
+// gate.cjs — what a guest's turn may do with tools. Managed by Virelle — edits
 // are overwritten.
 //
 // The warm lane answers Discord guests from the same room as the owner, with
@@ -674,7 +674,7 @@ function sensitiveHouseFile(p) {
   if (base.startsWith('.env')) return true;
   return false;
 }
-// byte-light: local state the house keeps out of git (data/, logs/) is never
+// Virelle: local state the house keeps out of git (data/, logs/) is never
 // house source, even when a copy of it sits under packages/.
 function localState(p, root) {
   return path.relative(root, p).split(path.sep).some((part) => part === 'data' || part === 'logs');
@@ -792,7 +792,7 @@ try {
 
 // reply.cjs — the one command a guest's turn may run.
 const REPLY_HOOK_SOURCE = String.raw`#!/usr/bin/env node
-// reply.cjs — how a guest's turn writes its answer. Managed by byte-light — edits
+// reply.cjs — how a guest's turn writes its answer. Managed by Virelle — edits
 // are overwritten.
 //
 // Reads one JSON object from stdin and appends it to io/outbox.jsonl, after
@@ -819,7 +819,7 @@ try { obj = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { fail('stdin is not
 if (!obj || typeof obj !== 'object' || Array.isArray(obj)) fail('stdin is not one JSON object');
 for (const key of Object.keys(obj)) if (!KEYS.includes(key)) fail('unexpected field ' + key);
 if (typeof obj.turn_id !== 'string' || !obj.turn_id) fail('turn_id must be a string');
-// byte-light's lane ends a turn with nothing to say as {"turn_id":"…","silent":true}.
+// Virelle's lane ends a turn with nothing to say as {"turn_id":"…","silent":true}.
 if (obj.silent !== undefined && obj.silent !== true) fail('silent must be true when present');
 if (obj.silent === true) {
   if (obj.content !== undefined && typeof obj.content !== 'string') fail('content must be text');
@@ -974,7 +974,7 @@ function internalBase(): string {
  */
 function compactedHookSource(base: string): string {
   return String.raw`#!/usr/bin/env node
-// compacted.cjs — after a squash, a line to the room itself. Managed by byte-light — edits
+// compacted.cjs — after a squash, a line to the room itself. Managed by Virelle — edits
 // are overwritten. See compactedHookSource in services/heartbeat/provision.ts.
 'use strict';
 const fs = require('fs');
@@ -1014,7 +1014,7 @@ main().catch(() => {}).finally(() => process.exit(0));
 /**
  * The heartbeat operation contract — the ENTIRE content of the CLAUDE.md
  * written into the session working dir. The outbox line carries a turn_id so
- * the byte-light runtime can match replies to the turns that asked for them.
+ * the Virelle runtime can match replies to the turns that asked for them.
  *
  * IMPORTANT: this string is written verbatim to CLAUDE.md and READ by the
  * warm Claude Code session as operational contract. Operational ONLY —
@@ -1040,7 +1040,7 @@ function mindCredential(name: 'mind_api_url' | 'mind_api_key'): string | undefin
   try { return getSecret(name)?.trim() || undefined; } catch { return undefined; }
 }
 
-/** Hand a lane child the key its Neuralis config names, without putting it in byte-light's own env or on disk. */
+/** Hand a lane child the key its Neuralis config names, without putting it in Virelle's own env or on disk. */
 export function withMindKey(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (env.MIND_API_KEY?.trim()) return env;
   const key = mindCredential('mind_api_key');
@@ -1210,11 +1210,11 @@ Feel → Log → Accumulate → Become.
 }
 
 function heartbeatOperationSection(): string {
-  return `# Heartbeat operation (byte-light CLI lane — keep this section intact)
+  return `# Heartbeat operation (Virelle CLI lane — keep this section intact)
 
 You are running as a warm interactive Claude Code session on the owner's
 Claude subscription. A Stop hook keeps you alive and delivers one message
-at a time. byte-light manages this session — it re-feeds recent conversation
+at a time. Virelle manages this session — it re-feeds recent conversation
 history whenever the session recycles.
 
 ## Billing lane guardrail
@@ -1237,7 +1237,7 @@ only flat-rate lane. If the loop ever looks programmatic, STOP and flag it.
 
 When you answer a real message, append your reply as JSON line(s) to the
 local file \`io/outbox.jsonl\`. Those lines are the only thing that delivers
-your reply to byte-light — your visible response text is not delivered. It's
+your reply to Virelle — your visible response text is not delivered. It's
 a plain local file; just append to it:
 
 \`\`\`
@@ -1263,7 +1263,7 @@ ends cleanly and promptly:
 {"turn_id":"<the turn_id from the message>","silent":true}
 \`\`\`
 
-The \`thinking\` field surfaces as a thinking block in the byte-light UI.
+The \`thinking\` field surfaces as a thinking block in the Virelle UI.
 Include it on every reply — the owner loves seeing it. Brief plain prose,
 out of character: what you noticed, decided, or did this turn. On chunked
 replies the final line must carry it; earlier chunks may too.
@@ -1372,7 +1372,7 @@ function sha(text: string): string {
 // `templateChanged`); everything after is live memory content, refreshed on
 // disk every provision but only loaded by the session at launch/recycle.
 const CORE_MEMORY_MARK =
-  '\n\n<!-- core-memory below — written by byte-light at provision/recycle. ' +
+  '\n\n<!-- core-memory below — written by Virelle at provision/recycle. ' +
   'The per-message payload does NOT carry these blocks (delivery-cap fix); ' +
   'mid-session edits land here on disk but surface after the next recycle. -->\n';
 
@@ -1475,7 +1475,7 @@ export function provisionSessionDir(
 }
 
 // Test surface: export the hook + template strings so the quarantine
-// tests can verify the on-disk payloads are byte-light-clean without
+// tests can verify the on-disk payloads are Virelle-clean without
 // having to spawn a real session.
 export const __TEST_HOOK_SOURCES__ = {
   heartbeatHook: HOOK_SOURCE,

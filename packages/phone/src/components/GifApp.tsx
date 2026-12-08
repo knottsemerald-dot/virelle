@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo, useContext } from 'react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
 import { motion } from 'motion/react';
 import {
   ChevronLeft, Upload, Trash2, Download, Play, Pause,
@@ -1545,15 +1546,18 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
     { label: 'Original', w: undefined, h: undefined },
   ];
 
+  const deskShell = useContext(DeskShellContext);
+  const desk = Boolean(deskShell) && !embedded;
   return (
     <motion.div
       initial={embedded ? false : { opacity: 0, y: 20 }}
       animate={embedded ? undefined : { opacity: 1, y: 0 }}
       exit={embedded ? undefined : { opacity: 0, y: 20 }}
-      className={cn(embedded ? "contents" : "absolute inset-0 flex flex-col z-20")}
+      className={cn(embedded ? "contents" : desk ? "dk dk-quests dk-giflab absolute inset-0 z-40 flex flex-col" : "absolute inset-0 flex flex-col z-20")}
     >
+      {desk && <div className="dk-grid-paper" aria-hidden />}
       {/* Header */}
-      {!embedded && (
+      {!embedded && !desk && (
         <header
           className={cn("bytelight-shell-header flex items-center gap-3 px-4 pb-3", colors.pageBg)}
           style={{ paddingTop: 'calc(var(--sat) + 0.75rem)' }}
@@ -1576,10 +1580,22 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
       {/* Content */}
       <div className={cn(
-        "space-y-4",
-        !embedded && "flex-1 overflow-auto px-4 pb-4",
-        !embedded && colors.pageBg,
+        !desk && "space-y-4",
+        !embedded && !desk && "flex-1 overflow-auto px-4 pb-4",
+        !embedded && !desk && colors.pageBg,
+        desk && "dk-apps-scroll dk-gl-root bytelight-app-body",
       )}>
+        {desk && (
+          <section className="dk-win dk-apps-top" data-desk="">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from GIF Lab" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">gif_lab.exe</span>
+              {frames.length > 0
+                ? <button type="button" className="dk-qbar-link" title="Start fresh" onClick={startFresh}>↻ start fresh</button>
+                : <span className="dk-apps-count">no frames yet</span>}
+            </div>
+          </section>
+        )}
         {embedded && frames.length > 0 && (
           <div className="flex justify-end">
             <button
@@ -1598,7 +1614,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
           </div>
         )}
         {/* Import buttons */}
-        <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+        <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="import.exe">
           <div className="flex gap-2">
             <input
               ref={fileInputRef}
@@ -1666,7 +1682,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Frame timeline */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)} data-win="frames/">
             <div className="flex items-center justify-between mb-2">
               <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>
                 Frames ({selectedFrames.size}/{frames.length})
@@ -1760,7 +1776,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Crop Tool */}
         {frames.length > 0 && !showCrop && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)} data-win="crop_tool.cfg">
             <button
               onClick={openCropPanel}
               className={cn("w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border", colors.panelBorder, colors.textMain)}
@@ -1772,7 +1788,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Crop Panel */}
         {showCrop && originalDimensions && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="crop.cfg">
             <div className="flex items-center justify-between">
               <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>
                 Crop — frame {previewFrame + 1} of {frames.length}
@@ -1956,7 +1972,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Background Removal Options */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="background.cfg">
             <div className="flex items-center justify-between">
               <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>
                 Background Removal
@@ -2227,7 +2243,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Output Size */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="output_size.cfg">
             <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>
               Output Size
             </label>
@@ -2277,7 +2293,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Speed control - before creation */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="speed.cfg">
             <label className={cn("text-xs font-medium uppercase tracking-wide block", colors.textMuted)}>
               Speed
             </label>
@@ -2299,7 +2315,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Text overlay - before creation */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="caption.txt">
             <div className="flex items-center justify-between">
               <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>
                 Add Text
@@ -2491,7 +2507,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Optimization settings - before creation */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="optimize.cfg">
             <div className="flex items-center justify-between gap-3">
               <label className={cn("text-xs font-medium uppercase tracking-wide block", colors.textMuted)}>
                 Optimization (for smaller files)
@@ -2699,7 +2715,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Actions */}
         {frames.length > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="make_it.exe">
             <div className="flex gap-2">
               <button
                 onClick={togglePreview}
@@ -2730,7 +2746,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Preview */}
         {frames.length > 0 && selectedFrames.size > 0 && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)} data-win="preview.gif">
             <label className={cn("text-xs font-medium uppercase tracking-wide mb-2 block", colors.textMuted)}>
               Preview
             </label>
@@ -2801,7 +2817,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
 
         {/* Output */}
         {outputUrl && (
-          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)}>
+          <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-3", colors.panelBg, colors.panelBorder)} data-win="output.gif">
             <div className="flex items-center justify-between">
               <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>
                 Output
@@ -2881,6 +2897,7 @@ export function GifApp({ onClose, themeConfig, themeMode, embedded = false, acti
           </div>
         )}
       </div>
+      {desk && deskShell && <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />}
     </motion.div>
   );
 }

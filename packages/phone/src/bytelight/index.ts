@@ -1,4 +1,4 @@
-// Public surface of the Bytelight integration layer.
+// Public surface of the Virelle integration layer.
 
 export type {
   Message as BytelightMessage,

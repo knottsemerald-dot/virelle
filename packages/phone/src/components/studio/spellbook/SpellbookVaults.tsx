@@ -20,6 +20,7 @@ interface Neutralize { running: boolean; done: number; total: number; failed: nu
 interface VaultState { notionStaged: { pulledAt: string | null; count: number } | null; archiveStaged: { savedAt: string } | null; notionLive: boolean; neutralize: Neutralize }
 
 interface Props {
+  desk?: boolean;
   colors: ThemeColors;
   accentStyle: React.CSSProperties;
   onBack: () => void;
@@ -27,7 +28,7 @@ interface Props {
   onNote: (n: string) => void;
 }
 
-export function SpellbookVaults({ colors, accentStyle, onBack, onImported, onNote }: Props) {
+export function SpellbookVaults({ desk = false, colors, accentStyle, onBack, onImported, onNote }: Props) {
   const [state, setState] = useState<VaultState | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState('');
@@ -82,7 +83,7 @@ export function SpellbookVaults({ colors, accentStyle, onBack, onImported, onNot
   const n = state?.neutralize;
 
   return (
-    <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">
+    <div className={desk ? 'bytelight-app-body dk-spellbook dk-spvaults dk-apps-scroll min-h-0 flex-1 overflow-y-auto p-3 pb-32' : 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10'}>
       <div className="mb-4 flex items-center gap-3">
         <button type="button" onClick={onBack} disabled={busy === 'commit'} aria-label="Back to the Spellbook" className={cn('rounded-xl border p-2 disabled:opacity-40', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
         <h3 className={cn('text-lg font-semibold', colors.textMain)}>The vaults</h3>

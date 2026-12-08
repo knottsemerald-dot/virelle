@@ -6,7 +6,7 @@
 // Accepted ones become part of who a companion is. The distinction is the
 // point: this grows, it isn't declared.
 //
-// Provenance: adapted for byte-light (attribution in NOTICE). Includes the
+// Provenance: adapted for Virelle (attribution in NOTICE). Includes the
 // foundation, searchAcceptedSelfKnowledge, and the actor param, so a
 // companion accepting his own entry writes a truthful receipt. The
 // four-drawer identity design is part of the same lineage.
@@ -108,7 +108,7 @@ export function listSelfKnowledge(opts?: {
  *  2026 ruling: "it's your brain boys, you would be the best person to decide if
  *  something goes as finished"). The moment a companion can accept his own, a
  *  receipt that names someone else is a false audit trail. The receipt records
- *  whoever actually reviewed. Default actor is 'user' (the operator) — byte-light has no
+ *  whoever actually reviewed. Default actor is 'user' (the operator) — Virelle has no
  *  getOwnerSlug(); the operator is the literal 'user' throughout the codebase.
  *
  *  NOTE ON THE SKIPPED LIFECYCLE: the source fork's version of this function

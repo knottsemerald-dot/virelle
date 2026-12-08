@@ -67,7 +67,7 @@ public class PocketVoiceBubbleActivity extends Activity {
         detailParams.topMargin = dp(6);
         root.addView(detailView, detailParams);
 
-        Button returnToBytelight = button("Return to Bytelight", Color.rgb(232, 93, 4), Color.WHITE);
+        Button returnToBytelight = button("Return to Virelle", Color.rgb(232, 93, 4), Color.WHITE);
         returnToBytelight.setOnClickListener(view -> {
             Intent open = new Intent(this, MainActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);

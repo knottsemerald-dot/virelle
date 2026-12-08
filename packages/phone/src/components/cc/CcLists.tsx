@@ -4,6 +4,9 @@ import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
 import { canDeleteList } from '../../lib/cc-lists';
+import { DeskWin, deskLookOn, deskSlug } from '../DeskBits';
+import { DeskAsk } from './CcDeskBits';
+import { padLine } from '../../lib/cc-desk';
 
 const CC_API = '/api/cc';
 
@@ -127,6 +130,67 @@ export function CcLists({ themeConfig, themeMode }: CcSubPageProps) {
       </div>
     </div>
   );
+
+  // Desktop look (her approved drawing, 2026-12-07): a stack of notepads; one opens as a long slip.
+  if (deskLookOn()) {
+    const items: any[] = selected?.items || [];
+    const open = [...items.filter((i) => !i.checked), ...items.filter((i) => i.checked)];
+    const doneCount = items.filter((i) => i.checked).length;
+    const close = async () => { setSelected(null); await loadLists(); };
+    return (
+      <>
+        <DeskWin title="lists/" slot={2} right={loading ? 'opening…' : `${lists.length} ${lists.length === 1 ? 'pad' : 'pads'}`}>
+          <div className="dk-cc-pads">
+            {lists.map((list, i) => (
+              <button key={list.id} type="button" className="dk-cc-pad" data-c={i % 3} data-on={selected?.id === list.id || undefined} aria-pressed={selected?.id === list.id} onClick={() => (selected?.id === list.id ? close() : openList(list.id))}>
+                <b>{list.name}</b><small>{padLine(list.item_count, list.unchecked_count)}</small>
+              </button>
+            ))}
+            <button type="button" className="dk-cc-pad dk-cc-padnew" aria-expanded={showAddList} onClick={() => setShowAddList(!showAddList)}><b>+ new pad</b><small>&nbsp;</small></button>
+          </div>
+        </DeskWin>
+        {showAddList && (
+          <DeskWin title="new_pad.txt" tilt={0} slot={2} className="dk-bpop dk-cc-pop" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setShowAddList(false)}>✕</button>}>
+            <div className="dk-lrow"><span className="dk-cc-lab">call it</span><input className="dk-lfield" autoFocus placeholder="List name" value={newListName} onChange={(e) => setNewListName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && createList()} aria-label="List name" /></div>
+            <div className="dk-ltools"><button type="button" className="dk-jbtn" onClick={() => setShowAddList(false)}>cancel</button><button type="button" className="dk-lbig" disabled={!newListName.trim()} onClick={createList}>MAKE THE PAD ▸</button></div>
+          </DeskWin>
+        )}
+        {selected && (
+          <div className="dk-cc-slip">
+            <section className="dk-win dk-bwin" style={{ ['--dk-bar' as string]: 'var(--dk-bar-1)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-1)' }}>
+              <div className="dk-bar"><span className="dk-bar-title">{deskSlug(selected.name, 28) || 'list'}.list</span><span className="dk-apps-count">{padLine(items.length, items.length - doneCount)}</span><button type="button" className="dk-apps-back" aria-label="Close this list" onClick={close}>✕</button></div>
+              {open.map((item) => (
+                <div key={item.id} className="dk-cc-li" data-done={item.checked ? '' : undefined}>
+                  <button type="button" className="dk-cc-box" role="checkbox" aria-checked={Boolean(item.checked)} aria-label={item.text} onClick={() => toggleItem(item.id, item.checked)}>{item.checked ? '✓' : ''}</button>
+                  <span>{item.text}</span>
+                  <button type="button" className="dk-cc-x" aria-label={`Cross off ${item.text} for good`} onClick={() => deleteItem(item.id)}>✕</button>
+                </div>
+              ))}
+              <div className="dk-cc-li dk-cc-liadd">
+                <span className="dk-cc-box" aria-hidden />
+                <input placeholder="add item…" value={newItem} onChange={(e) => setNewItem(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addItem()} aria-label="Add an item" />
+                {newItem.trim() && <button type="button" className="dk-jbtn" onClick={addItem}>add</button>}
+              </div>
+              <div className="dk-ltools dk-ltools-top">
+                {canDeleteList(selected.name) ? <button type="button" className="dk-jbtn" onClick={() => setConfirmDelete({ id: selected.id, name: selected.name })}>throw the pad out</button> : <span>this pad stays</span>}
+                <button type="button" className="dk-jbtn" disabled={doneCount === 0} onClick={clearChecked}>tear off the done ones</button>
+              </div>
+            </section>
+            <div className="dk-cc-tear" aria-hidden />
+          </div>
+        )}
+        {confirmDelete && (
+          <DeskAsk
+            title={`Throw out "${confirmDelete.name}"?`}
+            detail="The pad and everything written on it will be gone."
+            yes="THROW IT OUT"
+            onNo={() => setConfirmDelete(null)}
+            onYes={() => { const id = confirmDelete.id; setConfirmDelete(null); void deleteList(id); }}
+          />
+        )}
+      </>
+    );
+  }
 
   if (loading) return <div className={cn('rounded-2xl border p-3 backdrop-blur-md text-xs py-6 text-center', colors.panelBg, colors.panelBorder, colors.textMuted)}>Loading…</div>;
 

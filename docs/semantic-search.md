@@ -1,6 +1,6 @@
 # Semantic Search
 
-byte-light includes local semantic search across all conversation history. Your companion can search by meaning, not just keywords — "that conversation about moving to a new city" will find relevant messages even if those exact words weren't used.
+Virelle includes local semantic search across all conversation history. Your companion can search by meaning, not just keywords — "that conversation about moving to a new city" will find relevant messages even if those exact words weren't used.
 
 ## How It Works
 
@@ -13,7 +13,7 @@ byte-light includes local semantic search across all conversation history. Your 
 
 ### 1. Install the dependency
 
-The `@huggingface/transformers` package is included in byte-light's dependencies. If you're updating from a version that didn't have it:
+The `@huggingface/transformers` package is included in Virelle's dependencies. If you're updating from a version that didn't have it:
 
 ```bash
 cd packages/backend
@@ -48,7 +48,7 @@ set the database config key `semantic_search.auto_embed` to the exact value
 To index existing messages explicitly:
 
 ```bash
-# From your byte-light root directory (where resonant.yaml is)
+# From your Virelle root directory (where resonant.yaml is)
 node tools/sc.mjs backfill 100    # process 100 messages at a time
 ```
 

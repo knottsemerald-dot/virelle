@@ -108,8 +108,8 @@ const allCapturedEvents: AgentRuntimeEvent[] = [];
 // aggressive: anything that shape inside a captured event payload is
 // suspicious unless explicitly exempted. Three exemptions are PATH-SPECIFIC
 // (not value-specific): pi-ai mirrors a 40-char hex correlation id on
-// both `tool_start` and `tool_result` events so byte-light can pair them,
-// and pi-ai's `AssistantMessage.responseId` (surfaced by byte-light as
+// both `tool_start` and `tool_result` events so Virelle can pair them,
+// and pi-ai's `AssistantMessage.responseId` (surfaced by Virelle as
 // `session.sessionId` — a pass-through from ChatGPT backend's
 // `response.id`) is a provider correlation id, NOT a credential and NOT
 // derived from OAuth. All three are part of the public contract — not
@@ -393,7 +393,7 @@ if (!SMOKE_ENABLED) {
     const authBefore = await snapAuthStatus();
     const input = buildLiveInput(
       'gpt-5.4-mini',
-      'Reply in one sentence: Byte-Light Codex runtime smoke is alive.',
+      'Reply in one sentence: Virelle Codex runtime smoke is alive.',
       { thinkingEffort: 'auto' },
     );
     let events: AgentRuntimeEvent[] = [];
@@ -514,7 +514,7 @@ if (!SMOKE_ENABLED) {
     const authBefore = await snapAuthStatus();
     const input = buildLiveInput(
       'gpt-5.5',
-      'Reply in one sentence: Byte-Light Codex runtime smoke is alive.',
+      'Reply in one sentence: Virelle Codex runtime smoke is alive.',
       { thinkingEffort: 'auto' },
     );
     let events: AgentRuntimeEvent[] = [];
@@ -572,7 +572,7 @@ if (!SMOKE_ENABLED) {
     const authBefore = await snapAuthStatus();
     const input = buildLiveInput(
       'gpt-5.5',
-      'Reply in one sentence: Byte-Light Codex runtime smoke is alive.',
+      'Reply in one sentence: Virelle Codex runtime smoke is alive.',
       { thinkingEffort: 'high' },
     );
     let events: AgentRuntimeEvent[] = [];

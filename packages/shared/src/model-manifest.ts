@@ -3,7 +3,7 @@
  * extended with Codex (ChatGPT OAuth) catalog truth in 6B-C Slice 1 after
  * 6B-B sealed the Codex runtime + tool loop.
  *
- * Scope intent (byte-light):
+ * Scope intent (Virelle):
  *   - Provide the *types* and *parsing helpers* (`ProviderId`, `RuntimeId`,
  *     `ModelRef`, `parseModelRef`, `unwrapModelRefForClaudeSdk`,
  *     `providerToRuntime`) so provider-router work has a stable vocabulary
@@ -33,7 +33,7 @@
  *     o3, etc.) — only added if/when pi-ai renames Codex ids.
  *   - OpenRouter / Ollama / OpenAI BYOK rows — discovery-based, not
  *     mirrored here.
- *   - `MODEL_MIN_CC` map kept (Claude-only) because byte-light's
+ *   - `MODEL_MIN_CC` map kept (Claude-only) because Virelle's
  *     runtime-health surfaces still want it; Codex has no `minClaudeCodeVersion`.
  */
 
@@ -138,7 +138,7 @@ export interface ModelEntry {
 }
 
 // ---------------------------------------------------------------------------
-// Default capability sets (Claude-only in byte-light today)
+// Default capability sets (Claude-only in Virelle today)
 // ---------------------------------------------------------------------------
 
 const CLAUDE_SDK_CAPABILITIES: ModelCapabilities = {
@@ -236,7 +236,7 @@ function codexEntry(
 // (codex-daemon runtime) on the operator's ChatGPT CLI-login (`~/.codex/auth.json`)
 // — NOT pi-ai's Responses API BYOK path. The two doors are deliberately
 // distinct (H2 preflight §3). Auth here is `none` at the manifest layer: the
-// daemon owns its own login, so there are no byte-light-side env vars to gate.
+// daemon owns its own login, so there are no Virelle-side env vars to gate.
 // sessionResume is true (daemon-resident threads are the resume). mcp true
 // (the daemon runs its own MCP servers).
 
@@ -555,7 +555,7 @@ export function normalizeModelRef(input: string): ModelRef {
     };
   }
 
-  // Legacy alias map (Claude-only in byte-light).
+  // Legacy alias map (Claude-only in Virelle).
   const aliased = LEGACY_BARE_ID_ALIASES[trimmed];
   if (aliased) {
     return normalizeModelRef(aliased);
@@ -599,8 +599,8 @@ export function getModelsForTier(tier: TierHint): readonly ModelEntry[] {
  *
  * Throws a friendly error if `ref.runtime !== 'claude-sdk'` — protects
  * the SDK boundary from being handed a model that requires a runtime
- * that isn't wired up in byte-light. In Maggie's covenant/main this was
- * a defensive belt; in byte-light P0 it is THE enforcement point.
+ * that isn't wired up in Virelle. In Maggie's covenant/main this was
+ * a defensive belt; in Virelle P0 it is THE enforcement point.
  */
 export function unwrapModelRefForClaudeSdk(ref: ModelRef, tierLabel?: string): string {
   if (ref.runtime !== 'claude-sdk') {

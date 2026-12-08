@@ -29,15 +29,15 @@
  * moment it is imported, which a test that loads the internal router must not
  * set off.
  *
- * byte-light adaptations (ported from Aerie): the live update goes through
- * byte-light's registry (services/registry.ts) and QUEUE_TIMEOUT_MESSAGE comes
+ * Virelle adaptations (ported from Aerie): the live update goes through
+ * Virelle's registry (services/registry.ts) and QUEUE_TIMEOUT_MESSAGE comes
  * from services/agent.ts, the same string Aerie keeps in agent-query-queue;
  * the house's config is getBytelightConfig(), and the loopback door is
- * server.internal_port (internal-server.ts); byte-light's image-gen has no normalizeGalleryFilename,
+ * server.internal_port (internal-server.ts); Virelle's image-gen has no normalizeGalleryFilename,
  * so the gallery lookup matches the plain filename (already checked to be a
  * bare name by galleryPicture) against listGallery(), which lists only images
  * and films; and the skill sits in the tracked skills/ folder, because
- * byte-light's .claude/skills is gitignored and installed per house.
+ * Virelle's .claude/skills is gitignored and installed per house.
  */
 
 import { existsSync, readdirSync } from 'fs';

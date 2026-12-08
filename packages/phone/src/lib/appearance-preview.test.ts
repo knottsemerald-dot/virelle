@@ -7,7 +7,10 @@ const settings = readFileSync(new URL('../components/SettingsDashboard.tsx', imp
 const editor = readFileSync(new URL('../components/AppearanceStudio.tsx', import.meta.url), 'utf8');
 
 test('render-only previews are excluded from both local and server persistence', () => {
-  assert.match(app, /const theme = previewTheme \?\? storedTheme/);
+  // The rendered theme is derived (preview, then the Desktop look) and is
+  // never what gets saved: persistence below reads storedTheme only.
+  assert.match(app, /const baseTheme = previewTheme \?\? storedTheme/);
+  assert.match(app, /const theme = useMemo\(\(\) => desktopRenderTheme\(baseTheme\), \[baseTheme\]\)/);
   assert.match(app, /localforage\.setItem\('bytelight_theme', storedTheme\)/);
   assert.match(app, /const themeForLocalStorage = themeFirstPaintCache\(storedTheme\)/);
   assert.match(app, /settingsSnapshot\.current = \{ theme: storedTheme, contacts, appSettings \}/);

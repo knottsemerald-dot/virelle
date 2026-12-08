@@ -48,11 +48,11 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/006_message_tts.sql');
 
   // Starred messages (favorites) — generic multi-actor stars.
-  // Apache 2.0 — adapted for byte-light (attribution in NOTICE).
+  // Apache 2.0 — adapted for Virelle (attribution in NOTICE).
   runMigration(db, 'migrations/007_starred_messages.sql');
 
   // DB-managed MCP server registry.
-  // Ported from the upstream fork, Apache 2.0 — adapted for byte-light.
+  // Ported from the upstream fork, Apache 2.0 — adapted for Virelle.
   runMigration(db, 'migrations/008_mcp_servers.sql');
 
   // ── Slice 3a resurrection: June runtime organs (tag stable-pre-rollback-
@@ -134,7 +134,7 @@ export function initDb(dbPath: string): Database.Database {
   }
 
   // Memory blocks — Letta-style in-place memory editing (Slice 1).
-  // Apache 2.0 — adapted for byte-light (attribution in NOTICE).
+  // Apache 2.0 — adapted for Virelle (attribution in NOTICE).
   // Plain CREATE TABLE IF NOT EXISTS migration; safe to re-run on every boot.
   runMigration(db, 'migrations/013_memory.sql');
 
@@ -206,7 +206,7 @@ export function initDb(dbPath: string): Database.Database {
   }
 
   // PORT ADAPTATION (Reverie usage meters): Reverie reads Codex transcripts
-  // on demand. byte-light already receives the same signal live, so persist
+  // on demand. Virelle already receives the same signal live, so persist
   // the latest standing per lane/window in a bounded, idempotent table.
   runMigration(db, 'migrations/016_subscription_usage_windows.sql');
 
@@ -242,7 +242,7 @@ export function initDb(dbPath: string): Database.Database {
 
   // Self-knowledge — the living identity layer (Wave 2, Slice 3). New tables
   // only (self_knowledge + self_knowledge_embeddings); nothing existing is
-  // altered. Adapted for byte-light (attribution in NOTICE). Heat/confidence
+  // altered. Adapted for Virelle (attribution in NOTICE). Heat/confidence
   // lifecycle deliberately NOT included per the operator's ruling. Idempotent via CREATE TABLE IF NOT EXISTS.
   runMigration(db, 'migrations/022_self_knowledge.sql');
 
@@ -440,6 +440,7 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/053_allowance_payments.sql', { required: true });
   runMigration(db, 'migrations/054_allowance_jobs.sql', { required: true });
   runMigration(db, 'migrations/057_virelle_post.sql', { required: true });
+  runMigration(db, 'migrations/058_adventure.sql', { required: true });
 
   // Kay's 056 (ported 2026-12-05): threads get a `packing` column, what one
   // room brings in (services/room-packing.ts). "duplicate column" means it ran.

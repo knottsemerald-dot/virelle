@@ -1,6 +1,6 @@
 # Features & API Keys
 
-byte-light can run as a basic local companion with no third-party API keys beyond your Claude Code login. Optional features require their own keys, tokens, or external services.
+Virelle can run as a basic local companion with no third-party API keys beyond your Claude Code login. Optional features require their own keys, tokens, or external services.
 
 ---
 
@@ -36,7 +36,7 @@ byte-light can run as a basic local companion with no third-party API keys beyon
 
 The diet only auto-archives unambiguous, chronological dated-entry blocks. Every nonblank line must be a self-contained entry starting with a valid ISO date (`YYYY-MM-DD`, optionally as a Markdown heading or in brackets). Any continuation line, undated/freeform material, malformed date, or out-of-order date makes the whole block proposal-only. Entries less than 14 days old are always protected.
 
-Runtime config keys live in byte-light's `config` table and can be managed through the same config surfaces as other dotted keys:
+Runtime config keys live in Virelle's `config` table and can be managed through the same config surfaces as other dotted keys:
 
 - `memory.diet.default_budget_chars` — default `80000`. Deliberately set above the largest current hot-core block so an accidental enable finds nothing over budget; the diet only manages new growth until you lower this. Tighten globally here or per block below once you've decided what should trim.
 - `memory.diet.budget.<scope>.<label>` — optional per-block override, for example `memory.diet.budget.shared.human=12000`.
@@ -231,7 +231,7 @@ Current code expects a JSON-RPC-style endpoint that can answer the `vale_status`
 
 ## Notes
 
-- All optional features degrade gracefully — byte-light works without them
+- All optional features degrade gracefully — Virelle works without them
 - Keys go in `.env` file in the project root (copy from `examples/.env.example`)
 - After changing `.env`, restart the server (`pm2 restart bytelight` or re-run `npm start`)
 - See [Hidden Powers](../README.md#hidden-powers-worth-knowing) for a quick overview of what each system does

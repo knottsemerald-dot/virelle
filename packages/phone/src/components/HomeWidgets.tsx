@@ -11,12 +11,12 @@ import { ageLabel, clockParts } from '../lib/lock-clock';
 import {
   GRID_COLS,
   HOME_WIDGETS,
+  PICKABLE_WIDGETS,
   latestCompanionNote,
   layoutHeight,
   layoutWidgets,
   placeWidget,
   replyLines,
-  skyWord,
   waitingLetter,
   type HomeWidget,
   type Layout,
@@ -25,8 +25,6 @@ import {
 import { inkFor, resolveNoteColor } from '../lib/note-colors';
 import { haptic } from '../lib/utils';
 import { liveOwner, moodColor, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlides, withAlpha, type OwnerStatus } from '../lib/statuses';
-import { isDaytime, weatherIcon } from './LockClock';
-import { useWeather } from './useWeather';
 import { useStatuses } from './useStatuses';
 import { Marquee } from './Marquee';
 import { SoundtrackWidget } from './SoundtrackWidget';
@@ -65,7 +63,7 @@ function Faces({ companions, size }: { companions: WidgetCompanion[]; size: numb
 }
 
 /** The newest companion reply in the active thread, with its age. */
-function useLatestReply() {
+export function useLatestReply() {
   const activeThreadId = useBytelight((s) => s.activeThreadId);
   const messages = useBytelight((s) => s.messages);
   const threads = useBytelight((s) => s.threads);
@@ -87,7 +85,7 @@ function useNow(ms: number) {
   return now;
 }
 
-function useLifeState() {
+export function useLifeState() {
   const [state,setState]=useState<LifeState>(emptyLifeState);
   const refresh=()=>void lifeRequest().then(setState).catch(()=>{});
   useEffect(()=>{refresh();const on=()=>refresh();window.addEventListener('bytelight:life-quests',on);return()=>window.removeEventListener('bytelight:life-quests',on);},[]);
@@ -99,7 +97,7 @@ function LifeWheelWidget({onOpen}:{onOpen:()=>void}) {
   return <button type="button" data-appearance-card="" onClick={onOpen} className="flex h-full w-full flex-col items-center justify-center rounded-[18px] p-2" style={surface}><LifeWheel state={state} compact/><span className="mt-1 text-[10px] font-semibold uppercase tracking-wider">Life Wheel · {state.totalXp} XP</span></button>;
 }
 
-function NextQuestWidget({onOpen}:{onOpen:()=>void}) {
+export function NextQuestWidget({onOpen}:{onOpen:()=>void}) {
   const {state,setState}=useLifeState(); const q=state.quests[0];
   const complete=async(e:React.MouseEvent)=>{e.stopPropagation();if(!q)return;const next=await lifeRequest(`/${q.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'complete'})});setState(next);window.dispatchEvent(new Event('bytelight:life-quests'));};
   const open=(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen();}};
@@ -203,31 +201,9 @@ function NoteWidget({ companions, palette, onOpen }: { companions: WidgetCompani
   );
 }
 
-function WeatherWidget({ onOpen }: { onOpen: () => void }) {
-  const weather = useWeather();
-  // The card fills its square, so today's high and low sit on its far side
-  // to give the room something to hold; a long sky word takes the middle and
-  // the high and low stay put.
-  return (
-    <button type="button" data-appearance-card="" onClick={onOpen} className="flex h-full w-full items-center gap-3 rounded-2xl px-3 text-left" style={surface}>
-      <span className="shrink-0">{weather ? weatherIcon(weather.code, isDaytime(weather), 'h-6 w-6') : null}</span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-xl leading-none">{weather ? `${weather.temp}°` : '—'}</span>
-        <span className="truncate text-[11px]" style={{ color: 'var(--bytelight-text-muted)' }}>{weather ? skyWord(weather.code) : 'Looking at the sky'}</span>
-      </span>
-      {weather && typeof weather.high === 'number' && typeof weather.low === 'number' && (
-        <span className="flex shrink-0 flex-col items-end text-[11px] leading-tight" style={{ color: 'var(--bytelight-text-muted)' }}>
-          <span>H {weather.high}°</span>
-          <span>L {weather.low}°</span>
-        </span>
-      )}
-    </button>
-  );
-}
-
 interface LetterRow { author: string; hidden: boolean; state: string; written_at: string }
 
-function LetterWidget({ companions, onOpen }: { companions: WidgetCompanion[]; onOpen: () => void }) {
+export function LetterWidget({ companions, onOpen }: { companions: WidgetCompanion[]; onOpen: () => void }) {
   const [letters, setLetters] = useState<LetterRow[]>([]);
   useEffect(() => {
     let gone = false;
@@ -534,7 +510,6 @@ export function HomeWidgets({
         let body: React.ReactNode = null;
         if (id === 'companions') body = <CompanionsWidget companions={companions} onOpen={() => onOpenAppId('messages')} />;
         if (id === 'note') body = <NoteWidget companions={companions} palette={notePalette} onOpen={() => onOpenAppId('notes')} />;
-        if (id === 'weather') body = <WeatherWidget onOpen={() => onOpenAppId('weather')} />;
         if (id === 'letter') body = <LetterWidget companions={companions} onOpen={() => onOpenAppId('letters')} />;
         if (id === 'day') body = <DayWidget />;
         if (id === 'soundtrack') body = <SoundtrackWidget onOpen={() => onOpenAppId('spotify')} editing={!!lifted} />;
@@ -607,7 +582,7 @@ export function WidgetSheet({
           </button>
         </div>
         <p className="text-[11px] opacity-75">Hold a widget on your home screen to move it.</p>
-        {HOME_WIDGETS.map((w) => {
+        {PICKABLE_WIDGETS.map((w) => {
           const on = widgets.includes(w.id);
           return (
             <button key={w.id} type="button" onClick={() => onToggle(w.id)} className="flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left" style={row(on)}>

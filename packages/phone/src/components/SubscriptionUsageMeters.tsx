@@ -3,6 +3,7 @@ import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import { geminiAllowanceStatus } from './gemini-allowance-status';
+import { DeskMeter, DeskWin } from './DeskBits';
 
 interface ClaudeLimitRow {
   kind: string;
@@ -85,6 +86,8 @@ interface ZaiUsage {
 interface SubscriptionUsageMetersProps {
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** Desktop look: each allowance is a window of block meters. */
+  desk?: boolean;
 }
 
 function formatReset(iso: string): string {
@@ -135,7 +138,18 @@ const WAITING_NOTE = 'Waiting on the new backend — restart to light this up.';
 // The detail fields (limits list, extra-usage breakdown, spend, Codex
 // credits) are optional — a backend from before they existed still renders
 // the core bars.
-export function SubscriptionUsageMeters({ themeConfig, themeMode }: SubscriptionUsageMetersProps) {
+/** One allowance in the Desktop look: what it is, how much is used, a block meter, when it resets. */
+function DeskLimit({ label, used, note, flag }: { label: string; used: number; note?: string; flag?: string }) {
+  return (
+    <div className="dk-limit">
+      <div className="dk-limit-top"><span>{label}</span><b>{Math.round(used)}% used</b></div>
+      <DeskMeter percent={used} label={`${label}: ${Math.round(used)} percent used`} />
+      {(note || flag) && <small>{flag && <span className="dk-pill" data-warn="">{flag}</span>}{note}</small>}
+    </div>
+  );
+}
+
+export function SubscriptionUsageMeters({ themeConfig, themeMode, desk = false }: SubscriptionUsageMetersProps) {
   const colors = themeConfig[themeMode];
   const barTrack = themeMode === 'dark' ? 'bg-white/10' : 'bg-black/10';
   const [claude, setClaude] = useState<ClaudeUsage | null>(null);
@@ -303,6 +317,86 @@ export function SubscriptionUsageMeters({ themeConfig, themeMode }: Subscription
   }, [geminiChecks]);
 
   const extraOn = claude ? (claude.extraUsage ? claude.extraUsage.enabled : claude.extraUsageEnabled) : false;
+
+  if (desk) {
+    const resets = (iso: string | null) => (iso && Date.parse(iso) > 0 ? `resets ${formatReset(iso)}` : undefined);
+    const quiet = (text: string) => <p className="dk-bline dk-bquiet">{text}</p>;
+    return (
+      <>
+        <DeskWin title="claude.meter" right={claude && claude.subscriptionType !== 'unknown' ? `${claude.subscriptionType} plan` : undefined} slot={2}>
+          {claude ? (
+            <>
+              {claude.limits.length > 0
+                ? claude.limits.map((limit) => <DeskLimit key={`${limit.kind}-${limit.label}`} label={limit.label.toLowerCase()} used={limit.percent} note={resets(limit.resetsAt)} flag={limit.severity !== 'normal' ? limit.severity : undefined} />)
+                : (
+                  <>
+                    <DeskLimit label="5-hour window" used={claude.fiveHourPercent} note={resets(claude.fiveHourResetsAt)} />
+                    <DeskLimit label="weekly" used={claude.weeklyPercent} note={resets(claude.weeklyResetsAt)} />
+                    {claude.modelWeeklyPercent !== null && <DeskLimit label={(claude.modelWeeklyLabel || 'model').toLowerCase()} used={claude.modelWeeklyPercent} note={resets(claude.modelWeeklyResetsAt)} />}
+                  </>
+                )}
+              <div className="dk-limit-foot">
+                <span className="dk-pill" data-on={!extraOn || undefined} data-warn={extraOn || undefined}>{extraOn ? 'extra usage ON: overage bills to credits' : 'extra usage off: stops at limits, never bills'}</span>
+                {claude.extraUsage?.enabled && claude.extraUsage.utilization !== null && <span>{claude.extraUsage.utilization}% of monthly cap</span>}
+                {claude.extraUsage?.enabled && claude.extraUsage.usedCredits !== null && <span>{claude.extraUsage.usedCredits} credits used</span>}
+                {claude.spend && <span>usage credits {claude.spend.usedFormatted ?? '$0.00'} spent{claude.spend.limitFormatted ? ` of ${claude.spend.limitFormatted}` : ''}{claude.spend.canPurchaseCredits ? '' : ' · credit purchasing off'}</span>}
+              </div>
+            </>
+          ) : quiet(claudeError || 'loading…')}
+        </DeskWin>
+
+        <DeskWin title="codex.meter" right={codex && codex.planType !== 'unknown' ? `${codex.planType} plan` : undefined} slot={1}>
+          {codex ? (
+            <>
+              <DeskLimit label={windowLabel(codex.windowMinutes)} used={codex.usedPercent} note={resets(codex.resetsAt)} flag={codex.limitReached ? `limit reached: ${codex.limitReached}` : undefined} />
+              {codex.secondary && <DeskLimit label={windowLabel(codex.secondary.windowMinutes)} used={codex.secondary.usedPercent} note={resets(codex.secondary.resetsAt)} />}
+              <div className="dk-limit-foot">
+                {codex.credits && <span>{codex.credits.unlimited ? 'credits unlimited' : codex.credits.has && codex.credits.balance ? `credits balance ${codex.credits.balance}` : 'no overage credits'}</span>}
+                {codex.capturedAt && <span>as of {formatReset(codex.capturedAt)}</span>}
+              </div>
+            </>
+          ) : quiet(codexError || 'loading…')}
+        </DeskWin>
+
+        <DeskWin title="gemini.meter" right={geminiChecking ? 'checking…' : undefined} slot={3}>
+          {gemini ? gemini.groups.map((group) => {
+            const isGemini = group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
+            const status = geminiAllowanceStatus(group.buckets);
+            return (
+              <React.Fragment key={group.name}>
+                <div className="dk-limit-group">
+                  <span>{group.name.toLowerCase()}</span>
+                  {isGemini && !geminiError && !geminiChecking && status.state !== 'unknown' && (
+                    <span className="dk-pill" data-on={status.state === 'available' || undefined} data-warn={status.state !== 'available' || undefined}>
+                      {status.state === 'available' ? 'available' : status.resetsAt ? `used up · back ${formatReset(status.resetsAt)}` : 'used up at last check'}
+                    </span>
+                  )}
+                </div>
+                {group.buckets.map((bucket) => <DeskLimit key={bucket.id} label={bucket.label.replace(/ remaining$/i, '').toLowerCase()} used={bucket.usedPercent} note={[`${Math.round(bucket.remainingPercent)}% left`, resets(bucket.resetsAt)].filter(Boolean).join(' · ')} />)}
+              </React.Fragment>
+            );
+          }) : !geminiError && quiet('loading…')}
+          {geminiError && quiet(`${geminiError}${gemini ? ' Showing the last reading.' : ''}`)}
+          <div className="dk-ltools dk-ltools-top">
+            <small className="dk-phint">{gemini ? `last checked ${formatReset(gemini.capturedAt)} · no chat message sent` : ''}</small>
+            <button type="button" className="dk-jbtn" disabled={geminiChecking} onClick={() => { setGeminiChecking(true); setGeminiChecks((n) => n + 1); }}>{geminiChecking ? 'checking…' : '↻ check'}</button>
+          </div>
+        </DeskWin>
+
+        <DeskWin title="glm.meter" right={zai ? zai.plan.toLowerCase() : undefined} slot={4}>
+          {zai ? (
+            <>
+              <div className="dk-kv"><span>turns</span><span>{zai.requestCount}</span></div>
+              <div className="dk-kv"><span>input</span><span>{compactNumber(zai.inputTokens)}</span></div>
+              <div className="dk-kv"><span>output</span><span>{compactNumber(zai.outputTokens)}</span></div>
+              {(zai.cacheReadTokens > 0 || zai.cacheCreationTokens > 0) && <div className="dk-kv"><span>cache</span><span>{compactNumber(zai.cacheReadTokens)} read · {compactNumber(zai.cacheCreationTokens)} written</span></div>}
+              <div className="dk-limit-foot"><span>tracked locally by Virelle{zai.lastTrackedAt ? ` · last turn ${formatReset(zai.lastTrackedAt)}` : ''}</span><span>{zai.quotaNote}</span></div>
+            </>
+          ) : quiet(zaiError || 'loading…')}
+        </DeskWin>
+      </>
+    );
+  }
 
   return (
     <>

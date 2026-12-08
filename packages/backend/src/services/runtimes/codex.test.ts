@@ -1,7 +1,7 @@
 /**
  * Tests for the Codex (ChatGPT OAuth) runtime shell (6B-B Slice 1).
  *
- * Test seam — byte-light convention (`__TEST_PROVIDERS__` + `_resetForTests`):
+ * Test seam — Virelle convention (`__TEST_PROVIDERS__` + `_resetForTests`):
  *   We swap pi-ai's `streamOpenAICodexResponses` and `getModel` for fake
  *   implementations. The codex-oauth module's pi-ai providers are also
  *   substituted so `getCodexAccessToken()` returns sentinel values
@@ -658,7 +658,7 @@ describe('runtimes/index — codex runtime registration', () => {
   test('resolveRuntimeForRef returns codex runtime + capabilities for codex modelRef', async () => {
     // `resolveRuntimeForRef` reads `cfg.agent.routing` for the
     // Claude/api branch; the cfg must be loaded before the switch
-    // dispatches. Tests in byte-light call `loadConfig()` directly to
+    // dispatches. Tests in Virelle call `loadConfig()` directly to
     // hydrate the in-memory singleton with YAML + env defaults.
     const { loadConfig } = await import('../../config.js');
     loadConfig();
@@ -1697,7 +1697,7 @@ describe('CodexAgentRuntime — Slice 2.5 dispatcher wiring', () => {
   test('single source of truth: dispatcher wires getRouterTools (no parallel registry)', async () => {
     // Slice 2.5 contract: the dispatcher imports `executeRouterTool` and
     // `getRouterTools` from the SAME tools-bridge module the rest of
-    // byte-light uses (ApiRouter, AgentService warm-up). There is no
+    // Virelle uses (ApiRouter, AgentService warm-up). There is no
     // duplicate tool registry, no per-runtime registry, no reference implementation
     // `tools/registry` port.
     //

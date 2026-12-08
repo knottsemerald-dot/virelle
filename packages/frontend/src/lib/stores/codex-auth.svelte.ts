@@ -8,8 +8,8 @@
 // State is single-instance: only one Codex login at a time.
 //
 // Ported from reference implementation/main stores/codex-auth.svelte.ts at SHA 8d93d5f.
-// byte-light adaptation: `$lib/utils/api` import path → `../utils/api.js`
-// to match byte-light's existing relative-import convention
+// Virelle adaptation: `$lib/utils/api` import path → `../utils/api.js`
+// to match Virelle's existing relative-import convention
 // (see auth.svelte.ts, settings.svelte.ts). No behavior changes.
 //
 // NO TOKENS STORED CLIENT-SIDE: this store only mirrors the safe snapshot

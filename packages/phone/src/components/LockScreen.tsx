@@ -8,7 +8,6 @@ import { motion, useAnimation, PanInfo } from 'motion/react';
 import { LockClock } from './LockClock';
 import { Nameplate } from './Nameplate';
 import type { Nameplate as NameplateData } from '../lib/nameplate';
-import { useWeather } from './useWeather';
 import { ageLabel, type ClockAt, type LockFace, type LockPiece, type LockPosition, type LockShow, type LockSize, type UnreadSummary } from '../lib/lock-clock';
 import type { AppDef } from '../lib/apps';
 import { apiFetch } from '../bytelight';
@@ -109,7 +108,7 @@ export function resolveLockBackgroundTheme(backgroundTheme: AppTheme | undefined
 
 export function LockScreen({ onUnlock, wallpaper, backgroundTheme, face, position, size, shortcuts, onOpenApp, show, unread, faces, messagesApp, writers = [], notesApp, spotify = true, spotifyApp, cards = 'dark', clockAt = null, onMoveClock, weatherAt = null, onMoveWeather, showClock = true, showWeather = true, onHide, nameplate }: LockScreenProps) {
   const [time, setTime] = useState(new Date());
-  const weather = useWeather();
+  const weather = null; // Weather was scrubbed from the house (2026-12-06).
   const controls = useAnimation();
   const themedBackground = useMemo(() => resolveLockBackgroundTheme(backgroundTheme, wallpaper), [backgroundTheme, wallpaper]);
 

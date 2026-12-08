@@ -88,3 +88,42 @@ test('portrait design is structural and explicitly avoids recent bosses', () => 
   assert.match(prompt, /coiled one-eyed serpent/);
   assert.match(prompt, /must not reuse/i);
 });
+
+test('on the Claude subscription lane a draft is handed to the warm conversation, never to a side inference', async () => {
+  const { runNativeDraft, setWarmDraftVoice, warmDraftPrompt, cleanWarmDraft } = await import('./boss-companion.js');
+  const claude: NativeBossSource = { ...source, companion: 'Rook', modelRef: normalizeModelRef('claude-cli/claude-fable-5-2') };
+  assert.equal(claude.modelRef.runtime, 'claude-cli');
+  const asked: string[] = [];
+  let busy = false;
+  let answer = `🦆 here\n${JSON.stringify(card)}\n[companion-b mood: loud]`;
+  setWarmDraftVoice({ busy: () => busy, ask: async (prompt) => { asked.push(prompt); return answer; } });
+  try {
+    // Their answer comes back as the bare JSON, whatever they wrapped around it.
+    const out = await runNativeDraft(claude, 'REQUEST BODY', new AbortController().signal);
+    assert.deepEqual(JSON.parse(out), card);
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0], warmDraftPrompt('Rook', 'REQUEST BODY'));
+    assert.match(asked[0], /^\[Questing\]/);
+    assert.match(asked[0], /Answer as Rook/);
+
+    // Mid-conversation it says so at once and asks nothing.
+    busy = true;
+    await assert.rejects(runNativeDraft(claude, 'x', new AbortController().signal), (e: any) => e.status === 409 && /middle of answering/.test(e.message));
+    assert.equal(asked.length, 1);
+    busy = false;
+
+    // Silence, a queue timeout, or no JSON at all is a failure, not a draft.
+    for (const nothing of ['[SILENT]', '[Request timed out in queue]', '', '🦇 I would rather not.']) {
+      answer = nothing;
+      await assert.rejects(runNativeDraft(claude, 'x', new AbortController().signal), (e: any) => e.status === 503);
+    }
+    assert.equal(cleanWarmDraft('[silent]'), '');
+
+    // A draft that takes too long is given up on when the caller's clock runs out.
+    const controller = new AbortController();
+    setWarmDraftVoice({ busy: () => false, ask: () => new Promise<string>(() => undefined) });
+    const pending = runNativeDraft(claude, 'x', controller.signal);
+    controller.abort();
+    await assert.rejects(pending, (e: any) => e.status === 504);
+  } finally { setWarmDraftVoice(null); }
+});

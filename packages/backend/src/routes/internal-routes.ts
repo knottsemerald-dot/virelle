@@ -4,6 +4,7 @@ import { staleBlockText } from '../services/heartbeat/stale-walls.js';
 import { markLaneManualDue } from '../services/heartbeat/runtime.js';
 import { normalizeNoteColor } from '@bytelight/shared';
 import { noteSenderFor } from '../services/db/notes.js';
+import { lifeQuestStoreFor, questContextLine, QuestError } from '../services/life-quests.js';
 import crypto from 'crypto';
 import { readFileSync, existsSync } from 'fs';
 import { basename, dirname } from 'path';
@@ -107,6 +108,7 @@ import { getMemorySnapshot } from '../services/memory-profiler.js';
 import { saveFileInternal, saveFile, getFile } from '../services/files.js';
 import { buildImageReactPrompt } from '../services/image-react-prompt.js';
 import { generateImage, recordGalleryMeta, getImageGenSettings, chatGalleryMeta, type SpellLineage } from '../services/image-gen.js';
+import { withoutWordsNote } from '../services/studio-styles.js';
 import { readSpell, saveSource, sourcePath, sourceExtFor, SpellbookError } from '../services/spellbook.js';
 import { ensureSpellbookReady, getSpell, insertSpell, listSpells, markCast, resolveLook, surpriseSpell, type Spell, type SpellFilter } from '../services/spellbook-store.js';
 import { castSeats, parseCast, prepareCast } from '../services/spellbook-cast.js';
@@ -516,7 +518,8 @@ export function createInternalRoutes(): Router {
         // content MUST be the file URL — the frontend renders image messages
         // via <img src={message.content}>. A caption belongs in metadata, not
         // in content, or it paves over the URL and the image renders blank.
-        const trimmedCaption = typeof caption === 'string' ? caption.trim() : '';
+        // A written-subjects style that had to fall back to someone's photos says so under the picture.
+        const trimmedCaption = [typeof caption === 'string' ? caption.trim() : '', withoutWordsNote(result.subjectsWithoutWords)].filter(Boolean).join('\n\n');
         const message = createMessage({
           id: crypto.randomUUID(),
           threadId: tid,
@@ -1541,7 +1544,7 @@ export function createInternalRoutes(): Router {
 
   // ── Sticky notes (agent-facing) ── ported from Aerie's routes/internal.ts.
   // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
-  // Change from Aerie: byte-light's companions table carries no colour, so a
+  // Change from Aerie: Virelle's companions table carries no colour, so a
   // note keeps the colour it asked for (hex or role token) or the default
   // yellow; Aerie pins the writing companion's own colour here.
   router.get('/internal/notes', requireLocalhost, (_req, res) => {
@@ -1588,7 +1591,7 @@ export function createInternalRoutes(): Router {
   // routes/internal.ts. Copyright 2026 Aerie Systems. Licensed under the Apache
   // License 2.0. A companion writes a sentence or two for the phone's Field
   // Notes page; addFieldNote checks everything and refuses in one plain
-  // sentence. (In Aerie a morning bell writes these; byte-light has none yet.)
+  // sentence. (In Aerie a morning bell writes these; Virelle has none yet.)
   router.post('/internal/field-notes', requireLocalhost, (req, res) => {
     try {
       const note = addFieldNote(req.body ?? {});
@@ -1921,7 +1924,7 @@ export function createInternalRoutes(): Router {
   // The companion lane can see only called coordinates and results. The owner's
   // sealed fleet never crosses this route; a shot receives exactly hit, miss, or
   // sunk. Change from Aerie: requireLocalhost middleware in place of the inline
-  // isLocalhost check, as every byte-light internal route does.
+  // isLocalhost check, as every Virelle internal route does.
   router.get('/internal/games/battleship', requireLocalhost, (req, res) => {
     try {
       const gameId = typeof req.query.gameId === 'string' ? req.query.gameId : undefined;
@@ -1931,6 +1934,32 @@ export function createInternalRoutes(): Router {
         res.status(error.status).json({ error: error.message });
         return;
       }
+      throw error;
+    }
+  });
+
+  // Quests from chat (her yes, 2026-12-07): a companion may read today's open
+  // quests and file new ones she asked for. Completing, deleting and the reward
+  // vault stay hers, on the Quests page: XP is earned by her hand.
+  router.post('/internal/quests', requireLocalhost, (req, res) => {
+    try {
+      const store = lifeQuestStoreFor(getDb());
+      const { action, quests } = (req.body ?? {}) as { action?: string; quests?: unknown };
+      const view = (state: ReturnType<typeof store.state>) => ({
+        summary: questContextLine(state, 20),
+        open: state.quests.map((q) => ({ id: q.id, title: q.title, task: q.task, category: q.category, xp: q.xp, bucket: q.bucket, carried: q.carried, roomOfTheDay: q.roomADay })),
+        roomOfTheDay: state.roomADay.enabled ? state.roomADay.today : null,
+      });
+      if (action === 'list') { res.json({ ok: true, ...view(store.state()) }); return; }
+      if (action === 'add') {
+        if (!Array.isArray(quests)) { res.status(400).json({ error: 'quests must be a list' }); return; }
+        const state = store.add(quests);
+        res.json({ ok: true, added: quests.length, ...view(state) });
+        return;
+      }
+      res.status(400).json({ error: "action must be 'list' or 'add'" });
+    } catch (error) {
+      if (error instanceof QuestError) { res.status(error.status).json({ error: error.message }); return; }
       throw error;
     }
   });

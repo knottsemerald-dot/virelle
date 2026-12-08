@@ -62,8 +62,8 @@
   });
 
   // --- /subagents discovery card ---------------------------------------
-  // Ported from reference implementation (reference implementation) — adapted for byte-light.
-  // byte-light has no minClaudeCodeVersion field, so the badge is optional.
+  // Ported from reference implementation (reference implementation) — adapted for Virelle.
+  // Virelle has no minClaudeCodeVersion field, so the badge is optional.
   type SubagentModel = { id: string; label: string; minClaudeCodeVersion?: string };
   type SubagentPreset = { name: string; description?: string; model: string };
   type CommandMetadata = {
@@ -447,7 +447,7 @@
     </article>
   {:else}
   <div class="message-system">
-    <!-- /subagents discovery card — ported from reference implementation (reference implementation), adapted for byte-light -->
+    <!-- /subagents discovery card — ported from reference implementation (reference implementation), adapted for Virelle -->
     {#if isSubagentsCommand}
       <div class="system-command-card" aria-label="Subagent help">
         <header class="command-card-header">
@@ -523,7 +523,7 @@
     aria-label="{message.role} message"
   >
     <div class="message-header">
-      <span class="role">{message.role === 'companion' ? 'Bytelight' : 'You'}</span>
+      <span class="role">{message.role === 'companion' ? 'Virelle' : 'You'}</span>
       <span class="time">{formatTime(message.created_at)}</span>
       {#if message.edited_at && !isDeleted}
         <span class="edited">(edited)</span>
@@ -777,7 +777,7 @@
       {:else if message.role === 'companion'}
         <!-- Per-companion speaker bubbles (ported from reference implementation): one avatared
              bubble per 🔷/🔶-marked chunk; unmarked messages render a single
-             fallback bubble. Replaces the old single "Bytelight" label. -->
+             fallback bubble. Replaces the old single "Virelle" label. -->
         <div class="speaker-stack">
           {#each speakerBubbles as seg, i (i)}
             <div class="speaker-row" data-speaker={seg.speaker}>
@@ -999,7 +999,7 @@
     margin: 1rem 0;
   }
 
-  /* Discord community sender — ported from reference implementation, byte-light theme vars.
+  /* Discord community sender — ported from reference implementation, Virelle theme vars.
      First-initial avatar chip + sender name in the bubble header. */
   .discord-avatar {
     width: 1.6rem;
@@ -1028,7 +1028,7 @@
     font-size: 0.75rem;
   }
 
-  /* /subagents discovery card — ported from reference implementation (reference implementation), byte-light theme vars */
+  /* /subagents discovery card — ported from reference implementation (reference implementation), Virelle theme vars */
   .system-command-card {
     width: min(720px, calc(100vw - 3rem));
     padding: 1rem;
@@ -1249,7 +1249,7 @@
   }
 
   /* ── Per-companion speaker bubbles (🔷 Companion A / 🔶 Companion B / ✨ fallback) ──
-     Ported from reference implementation's speaker rows, adapted to byte-light theme tokens.
+     Ported from reference implementation's speaker rows, adapted to Virelle theme tokens.
      The outer companion bubble drops its chrome; each speaker row carries its
      own bubble next to its avatar. (Their full rails/ghost overhaul is NOT
      ported — our left-anchored column has no right-side avatar gutter.) */
@@ -1747,7 +1747,7 @@
   /* Thought-semantic kinds (reference implementation Slice 3). Kindless legacy blocks and
      provider telemetry keep the classic thinking look; authored reflection
      wears a badge; system notices read as neutral runtime seams (dashed,
-     non-italic — they're byte-light speaking, not anyone thinking). */
+     non-italic — they're Virelle speaking, not anyone thinking). */
   .thought-kind-badge {
     flex: none;
     font-size: 0.56rem;

@@ -4,7 +4,7 @@
 // conversation turn a beat after the speaker stops.
 //
 // Behavioral translation of reference implementation's phone voice-recorder (web path only —
-// there is nothing native to drop here). byte-light difference: the recorder
+// there is nothing native to drop here). Virelle difference: the recorder
 // does NOT own transcription UI state. The websocket store is the single
 // owner of `transcription_status` (it arrives from the backend), so this
 // module only emits the voice_* control/data frames and reports progress via

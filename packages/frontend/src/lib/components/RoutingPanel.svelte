@@ -1,6 +1,6 @@
-<!-- Ported from reference implementation's RoutingPanel.svelte — adapted for byte-light:
+<!-- Ported from reference implementation's RoutingPanel.svelte — adapted for Virelle:
      • apiFetch instead of bare fetch
-     • Native <select> replaces reference implementation's MindDropdown (byte-light has no such component)
+     • Native <select> replaces reference implementation's MindDropdown (Virelle has no such component)
      • User-facing copy says "Home" (routing thread) — "star/pin" vocabulary is
        taken by starred messages and pinned threads here
      • Identity scrub: Companion A & Companion B instead of the source fork's companions -->

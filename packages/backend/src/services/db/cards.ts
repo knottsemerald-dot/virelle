@@ -16,7 +16,7 @@ import { PROJECT_ROOT } from '../../config.js';
 import { getDb } from './state.js';
 import { createThread, getThread, requireThreadRoster } from './threads.js';
 import { createMessage } from './messages.js';
-// byte-light's companion registry (services/db/rooms.ts): the row id IS the
+// Virelle's companion registry (services/db/rooms.ts): the row id IS the
 // slug ('companion-a', 'companion-b', 'companion-c'), so Aerie's `.slug` reads `.id` here.
 import { listCompanions } from './rooms.js';
 import { getOwnerSlug, ownerDisplayName } from './owner-name.js';
@@ -150,7 +150,7 @@ function ensureCardRoomThread(): string {
   // for the same reason the Fleet Room learned the hard way: that column also
   // resolves the CLI session key, so naming a leader here hands the room its
   // own cold lane that walks in knowing the table and nothing about the evening.
-  // byte-light seats a thread's roster at creation (createThread companionIds);
+  // Virelle seats a thread's roster at creation (createThread companionIds);
   // it has no primary/participant split, so every companion is simply seated.
   createThread({
     id, name: 'The Card Room', type: 'named', createdAt: now, sessionType: 'v2',
@@ -214,7 +214,7 @@ function hydrate(row: CardTableRow): CardTable {
  * slug, compiled into a kit other people install. It resolves from
  * identity.user_name the same way every other slug in the app does, so a house
  * that calls its person the operator seats the operator. The phone learns the same slug from
- * GET /api/companions (owner.slug) — or, on byte-light, from preferences'
+ * GET /api/companions (owner.slug) — or, on Virelle, from preferences'
  * identity.user_name through lib/owner.ts — so the two can never disagree.
  */
 export function ownerSeat(): string {

@@ -6,6 +6,19 @@ import { cn } from '../lib/utils';
 import { Paginator, usePaged } from './Paginator';
 import { blendOver, inkFor, noteColorsForAccent, NOTE_ROLES, noteRoleToken, resolveNoteColor, isNoteRole } from '../lib/note-colors';
 import { NOTES_SEEN_KEY } from '../lib/home-widgets';
+import { useIsPresent } from 'motion/react';
+import { DeskTaskbar } from './DeskChrome';
+import type { AppDef } from '../lib/apps';
+import { dealDesktop, readableOn, type DesktopLook } from '../lib/desktop-look';
+import { isOwnNote, keepNote, noteDateLabel, noteFileName } from '../lib/notes-desk';
+
+/** Desktop look: what Notes needs to draw itself as a wall of little files with a taskbar. */
+export interface NotesDesk {
+  dockApps: AppDef[]; onOpenApp: (app: AppDef) => void; onStart: () => void; onHome: () => void; badge?: number;
+  look?: DesktopLook;
+  /** Our faces, for the sticker on a note one of us left. */
+  faces: Array<{ name: string; avatar?: string | null; emoji?: string | null }>;
+}
 
 interface NotesAppProps {
   onClose: () => void;
@@ -17,6 +30,7 @@ interface NotesAppProps {
   themeAccent?: string;
   apiBase?: string;
   companionNames?: string[];
+  desk?: NotesDesk | null;
 }
 
 interface Note {
@@ -42,8 +56,10 @@ const FALLBACK_NOTE_COLORS = [
 // ink has to be chosen against what lands rather than the colour on paper.
 const NOTE_ALPHA = 0.75;
 
-export function NotesApp({ onClose, themeConfig, themeMode, stickyNoteColors, themeAccent, apiBase = '/api', companionNames = [] }: NotesAppProps) {
+export function NotesApp({ onClose, themeConfig, themeMode, stickyNoteColors, themeAccent, apiBase = '/api', companionNames = [], desk = null }: NotesAppProps) {
   const colors = themeConfig[themeMode];
+  const present = useIsPresent();
+  const [who, setWho] = useState('all');
 
   // Her notes take their colours from whichever theme is on, so they suit it
   // instead of being five fixed swatches that fight half of them. Derived in
@@ -55,7 +71,9 @@ export function NotesApp({ onClose, themeConfig, themeMode, stickyNoteColors, th
     const generated = accent.startsWith('#') ? noteColorsForAccent(accent, themeMode) : [];
     return generated.length ? generated : FALLBACK_NOTE_COLORS;
   }, [colors.accent, themeAccent, themeMode]);
-  const activeNoteColors = stickyNoteColors && stickyNoteColors.length ? stickyNoteColors : derived;
+  // In the Desktop look the wall wears her palette, dealt like everything else.
+  const deal = React.useMemo(() => (desk ? dealDesktop(desk.look) : null), [desk]);
+  const activeNoteColors = deal ? deal.bars.slice(0, 5) : stickyNoteColors && stickyNoteColors.length ? stickyNoteColors : derived;
 
   // What sits behind a note, so a translucent one can be resolved to what it
   // actually looks like before its ink is chosen.
@@ -72,15 +90,16 @@ export function NotesApp({ onClose, themeConfig, themeMode, stickyNoteColors, th
     }
     return [];
   });
-  // Twenty notes a page.
-  const notesPage = usePaged(notes);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
 
   const isMyNote = (note: Note) => {
-    if (!note.sender) return true;
-    return !companionNames.includes(note.sender);
+    return isOwnNote(note.sender, companionNames);
   };
+  // The who-filter only exists on the Desktop wall; the note being written always stays in view.
+  const shown = desk && who !== 'all' ? notes.filter((n) => n.id === editingId || keepNote(who, n.sender, isMyNote(n))) : notes;
+  // Twenty notes a page.
+  const notesPage = usePaged(shown);
 
   // Opening Notes is reading the fridge: the lock screen's note card goes
   // quiet until a companion leaves another (lib/home-widgets.ts).
@@ -246,6 +265,103 @@ export function NotesApp({ onClose, themeConfig, themeMode, stickyNoteColors, th
     }
     return style;
   };
+
+  if (desk && deal) {
+    const paintOf = (note: Note) => resolveNoteColor(note.color, activeNoteColors) ?? activeNoteColors[0];
+    const strip = (paint: string) => ({ ['--dk-bar' as string]: paint, ['--dk-on-bar' as string]: readableOn(paint, deal.ink, deal.paper) }) as React.CSSProperties;
+    const editing = editingId ? notes.find((n) => n.id === editingId) ?? null : null;
+    const wall = notesPage.visible.filter((n) => n.id !== editingId);
+    const senders = desk.faces.slice(0, 3);
+    const cancelEdit = () => {
+      if (!editing) return;
+      // A brand-new note she backed out of never reached the wall.
+      if (!editing.text.trim()) void handleDeleteNote(editing.id); else setEditingId(null);
+    };
+    const renderNote = (note: Note, i: number) => {
+      const mine = isMyNote(note);
+      const face = mine ? null : desk.faces.find((f) => keepNote(f.name, note.sender, false));
+      return (
+        <article key={note.id} className="dk-win dk-note" data-tilt={i % 3} style={strip(paintOf(note))}>
+          <div className="dk-bar">
+            {!mine && (face?.avatar ? <img className="dk-nface" src={face.avatar} alt="" /> : <span className="dk-nface" aria-hidden>{(note.sender || '?').slice(0, 1).toUpperCase()}</span>)}
+            <span className="dk-bar-title">{noteFileName(note.sender, mine)}</span>
+            {mine
+              ? <Edit2 size={11} aria-hidden />
+              : <button type="button" className="dk-nx" aria-label={`Take down this note from ${note.sender}`} onClick={() => { if (window.confirm(`Take down this note from ${note.sender}? It can't be put back.`)) void handleDeleteNote(note.id); }}>✕</button>}
+          </div>
+          <button type="button" className="dk-nbody" disabled={!mine || !!editing} aria-label={mine ? 'Edit this note' : undefined} onClick={() => handleEditNote(note)}>
+            <span>{note.text}</span>
+            <small>{noteDateLabel(note.timestamp)}</small>
+          </button>
+        </article>
+      );
+    };
+    const word = (id: string, label: string) => <button key={id} type="button" className="dk-menu-word" data-on={who === id} aria-pressed={who === id} onClick={() => { setWho(id); notesPage.setPage(1); }}>{label}</button>;
+    return (
+      <motion.div
+        className="dk dk-quests dk-notes absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Notes" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">notes.exe</span>
+              <span className="dk-apps-count">{notes.length} {notes.length === 1 ? 'note' : 'notes'}</span>
+              <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+            </div>
+            <div className="dk-apps-menu dk-qmenu dk-nmenu">
+              {word('all', 'All')}
+              {word('mine', 'Mine')}
+              {senders.map((f) => word(f.name, f.name))}
+              <button type="button" className="dk-qadv" disabled={!!editing} onClick={handleAddNote}>+ new note</button>
+            </div>
+          </section>
+
+          {editing && (
+            <section className="dk-win dk-nedit" style={strip(paintOf(editing))}>
+              <div className="dk-bar">
+                <span className="dk-bar-title">{editing.text.trim() ? 'you.txt' : 'new_note.txt'}</span>
+                <span className="dk-apps-count">writing…</span>
+                <button type="button" className="dk-apps-back" aria-label="Stop writing" onClick={cancelEdit}>✕</button>
+              </div>
+              <textarea autoFocus value={editText} onChange={(e) => setEditText(e.target.value)} placeholder="type a note…" aria-label="Note text" rows={3} />
+              <div className="dk-ntools">
+                {activeNoteColors.map((c, i) => (
+                  <button key={c + i} type="button" className="dk-nsw" aria-label={`Note color ${i + 1}`} aria-pressed={paintOf(editing) === c} style={{ background: c }} onClick={() => handleChangeColor(editing.id, c)} />
+                ))}
+                <button type="button" className="dk-sreset" onClick={() => handleDeleteNote(editing.id)}>delete</button>
+                <button type="button" className="dk-nsave" onClick={() => handleSaveNote(editing.id)}>SAVE</button>
+              </div>
+            </section>
+          )}
+
+          {notes.length > 0 && <div className="dk-nlabel"><span>the wall</span><span>newest first</span></div>}
+          {wall.length > 0 && (
+            <div className="dk-nwall">
+              {/* Two real columns, dealt left-right. CSS columns sliced a note's border and shadow into the next column. */}
+              <div>{wall.map((note, i) => (i % 2 === 0 ? renderNote(note, i) : null))}</div>
+              <div>{wall.map((note, i) => (i % 2 === 1 ? renderNote(note, i) : null))}</div>
+            </div>
+          )}
+          {notes.length > 0 && wall.length === 0 && !editing && <p className="dk-nempty">nothing from {who === 'mine' ? 'you' : who} on the wall.</p>}
+          {notes.length === 0 && <p className="dk-nempty">the wall is bare.<br />tap <b>+ new note</b> to stick the first one up.</p>}
+          {notesPage.pageCount > 1 && (
+            <div className="dk-npager">
+              <button type="button" aria-label="Previous page" disabled={notesPage.page <= 1} onClick={() => notesPage.setPage(notesPage.page - 1)}>◂</button>
+              <span>page {notesPage.page} of {notesPage.pageCount}</span>
+              <button type="button" aria-label="Next page" disabled={notesPage.page >= notesPage.pageCount} onClick={() => notesPage.setPage(notesPage.page + 1)}>▸</button>
+            </div>
+          )}
+        </div>
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active="notes" onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div

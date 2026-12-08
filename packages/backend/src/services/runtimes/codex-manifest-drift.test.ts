@@ -93,6 +93,6 @@ describe('codex manifest drift — pi-ai openai-codex registry vs shared MODELS'
     const nano = piAiCodexModels.find((m) => m.id === 'gpt-5-nano');
     assert.equal(nano, undefined,
       'pi-ai now registers gpt-5-nano under openai-codex — investigate before mirroring into shared catalog. ' +
-      'The byte-light acceptance criterion is that gpt-5-nano must never appear as Codex-selectable.');
+      'The Virelle acceptance criterion is that gpt-5-nano must never appear as Codex-selectable.');
   });
 });

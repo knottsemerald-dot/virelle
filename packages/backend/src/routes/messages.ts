@@ -44,7 +44,7 @@ router.use((req, res, next) => {
 // cheap: every producer job starts before the POST returns; each segment URL
 // can then be opened later and replays everything buffered so far.
 //
-// byte-light's VoiceService has no progressive streamTTS, so each segment is
+// Virelle's VoiceService has no progressive streamTTS, so each segment is
 // rendered as one buffered ElevenLabs call (VoiceService.generateTTS) and
 // published as a single chunk — ordering and per-companion voice are preserved;
 // only within-segment progressive playback is not. Segments are stitched into
@@ -251,7 +251,7 @@ function failLiveTtsSegment(segment: LiveTtsSegment, error: unknown): void {
   for (const subscriber of segment.subscribers) flushLiveTtsSubscriber(segment, subscriber);
 }
 
-// byte-light's VoiceService renders whole buffers (no provider-level chunk
+// Virelle's VoiceService renders whole buffers (no provider-level chunk
 // stream). Each segment is one buffered generateTTS call in its own companion
 // voice, then published as a single chunk so the replay/subscribe machinery is
 // identical to a streamed segment.
@@ -319,7 +319,7 @@ function sendCompletedTtsSegment(
 
 /**
  * Plan the ordered per-companion segments for a message's read-aloud.
- * Routes through byte-light's own splitByCompanion (name-then-emoji markers)
+ * Routes through Virelle's own splitByCompanion (name-then-emoji markers)
  * and drops anything unspeakable. Exported so the ordering contract can be
  * unit-tested without an ElevenLabs key or a live server.
  */
@@ -544,7 +544,7 @@ router.post('/messages/:id/tts/stream', async (req, res) => {
       return;
     }
 
-    // Route segment generation through byte-light's own splitter + per-companion
+    // Route segment generation through Virelle's own splitter + per-companion
     // voice selection — both companions speak, each in their own voice, in
     // reply order (the operator's requirement).
     const prepared = planTtsSegments(message.content);

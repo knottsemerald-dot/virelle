@@ -12,7 +12,7 @@
  * hand is never touched, because the mark is only ever set here.
  *
  * BYTE-LIGHT: A Lane Each (agent.multi_lane) lives only in the settings row
- * here — byte-light never kept it in bytelight.yaml — so the flip is that row
+ * here — Virelle never kept it in bytelight.yaml — so the flip is that row
  * plus the mark. The next bell simply turns it on again.
  */
 

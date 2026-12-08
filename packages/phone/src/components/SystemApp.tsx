@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { Activity, RefreshCw, Wifi, WifiOff, Cpu, Clock, AlertTriangle } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { DeskShellContext } from './DeskChrome';
+import { DeskKV, DeskMeter, DeskWin } from './DeskBits';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import {
@@ -55,6 +57,8 @@ export function SystemApp({ onClose, themeConfig, themeMode, embedded }: SystemA
   }, []);
 
   const connected = connection === 'connected';
+  const deskShell = React.useContext(DeskShellContext);
+  const desk = embedded ? deskShell : null;
 
   const card = cn('rounded-2xl border p-4 mb-3', colors.panelBg, colors.panelBorder);
   const label = cn('text-[11px] font-bold uppercase tracking-[0.12em]', colors.textMuted);
@@ -66,6 +70,48 @@ export function SystemApp({ onClose, themeConfig, themeMode, embedded }: SystemA
         <span className={cn('text-xs', colors.textMuted)}>{k}</span>
         <span className={value}>{v}</span>
       </div>
+    );
+  }
+
+  if (desk) {
+    return (
+      <>
+        <DeskWin title="connection.sys" right={connection} slot={4}>
+          <DeskKV k="socket"><i className="dk-lamp" data-on={connected || undefined} aria-hidden />{connection}</DeskKV>
+          <DeskKV k="presence">{presence}</DeskKV>
+          <DeskKV k="threads">{threads.length}</DeskKV>
+          <DeskKV k="unread">{totalUnread}</DeskKV>
+        </DeskWin>
+        {contextUsage && (
+          <DeskWin title="context.sys" right={`${Math.round(contextUsage.percentage)}% full`} slot={2}>
+            <DeskMeter percent={contextUsage.percentage} label={`Context ${Math.round(contextUsage.percentage)} percent full`} />
+            <DeskKV k="tokens">{contextUsage.tokensUsed.toLocaleString()} / {contextUsage.contextWindow.toLocaleString()}</DeskKV>
+            {contextUsage.model && <DeskKV k="model">{contextUsage.model}</DeskKV>}
+            {contextUsage.estimatedCost !== undefined && <DeskKV k="est. cost">${contextUsage.estimatedCost.toFixed(4)}</DeskKV>}
+          </DeskWin>
+        )}
+        {rateLimit && (
+          <DeskWin title="rate_limit.txt" right="!" tilt={0} className="dk-bpop dk-bpop-right" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+            <DeskKV k="status">{rateLimit.status}</DeskKV>
+            {rateLimit.resetsAt && <DeskKV k="resets">{new Date(rateLimit.resetsAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</DeskKV>}
+          </DeskWin>
+        )}
+        {status && (
+          <DeskWin title="runtime.sys" right={status.agentProcessing ? 'working' : 'idle'} slot={3}>
+            <DeskKV k="uptime">{formatUptime(status.uptime)}</DeskKV>
+            <DeskKV k="memory">{formatMb(status.memoryUsage.rss)}</DeskKV>
+            <DeskKV k="heap">{formatMb(status.memoryUsage.heapUsed)} / {formatMb(status.memoryUsage.heapTotal)}</DeskKV>
+            <DeskKV k="connections">{status.connections}</DeskKV>
+            <DeskKV k="agent">{status.agentProcessing ? 'processing' : 'idle'}</DeskKV>
+          </DeskWin>
+        )}
+        {lastError && (
+          <DeskWin title="last_error.txt" right="✕" tilt={1} className="dk-bpop" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}>
+            <p className="dk-bline">[{lastError.code}] {lastError.message}</p>
+          </DeskWin>
+        )}
+        {!status && <p className="dk-nempty">{connected ? 'loading system status…' : 'offline. connect to view system status.'}</p>}
+      </>
     );
   }
 

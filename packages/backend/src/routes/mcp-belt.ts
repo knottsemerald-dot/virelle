@@ -1,4 +1,4 @@
-// House tool-belt MCP endpoint for byte-light's owned Codex app-server.
+// House tool-belt MCP endpoint for Virelle's owned Codex app-server.
 //
 // This route deliberately delegates protocol negotiation, initialization,
 // notification semantics, session validation, GET streaming, and DELETE
@@ -167,7 +167,7 @@ export function createBeltMcpRouter(overrides: Partial<BeltDependencies> = {}): 
 
       if (THREAD_BOUND_TOOLS.has(name) && !threadId) {
         return {
-          content: [{ type: 'text', text: `Error: ${name} requires an active byte-light ${laneKey ? 'turn in this lane' : 'Codex turn'}.` }],
+          content: [{ type: 'text', text: `Error: ${name} requires an active Virelle ${laneKey ? 'turn in this lane' : 'Codex turn'}.` }],
           isError: true,
         };
       }

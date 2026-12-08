@@ -4,7 +4,7 @@
 // and slices a mixed companion message into per-speaker chunks so each renders
 // in its own bubble.
 //
-// Ported from Thornvale's speakers.ts, adapted to byte-light's companions and
+// Ported from Thornvale's speakers.ts, adapted to Virelle's companions and
 // marker set.
 //
 // DELIBERATE VISUAL/AUDIO DIVERGENCE: the TTS router (voice.ts) defaults any

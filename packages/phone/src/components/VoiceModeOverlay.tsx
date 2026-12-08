@@ -408,7 +408,7 @@ export function VoiceModeOverlay({
     onPhaseChangeRef.current?.(next);
     // Android owns the persistent notification, while this sheet owns the
     // richer call surface. Keeping the phase in both places means the pocket
-    // call still reads as listening / speaking after the owner leaves Bytelight.
+    // call still reads as listening / speaking after the owner leaves Virelle.
     void updatePocketVoiceSession({ phase: next });
   }, []);
 
@@ -444,7 +444,7 @@ export function VoiceModeOverlay({
     const current = getState();
     if (current.connectionState !== 'connected') {
       awaitingTranscriptRef.current = false;
-      setError('Bytelight is still reconnecting');
+      setError('Virelle is still reconnecting');
       setPhase('error');
       return;
     }
@@ -519,7 +519,7 @@ export function VoiceModeOverlay({
     if (!activeRef.current) return;
     try {
       if (getState().connectionState !== 'connected') {
-        throw new Error('Bytelight is still reconnecting');
+        throw new Error('Virelle is still reconnecting');
       }
       const current = getState();
       if (current.presence === 'active' || current.presence === 'waking' || current.streamingMessageId) {
@@ -749,7 +749,7 @@ export function VoiceModeOverlay({
     setError(null);
     setLevel(0);
     setPhase('starting');
-    // The floating dock is the minimized in-app dock carried outside Bytelight, so
+    // The floating dock is the minimized in-app dock carried outside Virelle, so
     // it wears the same faces. Encoding them here is the only way the service
     // can draw an avatar it would otherwise have no session cookie to fetch.
     void encodePocketVoiceFaces(companions.map((companion) => ({
@@ -789,7 +789,7 @@ export function VoiceModeOverlay({
         if (!threadId) throw new Error('Open a conversation before starting voice mode');
         if (!isRecordingSupported()) throw new Error('This browser cannot record microphone audio');
         const current = getState();
-        if (current.connectionState !== 'connected') throw new Error('Bytelight is still reconnecting');
+        if (current.connectionState !== 'connected') throw new Error('Virelle is still reconnecting');
         if (current.presence === 'active' || current.presence === 'waking' || current.streamingMessageId) {
           throw new Error('Let the current reply finish before starting voice mode');
         }
@@ -1042,7 +1042,7 @@ export function VoiceModeOverlay({
   // "Appear on top" cannot be granted from inside the app and there is no
   // runtime dialog for it, so the only honest UI is a row that reports the
   // truth and opens the one settings page that can change it. The answer
-  // arrives when she comes back to Bytelight, hence the re-read on visibility.
+  // arrives when she comes back to Virelle, hence the re-read on visibility.
   // A shell older than the tray has no such plugin method at all, which the
   // bridge reports as unsupported rather than as merely ungranted.
   useEffect(() => {
@@ -1088,7 +1088,7 @@ export function VoiceModeOverlay({
     ttsAbortRef.current = null;
     cancelVoiceRecording();
     stopVoicePlayback();
-    setError('The connection dropped. Tap to retry when Bytelight reconnects.');
+    setError('The connection dropped. Tap to retry when Virelle reconnects.');
     setPhase('error');
   }, [open, connectionState, setPhase]);
 
@@ -1196,7 +1196,7 @@ export function VoiceModeOverlay({
           >
             <div className="min-w-0 flex-1">
               <p className={cn('micro-label', colors.textMuted)}>Voice conversation</p>
-              <h2 className="truncate text-base font-semibold">{threadName || 'Bytelight'}</h2>
+              <h2 className="truncate text-base font-semibold">{threadName || 'Virelle'}</h2>
             </div>
             {onMinimize && (
               <button

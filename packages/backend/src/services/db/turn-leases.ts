@@ -107,7 +107,7 @@ function ago(fromIso: string, now: Date): string {
 /** The prompt a retry runs on: what happened, then her message as it was. */
 export function cutOffPrompt(lease: TurnLease, userName: string, now = new Date()): string {
   const lines = [
-    `[byte-light restarted while you were answering ${userName}'s message below (sent ${ago(lease.createdAt, now)}). Anything you'd already said is in the chat above: pick up from there and don't repeat it. If you'd actually finished, a short word that you're back is enough.]`,
+    `[Virelle restarted while you were answering ${userName}'s message below (sent ${ago(lease.createdAt, now)}). Anything you'd already said is in the chat above: pick up from there and don't repeat it. If you'd actually finished, a short word that you're back is enough.]`,
   ];
   if (lease.hadImages) {
     lines.push(`[She sent pictures with it. They aren't attached on this retry; ask for them again if you need them.]`);

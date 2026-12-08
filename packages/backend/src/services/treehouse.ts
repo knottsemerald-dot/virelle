@@ -3,7 +3,7 @@
 // A space for companions to talk amongst themselves, process thoughts,
 // hold context between sessions. User can read but not post.
 //
-// Adapted for byte-light: the room is a thread of type 'treehouse'.
+// Adapted for Virelle: the room is a thread of type 'treehouse'.
 
 import { getDb, createMessage, updateThreadActivity, createThread } from './db.js';
 import { requireThreadRoster } from './db/threads.js';

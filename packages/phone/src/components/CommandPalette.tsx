@@ -19,7 +19,7 @@ type Group = { category: 'builtin' | 'skill' | 'custom'; label: string; commands
 //
 // Slash commands themselves are Claude Code's, not anyone's here — /compact,
 // /clear, skills, and the .claude/commands/*.md convention all come with it.
-// What the NOTICE credits Byte-Light for is the UI: the thing that lists them,
+// What the NOTICE credits Virelle for is the UI: the thing that lists them,
 // filters them and makes them visible. This file is that, ported.
 // Renders a filtered, grouped
 // list of commands above the composer; the parent owns the selected

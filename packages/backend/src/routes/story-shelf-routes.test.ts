@@ -8,14 +8,14 @@
 // createMessage embeds anything longer in the background, and on a machine
 // without the model that fetches ninety megabytes mid-test.
 //
-// byte-light adaptations: the loopback door is createInternalRoutes() mounted
+// Virelle adaptations: the loopback door is createInternalRoutes() mounted
 // under /api with express.json and trust proxy 1, as server.ts and api.ts
 // compose it (Aerie has a separate internal-server); config boots on defaults
 // in a scratch RESONANT_HOME with APP_PASSWORD set; companions are plain
 // registry rows (id = slug) seeded with an INSERT; the live update is
-// byte-light's registry (services/registry.ts), QUEUE_TIMEOUT_MESSAGE comes
+// Virelle's registry (services/registry.ts), QUEUE_TIMEOUT_MESSAGE comes
 // from services/agent.ts, and the session cookie is bytelight_session. A
-// relayed request to the door is refused with byte-light's 403 Localhost only
+// relayed request to the door is refused with Virelle's 403 Localhost only
 // (Aerie's internal server answers 404).
 import test from 'node:test';
 import assert from 'node:assert/strict';

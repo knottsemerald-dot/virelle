@@ -240,6 +240,8 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
+  // Desktop look: the second row of tools behind the notepad's "more" button.
+  const [deskMore, setDeskMore] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -248,7 +250,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
 
   // Mic flow now goes through the backend (Groq Whisper + optional Hume
   // prosody) instead of browser SpeechRecognition. State comes from the
-  // Bytelight store — transcription_status frames update it.
+  // Virelle store — transcription_status frames update it.
   const transcription = useBytelight((s) => s.transcription);
   const isRecording = transcription.status === 'recording';
   const isTranscribing = transcription.status === 'processing';
@@ -696,7 +698,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
         const text = await readDocument(file);
         setDocuments((prev) => [...prev, { id: newId(), name: file.name, data: text }]);
       } catch (err) {
-        console.error('[Bytelight] Failed to read file:', err);
+        console.error('[Virelle] Failed to read file:', err);
         onError?.(`Failed to read ${file.name}: ${err instanceof Error ? err.message : 'Unknown error'}`);
       }
     }
@@ -1129,7 +1131,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             ))}
           </div>
         )}
-        <div className="bytelight-toolbar flex items-center gap-1 px-1">
+        <div className="bytelight-toolbar flex items-center gap-1 px-1" data-dk-more={deskMore ? 'true' : undefined}>
           <button
             onClick={() => {
               setShowEmojiPicker(!showEmojiPicker);
@@ -1140,7 +1142,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             style={{ color: showEmojiPicker ? colors.accent : undefined }}
             onMouseEnter={(e) => e.currentTarget.style.color = colors.accent}
             onMouseLeave={(e) => e.currentTarget.style.color = showEmojiPicker ? colors.accent : ''}
-            title="Custom Emotes"
+            title="Custom Emotes" data-dk-tool="emotes" data-dk-label="emotes"
           >
             <Smile size={18} strokeWidth={1.5} />
           </button>
@@ -1156,7 +1158,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             style={{ color: showGifPicker ? colors.accent : undefined }}
             onMouseEnter={(e) => e.currentTarget.style.color = colors.accent}
             onMouseLeave={(e) => e.currentTarget.style.color = showGifPicker ? colors.accent : ''}
-            title="Send a GIF"
+            title="Send a GIF" data-dk-tool="gif" data-dk-label="gif"
           >
             <Film size={18} strokeWidth={1.5} />
           </button>
@@ -1172,7 +1174,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             style={{ color: showStickerPicker ? colors.accent : undefined }}
             onMouseEnter={(e) => e.currentTarget.style.color = colors.accent}
             onMouseLeave={(e) => e.currentTarget.style.color = showStickerPicker ? colors.accent : ''}
-            title="Stickers"
+            title="Stickers" data-dk-tool="sticker" data-dk-label="sticker"
           >
             <Sticker size={18} strokeWidth={1.5} />
           </button>
@@ -1183,7 +1185,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             className={cn("flex-shrink-0 p-2 rounded-full transition-all duration-300 disabled:opacity-50", colors.textMuted, "hover:bg-white/5")}
             onMouseEnter={(e) => e.currentTarget.style.color = colors.accent}
             onMouseLeave={(e) => e.currentTarget.style.color = ''}
-            title="Upload images"
+            title="Upload images" data-dk-tool="photo" data-dk-label="photo"
           >
             <ImagePlus size={18} strokeWidth={1.5} />
           </button>
@@ -1194,7 +1196,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             className={cn("flex-shrink-0 p-2 rounded-full transition-all duration-300 disabled:opacity-50", colors.textMuted, "hover:bg-white/5")}
             onMouseEnter={(e) => e.currentTarget.style.color = colors.accent}
             onMouseLeave={(e) => e.currentTarget.style.color = ''}
-            title="Upload documents"
+            title="Upload documents" data-dk-tool="file" data-dk-label="file"
           >
             <FileText size={18} strokeWidth={1.5} />
           </button>
@@ -1205,7 +1207,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
             className={cn("flex-shrink-0 p-2 rounded-full transition-all duration-300 disabled:opacity-50", colors.textMuted, "hover:bg-white/5")}
             onMouseEnter={(e) => e.currentTarget.style.color = colors.accent}
             onMouseLeave={(e) => e.currentTarget.style.color = ''}
-            title="Take a photo"
+            title="Take a photo" data-dk-tool="camera" data-dk-label="camera"
           >
             <Camera size={18} strokeWidth={1.5} />
           </button>
@@ -1228,7 +1230,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
                     ? "Let the current reply finish first"
                     : "Start voice conversation"
               }
-              aria-label="Start voice conversation"
+              aria-label="Start voice conversation" data-dk-tool="call" data-dk-label="call"
             >
               <PhoneCall size={18} strokeWidth={1.5} />
             </button>
@@ -1236,6 +1238,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
 
           <button
             onClick={toggleRecording}
+            data-dk-tool="voice" data-dk-label={isTranscribing ? '…' : isRecording ? 'stop' : 'voice'}
             disabled={disabled || isTranscribing || voiceConversationActive}
             className={cn("flex-shrink-0 p-2 rounded-full transition-all duration-300 disabled:opacity-50",
               isRecording ? "animate-pulse" : cn(colors.textMuted, "hover:bg-white/5")
@@ -1251,6 +1254,8 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
                 ? <Square size={18} strokeWidth={1.5} />
                 : <Mic size={18} strokeWidth={1.5} />}
           </button>
+          {/* Desktop look only (hidden otherwise by DesktopSkin.css). */}
+          <button type="button" className="dk-tool-more" data-dk-tool="more" data-dk-label={deskMore ? 'less' : 'more'} aria-expanded={deskMore} aria-label={deskMore ? 'Fewer tools' : 'More tools'} onClick={() => setDeskMore((v) => !v)} />
         </div>
 
         {(images.length > 0 || documents.length > 0) && (
@@ -1335,7 +1340,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
               top/bottom anchors are exactly mirrored, so it stays
               perfectly centred against the pill regardless of how the
               pill auto-grows. Pill gets pr-16 to make space for it. */}
-          <div className="relative group">
+          <div className="relative group dk-field-row">
             <textarea
               ref={textareaRef}
               id="message-input"
@@ -1362,7 +1367,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
               <button
                 type="button"
                 onClick={() => setShowStopConfirm(true)}
-                aria-label="Stop generation"
+                aria-label="Stop generation" data-dk-stop=""
                 title="Stop response"
                 className={cn(
                   "absolute right-12 bottom-3 flex h-9 w-9 items-center justify-center rounded-lg border opacity-80 transition-all duration-300 hover:opacity-100",

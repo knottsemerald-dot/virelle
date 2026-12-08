@@ -17,7 +17,7 @@
 // straight back to the caller.
 //
 // Behavioral translation of reference implementation's phone voice-playback — WEB PATH ONLY.
-// HTTP goes through byte-light's apiFetch (session cookies) for the manifest;
+// HTTP goes through Virelle's apiFetch (session cookies) for the manifest;
 // the audio element loads same-origin segment URLs directly.
 
 import { apiFetch } from '$lib/utils/api';

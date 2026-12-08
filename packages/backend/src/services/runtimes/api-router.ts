@@ -3,12 +3,12 @@
  *
  * Wraps `services/router.ts` (the multi-provider HTTP layer) behind
  * reference implementation `AgentRuntime` interface. Unlike `ClaudeAgentRuntime` (whose
- * `runTurn` is still a stub-that-throws as of byte-light Phase 2 Step 3),
+ * `runTurn` is still a stub-that-throws as of Virelle Phase 2 Step 3),
  * this runtime IS the universal-entry-point implementation: callers
  * dispatch through `runTurn(AgentTurnInput)` directly.
  *
  * Sourced from reference implementation @ 1ceb24a `runtimes/api-router.ts` but heavily
- * refactored: reference implementation emits a 12-variant event union; byte-light's canonical
+ * refactored: reference implementation emits a 12-variant event union; Virelle's canonical
  * is reference implementation 17-variant union (`AgentRuntimeEvent` in `./types.ts`,
  * landed in Step 2). The mapping table:
  *
@@ -18,7 +18,7 @@
  *   `text_delta`        → `text_delta` (pass through)
  *   (Ollama cumulative) → `text_snapshot` (reserved for native-Ollama
  *                          streaming when it emits full-text-so-far;
- *                          today byte-light treats every chunk as a delta)
+ *                          today Virelle treats every chunk as a delta)
  *   `thinking_delta`    → `thinking_delta` (pass through, buffered
  *                          across <think> tag detection state machine)
  *   `thinking_end`      → (folded into `thinking_delta` — emit one
@@ -78,7 +78,7 @@ import { errMessage } from '../../util/errors.js';
 // ─── Image conversion ────────────────────────────────────────────────
 
 /**
- * Convert byte-light's NormalizedImage[] (base64 + mime) to OpenAI-compat
+ * Convert Virelle's NormalizedImage[] (base64 + mime) to OpenAI-compat
  * content parts. Mirrors reference implementation `imageBlocksToOpenAIParts` but consumes
  * reference implementation `NormalizedImage` shape (different field names than
  * Anthropic's `ImageBlock`).
@@ -131,7 +131,7 @@ function classifyErrorRecoverability(message: string): boolean {
 
 export interface ApiRouterOptions {
   /**
-   * Execute tools when the model requests them. byte-light's tools-bridge
+   * Execute tools when the model requests them. Virelle's tools-bridge
    * provides this — see `services/tools-bridge.ts:executeRouterTool`.
    * When omitted, ApiRouter runs without tools (streamInference path
    * instead of inferenceWithTools).

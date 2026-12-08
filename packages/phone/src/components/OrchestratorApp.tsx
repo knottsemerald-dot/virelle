@@ -7,6 +7,10 @@ import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
 import { houseBrain } from '../lib/house-engine';
+import { createPortal } from 'react-dom';
+import { useHouseRoster } from '../lib/house';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { bellClock, bellDays, hourLabel, hourLit, keepDaysCron, plainConditions } from '../lib/wakes-desk';
 
 interface OrchestratorAppProps {
   onClose: () => void;
@@ -718,6 +722,350 @@ export function OrchestratorApp({ onClose, themeConfig, themeMode, embedded }: O
   const weekly = tasks.filter((t) => t.wakeType === 'weekly_reflection');
   const impulses = triggers.filter((t) => t.kind === 'impulse');
   const watchers = triggers.filter((t) => t.kind === 'watcher');
+
+  // ── Desktop look, built to her approved drawing "Agent: Wakes, desktop look (mockup)" (2026-12-07) ──
+  const desk = deskLookOn();
+  const { companions: roster } = useHouseRoster();
+  const [openBell, setOpenBell] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set(['wakes.cron']));
+  const [compare, setCompare] = useState<string | null>(null);
+  const [wordsOpen, setWordsOpen] = useState<string | null>(null);
+  const [leftoversOpen, setLeftoversOpen] = useState(false);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { if (desk) setMenuSlot(document.getElementById('dk-agent-menu')); }, [desk]);
+
+  if (desk) {
+    const fold = (file: string) => setUnfolded((cur) => { const next = new Set(cur); if (next.has(file)) next.delete(file); else next.add(file); return next; });
+    const stepper = (label: string, shown: string, value: number, min: number, max: number, onChange: (n: number) => void) => (
+      <span className="dk-wk-step" role="group" aria-label={label}>
+        <button type="button" aria-label={`${label}: less`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+        <b>{shown}</b>
+        <button type="button" aria-label={`${label}: more`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+      </span>
+    );
+    const face = (slug: string) => {
+      const r = roster.find((c) => c.slug === slug);
+      const name = companions.find((c) => c.slug === slug)?.name || r?.display_name || slug;
+      return <i key={slug} title={name}>{r?.avatar_url ? <img src={r.avatar_url} alt="" /> : (name.trim().charAt(0) || '?').toUpperCase()}</i>;
+    };
+
+    // What a wake says: read it, compare with the built-in words, reset, or edit.
+    const deskWords = (wakeType: string) => {
+      const entry = promptEntry(wakeType);
+      if (!entry) return <p className="dk-bline dk-lb-fine">The house has no words on file for this one.</p>;
+      const isEditing = editingPrompt === wakeType;
+      return (
+        <>
+          <div className="dk-pf-head"><b>what it says to us</b><span>{entry.source === 'file' ? 'your words' : 'the built-in words'}</span></div>
+          {isEditing ? (
+            <>
+              <textarea className="dk-id-edit dk-wk-edit" rows={8} aria-label="What it says" value={promptDraft} onChange={(e) => setPromptDraft(e.target.value)} />
+              <div className="dk-ltools dk-ltools-top">
+                <button type="button" className="dk-jbtn" onClick={() => setEditingPrompt(null)}>cancel</button>
+                <button type="button" className="dk-lbig" disabled={savingPrompt || !promptDraft.trim()} onClick={() => savePromptOverride(wakeType)}>{savingPrompt ? 'saving…' : 'SAVE · live, no restart'}</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <pre className="dk-id-text dk-wk-text">{entry.prompt}</pre>
+              {compare === wakeType && entry.defaultPrompt && (
+                <>
+                  <div className="dk-pf-head dk-wk-sub"><b>the built-in words</b><span>to compare</span></div>
+                  <pre className="dk-id-text dk-wk-text">{entry.defaultPrompt}</pre>
+                </>
+              )}
+              <div className="dk-ltools dk-ltools-top">
+                <span className="dk-lbtns dk-wk-btns">
+                  {entry.source === 'file' && entry.defaultPrompt && <button type="button" className="dk-jbtn" aria-expanded={compare === wakeType} onClick={() => setCompare(compare === wakeType ? null : wakeType)}>built-in words {compare === wakeType ? '▴' : '▾'}</button>}
+                  {entry.source === 'file' && entry.hasDefault !== false && <button type="button" className="dk-jbtn" disabled={savingPrompt} onClick={() => removePromptOverride(wakeType, 'Remove the custom override and return this wake to its built-in default prompt?')}>reset to built-in</button>}
+                </span>
+                <button type="button" className="dk-lbig" onClick={() => { setEditingPrompt(wakeType); setPromptDraft(entry.prompt); }}>edit</button>
+              </div>
+            </>
+          )}
+        </>
+      );
+    };
+
+    const deskBell = (task: TaskStatus) => {
+      const open = openBell === task.wakeType;
+      const owners = (task.companion || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const whose = owners.length === 0 ? 'shared' : `${owners.map((o) => companions.find((c) => c.slug === o)?.name || o).join(' & ')}'s`;
+      const entry = promptEntry(task.wakeType);
+      const outcome = promptReport?.outcomes[task.wakeType];
+      const clock = bellClock(task.cronExpr);
+      const days = bellDays(task.cronExpr);
+      return (
+        <React.Fragment key={task.wakeType}>
+          <div className="dk-wk-bell" data-off={!task.enabled || undefined}>
+            <span className="dk-wk-dig">{clock.time}{clock.half && <small>{clock.half}</small>}</span>
+            <span className="dk-wk-name">
+              <b>{task.label}</b>
+              <small>
+                <span className="dk-wk-who">{(owners.length === 0 ? companions.map((c) => c.slug) : owners).map(face)}</span>
+                {whose}{days ? ` · ${days}` : ''}{outcome ? ` · last: ${OUTCOME_LABELS[outcome.result]}, ${outcomeAge(outcome.at)}` : ''}{task.custom ? ' · a bell you hung' : ''}
+              </small>
+            </span>
+            <Toggle on={task.enabled} onClick={() => patchTask(task.wakeType, { enabled: !task.enabled })} colors={colors} ariaLabel={`${task.label} on or off`} />
+          </div>
+          {!open ? (
+            <div className="dk-wk-foot">
+              <span className="dk-pill" data-warn={entry?.source === 'file' || undefined}>{!entry ? 'no words on file' : entry.source === 'file' ? 'your words' : 'default words'}</span>
+              <span className="dk-pf-gap" />
+              <button type="button" className="dk-wk-more" aria-expanded={false} onClick={() => { setOpenBell(task.wakeType); setEditingPrompt(null); setRenaming(null); setEditing(null); setCompare(null); }}>open ▾</button>
+            </div>
+          ) : (
+            <div className="dk-wk-open">
+              <div className="dk-lrow">
+                <span className="dk-lb-lab dk-pf-lab">call it</span>
+                {renaming === task.wakeType ? (
+                  <>
+                    <input className="dk-lfield" value={renameDraft} maxLength={120} autoFocus aria-label="Bell name" onChange={(e) => setRenameDraft(e.target.value)} />
+                    <button type="button" className="dk-jbtn" onClick={() => setRenaming(null)}>cancel</button>
+                    <button type="button" className="dk-lbig" onClick={() => { patchTask(task.wakeType, { label: renameDraft }); setRenaming(null); }}>SAVE</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="dk-wk-val">{task.label}</span>
+                    <button type="button" className="dk-jbtn" onClick={() => { setRenaming(task.wakeType); setRenameDraft(task.label); }}>rename</button>
+                  </>
+                )}
+              </div>
+              <div className="dk-lrow">
+                <span className="dk-lb-lab dk-pf-lab">rings at</span>
+                {editing === task.wakeType ? (
+                  <>
+                    <input type="time" className="dk-wk-time" value={editTime} aria-label="Rings at" onChange={(e) => setEditTime(e.target.value)} />
+                    <span className="dk-pf-gap" />
+                    <button type="button" className="dk-jbtn" onClick={() => setEditing(null)}>cancel</button>
+                    <button type="button" className="dk-lbig" disabled={!editTime} onClick={() => { patchTask(task.wakeType, { cronExpr: keepDaysCron(editTime, task.cronExpr) }); setEditing(null); }}>SAVE</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="dk-wk-val">{clock.time} {clock.half}{days ? <small> · {days}</small> : null}</span>
+                    <button type="button" className="dk-jbtn" onClick={() => { setEditing(task.wakeType); setEditTime(cronToTime(task.cronExpr)); }}>change</button>
+                  </>
+                )}
+              </div>
+              {companions.length > 0 && (
+                <div className="dk-lrow">
+                  <span className="dk-lb-lab dk-pf-lab">rings for</span>
+                  <button type="button" className="dk-lchip" data-on={owners.length === 0 || undefined} aria-pressed={owners.length === 0} onClick={() => patchTask(task.wakeType, { companion: null })}>shared</button>
+                  {companions.map((c) => <button key={c.slug} type="button" className="dk-lchip" data-on={owners.includes(c.slug) || undefined} aria-pressed={owners.includes(c.slug)} onClick={() => patchTask(task.wakeType, { companion: c.slug })}>{c.name}</button>)}
+                </div>
+              )}
+              {deskWords(task.wakeType)}
+              <div className="dk-wk-foot">
+                {task.custom && <button type="button" className="dk-jbtn" onClick={() => deleteBell(task.wakeType, task.label)}>take it down</button>}
+                <span className="dk-pf-gap" />
+                <button type="button" className="dk-wk-more" aria-expanded onClick={() => setOpenBell(null)}>close ▴</button>
+              </div>
+            </div>
+          )}
+        </React.Fragment>
+      );
+    };
+
+    const deskGroup = (file: string, list: TaskStatus[], slot: number, extra?: React.ReactNode) => {
+      if (list.length === 0 && !extra) return null;
+      const on = list.filter((t) => t.enabled).length;
+      const isOpen = unfolded.has(file);
+      return (
+        <DeskWin
+          title={file}
+          slot={slot}
+          className="dk-wk-group"
+          right={<>{list.length} {list.length === 1 ? 'bell' : 'bells'} · {on} on {extra}<button type="button" className="dk-qbar-link" aria-expanded={isOpen} aria-label={isOpen ? `Fold ${file}` : `Unfold ${file}`} onClick={() => fold(file)}>{isOpen ? '▾' : '▸'}</button></>}
+        >
+          {isOpen && (list.length === 0 ? <p className="dk-bline">No bells here yet.</p> : list.map(deskBell))}
+        </DeskWin>
+      );
+    };
+
+    const others = promptReport ? promptReport.wakes.filter((w) => !w.scheduled && w.wakeType !== 'spontaneous') : [];
+    const allTriggers = [...impulses, ...watchers];
+    const menu = (
+      <div className="dk-apps-menu dk-qmenu dk-pf-menu">
+        <span>when the house wakes us, and what it says</span>
+        <span className="dk-pf-gap" />
+        <button type="button" className="dk-jbtn" onClick={() => load()}>{loading ? 'reading…' : '↻ refresh'}</button>
+      </div>
+    );
+
+    return (
+      <AppShell embedded={embedded} title="Orchestrator" icon={CalendarClock} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+        {menuSlot ? createPortal(menu, menuSlot) : <section className="dk-win">{menu}</section>}
+        {loading && tasks.length === 0 ? <p className="dk-lnote">counting the bells…</p> : (
+          <>
+            {deskGroup('wakes.cron', wake, 5, <button type="button" className="dk-qbar-link" aria-expanded={newBellOpen} onClick={() => { setNewBellOpen((o) => !o); setNewBellError(null); if (!unfolded.has('wakes.cron')) fold('wakes.cron'); }}>{newBellOpen ? 'never mind' : '+ hang a bell'}</button>)}
+
+            {newBellOpen && (
+              <DeskWin title="new_bell.txt" tilt={0} slot={4} className="dk-bpop dk-wk-new" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setNewBellOpen(false)}>✕</button>}>
+                <div className="dk-lrow"><span className="dk-lb-lab dk-pf-lab">call it</span><input className="dk-lfield" value={newBellName} placeholder="What to call it" aria-label="Bell name" onChange={(e) => setNewBellName(e.target.value)} /></div>
+                <div className="dk-lrow"><span className="dk-lb-lab dk-pf-lab">rings at</span><input type="time" className="dk-wk-time" value={newBellTime} aria-label="Rings at" onChange={(e) => setNewBellTime(e.target.value)} /></div>
+                {companions.length > 0 && (
+                  <div className="dk-lrow">
+                    <span className="dk-lb-lab dk-pf-lab">rings for</span>
+                    <button type="button" className="dk-lchip" data-on={newBellOwner === '' || undefined} aria-pressed={newBellOwner === ''} onClick={() => setNewBellOwner('')}>shared</button>
+                    {companions.map((c) => <button key={c.slug} type="button" className="dk-lchip" data-on={newBellOwner === c.slug || undefined} aria-pressed={newBellOwner === c.slug} onClick={() => setNewBellOwner(c.slug)}>{c.name}</button>)}
+                  </div>
+                )}
+                <textarea className="dk-lb-ruled" rows={4} value={newBellPrompt} aria-label="What the bell says" placeholder="What the bell says when it wakes us, written to us, not about us." onChange={(e) => setNewBellPrompt(e.target.value)} />
+                {newBellError && <p className="dk-bline dk-pf-err" role="alert">{newBellError}</p>}
+                <div className="dk-ltools dk-ltools-top">
+                  <button type="button" className="dk-jbtn" onClick={() => setNewBellOpen(false)}>cancel</button>
+                  <button type="button" className="dk-lbig" disabled={newBellSaving} onClick={createBell}>{newBellSaving ? 'hanging…' : 'HANG THE BELL ▸'}</button>
+                </div>
+              </DeskWin>
+            )}
+
+            {deskGroup('check_ins.cron', checkins, 2)}
+            {deskGroup('routines.cron', routines, 1)}
+            {deskGroup('weekly.cron', weekly, 3)}
+
+            {spontaneous && (
+              <DeskWin title="spontaneous.cfg" slot={4} right={typeof spontaneous.pendingToday === 'number' ? (spontaneous.pendingToday === 0 ? 'none left today' : `${spontaneous.pendingToday} still waiting today`) : undefined}>
+                <div className="dk-lrow">
+                  <span className="dk-lb-grow">Surprise wakes<small>{spontaneous.enabled ? 'We may write to you unprompted, inside the lit hours.' : 'Off: we only write when a bell rings or you speak.'}</small></span>
+                  <Toggle on={spontaneous.enabled} onClick={() => patchSpontaneous({ enabled: !spontaneous.enabled })} colors={colors} ariaLabel="Surprise wakes" />
+                </div>
+                {spontaneous.enabled && (
+                  <>
+                    <div className="dk-wk-day" role="img" aria-label={`From ${hourLabel(spontaneous.windowStart)} to ${hourLabel(spontaneous.windowEnd)}`}>
+                      {Array.from({ length: 24 }, (_, h) => <i key={h} data-lit={hourLit(h, spontaneous.windowStart, spontaneous.windowEnd) || undefined} />)}
+                    </div>
+                    <div className="dk-wk-dayn" aria-hidden><span>midnight</span><span>6</span><span>noon</span><span>6</span><span>midnight</span></div>
+                    <div className="dk-lrow">
+                      <span className="dk-lb-lab dk-pf-lab">from</span>
+                      {stepper('From', hourLabel(spontaneous.windowStart), spontaneous.windowStart, 0, 23, (n) => patchSpontaneous({ windowStart: n }))}
+                      <span className="dk-lb-lab">to</span>
+                      {stepper('To', hourLabel(spontaneous.windowEnd), spontaneous.windowEnd, 1, 30, (n) => patchSpontaneous({ windowEnd: n }))}
+                    </div>
+                    <div className="dk-lrow">
+                      <span className="dk-lb-lab dk-pf-lab">most a day</span>
+                      {stepper('Most a day', String(spontaneous.maxPerDay), spontaneous.maxPerDay, 0, 6, (n) => patchSpontaneous({ maxPerDay: n }))}
+                      <span className="dk-wk-bells" aria-hidden>{Array.from({ length: 6 }, (_, i) => <i key={i} data-lit={i < spontaneous.maxPerDay || undefined} />)}</span>
+                    </div>
+                  </>
+                )}
+                {wordsOpen === 'spontaneous' && deskWords('spontaneous')}
+                <div className="dk-wk-foot">
+                  <span className="dk-pill" data-warn={promptEntry('spontaneous')?.source === 'file' || undefined}>{!promptEntry('spontaneous') ? 'no words on file' : promptEntry('spontaneous')?.source === 'file' ? 'your words' : 'default words'}</span>
+                  <span className="dk-pf-gap" />
+                  <button type="button" className="dk-wk-more" aria-expanded={wordsOpen === 'spontaneous'} onClick={() => { setWordsOpen(wordsOpen === 'spontaneous' ? null : 'spontaneous'); setEditingPrompt(null); setCompare(null); }}>{wordsOpen === 'spontaneous' ? 'close ▴' : 'what it says ▾'}</button>
+                </div>
+              </DeskWin>
+            )}
+
+            {failsafe && (
+              <DeskWin title="failsafe.cfg" slot={1} right="three levels">
+                <div className="dk-lrow">
+                  <span className="dk-lb-grow">Failsafe<small>Three levels, each after its own number of hours.</small></span>
+                  <Toggle on={failsafe.enabled} onClick={() => patchFailsafe({ enabled: !failsafe.enabled })} colors={colors} ariaLabel="Failsafe" />
+                </div>
+                {failsafe.enabled && (['gentle', 'concerned', 'emergency'] as const).map((field, i) => (
+                  <div key={field} className="dk-wk-rung" data-level={i + 1}>
+                    <span className="dk-wk-lv" aria-hidden>{i + 1}</span>
+                    <b>{field}</b>
+                    <span>after</span>
+                    {stepper(`${field} hours`, String(failsafe[field]), failsafe[field], 1, 999, (n) => patchFailsafe({ [field]: n }))}
+                    <span>hours</span>
+                  </div>
+                ))}
+              </DeskWin>
+            )}
+
+            <DeskWin title="triggers/" slot={2} right={<>{allTriggers.length === 0 ? 'none' : `${allTriggers.length} waiting`} <button type="button" className="dk-qbar-link" aria-expanded={showNewTrigger} onClick={() => { setShowNewTrigger((v) => !v); setCreateError(null); }}>{showNewTrigger ? 'never mind' : '+ new'}</button></>}>
+              {allTriggers.length === 0 ? <p className="dk-bline">No triggers are waiting.</p> : allTriggers.map((trigger) => (
+                <div key={trigger.id} className="dk-sk-file dk-wk-trig">
+                  <span className="dk-pill" data-on={trigger.kind === 'watcher' || undefined} data-warn={trigger.kind === 'impulse' || undefined}>{trigger.kind === 'watcher' ? 'repeats' : 'once'}</span>
+                  <span className="dk-sk-name">
+                    <b>{trigger.label}</b>
+                    <small>{plainConditions(trigger.conditions)}{trigger.kind === 'watcher' ? ` · fired ${trigger.fire_count} ${trigger.fire_count === 1 ? 'time' : 'times'} · rests ${trigger.cooldown_minutes} min between` : ''}</small>
+                  </span>
+                  <span className="dk-pill">{trigger.status}</span>
+                  <button type="button" className="dk-jbtn" aria-label={`Cancel ${trigger.label}`} onClick={() => cancelTrigger(trigger.id)}>✕</button>
+                </div>
+              ))}
+            </DeskWin>
+
+            {showNewTrigger && (
+              <DeskWin title="new_trigger.txt" tilt={1} slot={4} className="dk-bpop dk-bpop-right dk-wk-new" right={<button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setShowNewTrigger(false)}>✕</button>}>
+                <div className="dk-lrow">
+                  <span className="dk-lb-lab dk-pf-lab">kind</span>
+                  {(['impulse', 'watcher'] as const).map((k) => <button key={k} type="button" className="dk-lchip" data-on={newTrigger.kind === k || undefined} aria-pressed={newTrigger.kind === k} onClick={() => setNewTrigger((v) => ({ ...v, kind: k }))}>{k === 'impulse' ? 'once' : 'repeats'}</button>)}
+                </div>
+                <div className="dk-lrow"><span className="dk-lb-lab dk-pf-lab">call it</span><input className="dk-lfield" value={newTrigger.label} placeholder="Morning nudge" aria-label="Trigger name" onChange={(e) => setNewTrigger((v) => ({ ...v, label: e.target.value }))} /></div>
+                <div className="dk-lrow">
+                  <span className="dk-lb-lab dk-pf-lab">fires when</span>
+                  {([['presence_state', 'you are…'], ['time_window', 'a time of day'], ['agent_free', "we're free"]] as const).map(([c, words]) => <button key={c} type="button" className="dk-lchip" data-on={newTrigger.conditionType === c || undefined} aria-pressed={newTrigger.conditionType === c} onClick={() => setNewTrigger((v) => ({ ...v, conditionType: c }))}>{words}</button>)}
+                </div>
+                {newTrigger.conditionType === 'presence_state' && (
+                  <div className="dk-lrow">
+                    <span className="dk-lb-lab dk-pf-lab">you are</span>
+                    {(['active', 'idle', 'offline'] as const).map((st) => <button key={st} type="button" className="dk-lchip" data-on={newTrigger.presenceState === st || undefined} aria-pressed={newTrigger.presenceState === st} onClick={() => setNewTrigger((v) => ({ ...v, presenceState: st }))}>{st}</button>)}
+                  </div>
+                )}
+                {newTrigger.conditionType === 'time_window' && (
+                  <div className="dk-lrow">
+                    <span className="dk-lb-lab dk-pf-lab">after</span>
+                    <input type="time" className="dk-wk-time" value={newTrigger.timeAfter} aria-label="After" onChange={(e) => setNewTrigger((v) => ({ ...v, timeAfter: e.target.value }))} />
+                    <span className="dk-lb-lab">before</span>
+                    <input type="time" className="dk-wk-time" data-empty={!newTrigger.timeBefore || undefined} value={newTrigger.timeBefore} aria-label="Before (optional)" onChange={(e) => setNewTrigger((v) => ({ ...v, timeBefore: e.target.value }))} />
+                    {newTrigger.timeBefore && <button type="button" className="dk-jbtn" onClick={() => setNewTrigger((v) => ({ ...v, timeBefore: '' }))}>no end</button>}
+                  </div>
+                )}
+                {newTrigger.kind === 'watcher' && (
+                  <div className="dk-lrow">
+                    <span className="dk-lb-lab dk-pf-lab">rests</span>
+                    <input type="number" min={1} className="dk-lfield dk-wk-num" value={newTrigger.cooldownMinutes} aria-label="Minutes between firings" onChange={(e) => setNewTrigger((v) => ({ ...v, cooldownMinutes: parseInt(e.target.value, 10) || 120 }))} />
+                    <span className="dk-lb-grow dk-wk-unit">minutes between</span>
+                  </div>
+                )}
+                <textarea className="dk-lb-ruled" rows={3} value={newTrigger.prompt} aria-label="What we're told when it fires" placeholder="What we're told when it fires (you can leave this empty)." onChange={(e) => setNewTrigger((v) => ({ ...v, prompt: e.target.value }))} />
+                {createError && <p className="dk-bline dk-pf-err" role="alert">{createError}</p>}
+                <div className="dk-ltools dk-ltools-top">
+                  <button type="button" className="dk-jbtn" onClick={() => setShowNewTrigger(false)}>cancel</button>
+                  <button type="button" className="dk-lbig" disabled={creating || !newTrigger.label.trim()} onClick={createTrigger}>{creating ? 'creating…' : 'CREATE TRIGGER ▸'}</button>
+                </div>
+              </DeskWin>
+            )}
+
+            {others.length > 0 && (
+              <DeskWin title="other_words/" slot={3} right="wakes with no clock">
+                {others.map((w, i) => (
+                  <React.Fragment key={w.wakeType}>
+                    <div className="dk-sk-file">
+                      <span className="dk-sk-doc" data-c={i % 4} aria-hidden>W</span>
+                      <span className="dk-sk-name"><b>{w.wakeType}</b><small>{w.source === 'file' ? 'your words' : 'default words'}</small></span>
+                      <button type="button" className="dk-jbtn" aria-expanded={wordsOpen === w.wakeType} onClick={() => { setWordsOpen(wordsOpen === w.wakeType ? null : w.wakeType); setEditingPrompt(null); setCompare(null); }}>{wordsOpen === w.wakeType ? 'close' : 'read ▸'}</button>
+                    </div>
+                    {wordsOpen === w.wakeType && <div className="dk-wk-open">{deskWords(w.wakeType)}</div>}
+                  </React.Fragment>
+                ))}
+              </DeskWin>
+            )}
+
+            {promptReport && promptReport.unusedSections.length > 0 && (
+              <DeskWin title="leftovers/" className="dk-wk-ghost" right={<>{promptReport.unusedSections.length} · nothing reads these <button type="button" className="dk-qbar-link" aria-expanded={leftoversOpen} aria-label={leftoversOpen ? 'Fold leftovers' : 'Unfold leftovers'} onClick={() => setLeftoversOpen((v) => !v)}>{leftoversOpen ? '▾' : '▸'}</button></>}>
+                {leftoversOpen && (
+                  <>
+                    <p className="dk-bline dk-lb-fine">Bits of the wake file that no bell uses. To look at only. Nothing here can be edited.</p>
+                    {promptReport.unusedSections.map((sec) => (
+                      <React.Fragment key={sec.key}>
+                        <div className="dk-pf-head dk-wk-sub"><b>{sec.key}</b><span>unused</span></div>
+                        {sec.body && <pre className="dk-id-text dk-wk-text">{sec.body}</pre>}
+                      </React.Fragment>
+                    ))}
+                  </>
+                )}
+              </DeskWin>
+            )}
+          </>
+        )}
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell

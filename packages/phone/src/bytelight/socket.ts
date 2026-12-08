@@ -1,4 +1,4 @@
-// Bytelight WebSocket client.
+// Virelle WebSocket client.
 // Owns the single socket, heartbeat, reconnect, and the server-message handler.
 // Reactive state lives in store.ts; connection internals are module-local here.
 
@@ -766,7 +766,7 @@ export function connect(): void {
     }, CONNECT_TIMEOUT_MS);
 
     ws.onopen = () => {
-      console.log('Bytelight WebSocket connected');
+      console.log('Virelle WebSocket connected');
       if (connectTimeout) { clearTimeout(connectTimeout); connectTimeout = null; }
       setState({ connectionState: 'connected', lastError: null });
       reconnectAttempt = 0;
@@ -822,14 +822,14 @@ export function connect(): void {
       if (!enabled) return; // intentional disconnect — do not reconnect
       reconnectAttempt++;
       const delay = getReconnectDelay();
-      console.log(`Bytelight WebSocket reconnecting in ${delay}ms (attempt ${reconnectAttempt})`);
+      console.log(`Virelle WebSocket reconnecting in ${delay}ms (attempt ${reconnectAttempt})`);
       reconnectTimeout = setTimeout(() => {
         setState({ connectionState: 'reconnecting' });
         connect();
       }, delay);
     };
 
-    ws.onerror = (err) => console.error('Bytelight WebSocket error:', err);
+    ws.onerror = (err) => console.error('Virelle WebSocket error:', err);
   } catch (err) {
     console.error('Failed to create WebSocket:', err);
     setState({ connectionState: 'disconnected' });

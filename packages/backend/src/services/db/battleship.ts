@@ -6,7 +6,7 @@ import { getBytelightConfig, PROJECT_ROOT } from '../../config.js';
 import { getDb } from './state.js';
 import { createThread, getThread, requireThreadRoster } from './threads.js';
 import { createMessage, getMessages } from './messages.js';
-// byte-light's companion registry (services/db/rooms.ts): the row id IS the
+// Virelle's companion registry (services/db/rooms.ts): the row id IS the
 // slug ('companion-a', 'companion-b', 'companion-c'), so Aerie's `.slug` reads `.id` here.
 import { listCompanions } from './rooms.js';
 import { ownerDisplayName } from './owner-name.js';
@@ -253,7 +253,7 @@ function ensureFleetRoomThread(): string {
     type: 'named',
     createdAt: now,
     sessionType: 'v2',
-    // byte-light seats a thread's roster at creation and has no primary /
+    // Virelle seats a thread's roster at creation and has no primary /
     // participant split, so every companion is simply seated (see below).
     companionIds: requireThreadRoster(listCompanions().map((companion) => companion.id)),
   });
@@ -669,7 +669,7 @@ export function addBattleshipChat(id: string | undefined, actor: string, content
   } else {
     const companion = listCompanions().find((candidate) => candidate.id === cleanActor);
     const header = companion
-      // byte-light's registry row carries no emoji, so the header is the name.
+      // Virelle's registry row carries no emoji, so the header is the name.
       ? `**${companion.display_name}**`
       : '';
     createMessage({

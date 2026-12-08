@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Power, RefreshCw, Server } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ManagedMcpServers } from './ManagedMcpServers';
+import { DeskWin, deskLookOn } from './DeskBits';
+import { DeskSwitch } from './DesktopLookCard';
+import { Fold, SockRow, DeskWait } from './IntegrationsDeskBits';
 import { ThemeConfig, ThemeColors } from '../lib/theme';
 import { cn } from '../lib/utils';
 import {
@@ -31,6 +34,20 @@ export function McpApp({ onClose, themeConfig, themeMode, embedded }: McpAppProp
     const interval = setInterval(requestStatus, 15000);
     return () => clearInterval(interval);
   }, []);
+
+  if (deskLookOn()) {
+    const list = status?.mcpServers ?? [];
+    return (
+      <AppShell embedded={embedded} title="MCP" icon={Server} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+        <DeskWin title="plugged_in/" slot={4} right={<><span>{list.length} {list.length === 1 ? 'toolbox' : 'toolboxes'}</span><button type="button" className="dk-jbtn" aria-label="Refresh" onClick={() => requestStatus()}>↻</button></>}>
+          <p className="dk-bline">Toolboxes the Claude lane holds. They come from its own list on the server.</p>
+          {!status ? <DeskWait what="the toolboxes" /> : list.length === 0 ? <p className="dk-ig-note">Nothing is plugged in.</p> : list.map((srv) => <DeskServerRow key={srv.name} server={srv} />)}
+        </DeskWin>
+        <ManagedMcpServers themeConfig={themeConfig} themeMode={themeMode} />
+        <McpActivityFeed colors={colors} card="" label="" />
+      </AppShell>
+    );
+  }
 
   const card = cn('rounded-2xl border p-4 mb-3', colors.panelBg, colors.panelBorder);
   const label = cn('text-[11px] font-bold uppercase tracking-[0.12em]', colors.textMuted);
@@ -173,6 +190,31 @@ function McpActivityFeed({
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
+  if (deskLookOn()) {
+    const most = groups.reduce((m, g) => Math.max(m, g.count), 1);
+    return (
+      <DeskWin title="activity.log" slot={5} right={<><span>last 200 uses</span><button type="button" className="dk-jbtn" aria-label="Refresh activity" disabled={loading} onClick={() => void load()}>↻</button></>}>
+        {loading && entries.length === 0 ? <DeskWait what="the log" /> : groups.length === 0 ? <p className="dk-ig-note">No tool use yet.</p> : groups.map((g) => {
+          const isOpen = openGroup === g.prefix;
+          return (
+            <React.Fragment key={g.prefix}>
+              <button type="button" className="dk-ig-barrow" aria-expanded={isOpen} onClick={() => setOpenGroup(isOpen ? null : g.prefix)}>
+                <span>{deskToolbox(g.prefix)}</span>
+                <i aria-hidden><i style={{ width: `${Math.max(4, Math.round((g.count / most) * 100))}%` }} /></i>
+                <span>{g.count} · {formatRelative(g.lastUsed)}</span>
+              </button>
+              {isOpen && (
+                <ul className="dk-ig-tools">
+                  {g.tools.map((t) => <li key={t.name}>{t.name.slice(g.prefix.length) || t.name} <span>{t.count}× · {formatRelative(t.lastUsed)}</span></li>)}
+                </ul>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </DeskWin>
+    );
+  }
+
   return (
     <div data-appearance-card="" className={card}>
       <div className="flex items-center justify-between mb-2">
@@ -311,5 +353,34 @@ function McpServerRow({ server, themeMode: _themeMode, colors }: McpServerRowPro
         </p>
       )}
     </div>
+  );
+}
+
+
+/** "mcp__notion__" reads as "notion"; a bare tool name stays as it is. */
+function deskToolbox(prefix: string): string {
+  return prefix.replace(/^mcp__/, '').replace(/__$/, '') || prefix;
+}
+
+/** One toolbox in the Desktop look: a socket, its name, ON/OFF, and its tools when opened. */
+function DeskServerRow({ server }: { server: McpServerInfo }) {
+  const [expanded, setExpanded] = useState(false);
+  const isDisabled = server.status === 'disabled';
+  const isFailed = server.status === 'failed';
+  const state = isDisabled ? 'off' : server.status === 'connected' ? 'on' : 'warn';
+  const sub = server.error ? server.error : isDisabled ? 'switched off' : `${server.toolCount} tool${server.toolCount === 1 ? '' : 's'}${server.status === 'connected' ? '' : ` · ${server.status}`}`;
+  return (
+    <>
+      <SockRow state={state} name={server.name} sub={sub}>
+        {isFailed && <button type="button" className="dk-jbtn" onClick={() => mcpReconnect(server.name)}>↻ retry</button>}
+        <DeskSwitch on={!isDisabled} onChange={() => mcpToggle(server.name, isDisabled)} label={`${server.name} enabled`} />
+      </SockRow>
+      {expanded && (server.tools && server.tools.length > 0 ? (
+        <ul className="dk-ig-tools">
+          {server.tools.map((t) => <li key={t.name}>{t.name}{t.description && <span> · {t.description}</span>}</li>)}
+        </ul>
+      ) : <p className="dk-ig-note">{isDisabled ? 'Switched off. Switch it on to see its tools.' : 'It offers no tools.'}</p>)}
+      <div className="dk-wk-foot"><Fold open={expanded} label={server.name} onClick={() => setExpanded((v) => !v)} /></div>
+    </>
   );
 }

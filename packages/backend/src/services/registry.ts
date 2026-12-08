@@ -13,7 +13,7 @@ export interface ExtendedWebSocket extends WebSocket {
   audioBytes: number;
   voiceAudioChunkCount: number;
   // 'dictation' keeps the classic one-shot path; 'conversation' is the live
-  // call turn. Tone analysis is accepted but degrades silently — byte-light's
+  // call turn. Tone analysis is accepted but degrades silently — Virelle's
   // batch-Hume prosody is vendor-dead (gated behind VOICE_LEGACY_HUME_BATCH).
   voiceCaptureMode: 'dictation' | 'conversation';
   voiceAnalyzeToneRequested: boolean;

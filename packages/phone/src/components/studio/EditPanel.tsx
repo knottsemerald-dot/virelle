@@ -1,6 +1,9 @@
 import { Sun, Contrast, Palette, RotateCw, RotateCcw } from 'lucide-react';
 import Cropper from 'react-easy-crop';
+import { useContext } from 'react';
 import { cn } from '../../lib/utils';
+import { DeskShellContext } from '../DeskChrome';
+import { DeskSlider } from '../DesktopLookCard';
 import type { EditPanelProps } from './types';
 import { EDIT_CROP_ASPECT_OPTIONS } from './constants';
 
@@ -25,6 +28,41 @@ export function EditPanel({
   onCropComplete,
   resetEditState,
 }: EditPanelProps) {
+  const desk = useContext(DeskShellContext);
+  if (desk) {
+    const row = (name: string, value: number, min: number, max: number, unit: string, set: (v: number) => void) => (
+      <div className="dk-lrow"><span className="dk-lkey dk-edit-key">{name}</span><DeskSlider label={name} value={value} min={min} max={max} onChange={set} /><em className="dk-draw-num">{value}{unit}</em></div>
+    );
+    return (
+      <section className="dk-win dk-bwin dk-edit" style={{ ['--dk-bar' as string]: 'var(--dk-bar-3)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-3)' }}>
+        <div className="dk-bar"><span className="dk-bar-title">edit.png</span><span className="dk-apps-count">crop, rotate, color</span></div>
+        <div className="dk-edit-stage" style={{ filter: `brightness(${brightness}%) contrast(${contrast}%) hue-rotate(${hue}deg)` }}>
+          <Cropper
+            image={currentImage.src}
+            crop={crop}
+            zoom={zoom}
+            rotation={rotation}
+            aspect={cropAspect}
+            onCropChange={setCrop}
+            onZoomChange={setZoom}
+            onCropComplete={onCropComplete}
+            showGrid={true}
+            minZoom={0.1}
+            maxZoom={5}
+            restrictPosition={true}
+          />
+        </div>
+        <div className="dk-lrow dk-lrow-top"><span className="dk-lkey dk-edit-key">crop</span>
+          {EDIT_CROP_ASPECT_OPTIONS.map(opt => <button key={opt.label} type="button" className="dk-lchip" data-on={cropAspect === opt.value || undefined} aria-pressed={cropAspect === opt.value} onClick={() => setCropAspect(opt.value)}>{opt.label.toLowerCase()}</button>)}
+        </div>
+        {row('bright', brightness, 50, 150, '%', setBrightness)}
+        {row('contrast', contrast, 50, 150, '%', setContrast)}
+        {row('hue', hue, -180, 180, '°', setHue)}
+        {row('rotate', rotation, -180, 180, '°', setRotation)}
+        <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-jbtn" onClick={resetEditState}>reset</button></div>
+      </section>
+    );
+  }
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex-1 relative" style={{ filter: `brightness(${brightness}%) contrast(${contrast}%) hue-rotate(${hue}deg)` }}>

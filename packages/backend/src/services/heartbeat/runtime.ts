@@ -1,7 +1,7 @@
 /**
  * Interactive CLI runtime — the subscription-billed Claude lane.
  *
- * Bridges byte-light's `AgentRuntime` interface onto a warm interactive
+ * Bridges Virelle's `AgentRuntime` interface onto a warm interactive
  * Claude Code session kept alive by the heartbeat supervisor. A turn is:
  * append the message to the session's inbox, wait for the matching reply
  * line in its outbox, emit it as one text delta.
@@ -209,7 +209,7 @@ export function getHeartbeatRuntimeMode(): 'sdk' | 'cli' {
 
 /**
  * 12-hour wall-clock label in the configured timezone for the inbox `time`
- * field. Inlined `Intl.DateTimeFormat` — byte-light has no `services/time.ts`.
+ * field. Inlined `Intl.DateTimeFormat` — Virelle has no `services/time.ts`.
  */
 function localClock12(timezone: string): string {
   return new Intl.DateTimeFormat('en-US', {
@@ -679,7 +679,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
    * `io/images` directory. Returns the absolute paths so the inbox JSON can
    * list them and the warm session can `Read` each file.
    *
-   * byte-light's `NormalizedImage` carries `{base64, mimeType}` (no `data:`
+   * Virelle's `NormalizedImage` carries `{base64, mimeType}` (no `data:`
    * prefix); the upstream lane read pi-ai-shaped `b.source.data` /
    * `b.source.media_type`. The shape translation is the only delta.
    */
@@ -704,7 +704,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
    * Clamp one seed message to `cap` chars: keep the head (85%) and the tail
    * (10%) with a visible truncation marker between. Ported whole from the
    * upstream lane's `clampForInbox` (minus its file-block pre-pass, which has
-   * no byte-light equivalent) — the seed rides the same hook payload as the
+   * no Virelle equivalent) — the seed rides the same hook payload as the
    * live message, so one pasted log must not eat the whole budget.
    */
   private clampForSeed(content: string, cap: number): string {
@@ -715,7 +715,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
    * Build the re-prime seed from `input.messages`.
    *
    * The upstream lane took a `loadHistory` closure + `threadId` and queried
-   * the DB. byte-light passes the full history via `input.messages`, so we
+   * the DB. Virelle passes the full history via `input.messages`, so we
    * read from that directly — no DB closure, no thread-id round-trip.
    *
    * Budgeted (upstream numbers, ported whole): at most the newest
@@ -730,7 +730,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
 
     // Exclude the latest user message — it's the one we're about to deliver
     // via the inbox; including it twice would echo. The upstream `loadHistory`
-    // call returned only prior turns; byte-light's `input.messages` may
+    // call returned only prior turns; Virelle's `input.messages` may
     // include the in-flight user message at the tail.
     const history: NormalizedMessage[] = [...messages];
     while (history.length > 0 && history[history.length - 1].role === 'user') {
@@ -880,7 +880,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
   async *runTurn(input: AgentTurnInput): AsyncIterable<AgentRuntimeEvent> {
     this.aborted = false;
 
-    // Required first event by byte-light's runtime contract (types.ts).
+    // Required first event by Virelle's runtime contract (types.ts).
     yield { type: 'start', runtimeId: this.id, modelRef: input.modelRef };
 
     // H1 inert gate. Flag-off short-circuits BEFORE any supervisor call,
@@ -1096,7 +1096,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
     // dead on the reply timeout.
     if (modelRecycle) {
       // Slice 3 (thought semantics): runtime seams (recycle/timeout notes)
-      // are byte-light's own notices, not anyone's voice → kind 'system'.
+      // are Virelle's own notices, not anyone's voice → kind 'system'.
       const note = '[Recycling the warm session before delivering this message…]';
       yield { type: 'thinking_delta', text: note, kind: 'system' };
       const relaunched = await session.waitForRelaunch();
@@ -1469,7 +1469,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
     // its turn open (bounded by WORKING_MAX_MS below).
     const openTools = new Set<string>();
 
-    // Wire abort-signal to the internal flag so byte-light's plumbing
+    // Wire abort-signal to the internal flag so Virelle's plumbing
     // (AbortSignal) can cancel a turn the same as an explicit abort() call.
     const abortHandler = () => { this.aborted = true; };
     input.abortSignal?.addEventListener('abort', abortHandler);

@@ -39,6 +39,8 @@ interface SpeakerBubblesProps {
   colors: ThemeColors;
   textColorClass: string;
   isLightText: boolean;
+  /** The message's time, shown in the Desktop look's name strip of the first passage. */
+  time?: string;
   customEmojis?: CustomEmoji[];
 }
 
@@ -72,7 +74,7 @@ function SpeakerFace({ face, fallbackEmoji, name }: { face?: RosterFace; fallbac
   );
 }
 
-export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightText, customEmojis }: SpeakerBubblesProps) {
+export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightText, customEmojis, time }: SpeakerBubblesProps) {
   const faceFor = (speaker: string): RosterFace | undefined =>
     roster?.find((c) => c.slug === speaker || c.display_name.trim().toLowerCase() === speaker.trim().toLowerCase());
   return (
@@ -97,6 +99,7 @@ export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightTe
             data-speaker={faceFor(row.speaker)?.slug ?? row.speaker}
             data-appearance-bubble=""
             data-appearance-column=""
+            data-dk-slot={row.speaker === 'fallback' ? undefined : Math.max(0, roster?.findIndex((c) => c.slug === face?.slug) ?? 0) % 4}
             className={cn(
               'bytelight-message-bubble min-w-0 flex-1 border px-3.5 py-2.5 rounded-[var(--shape-bubble)]',
               'rounded-tl-none',
@@ -108,7 +111,8 @@ export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightTe
           <BubblePaintLayers />
           {row.speaker !== 'fallback' && (
             <div data-appearance-name="" className={cn('mb-0.5 text-[11px] font-bold tracking-wide opacity-80 select-none', textColorClass)}>
-              {speakerName}
+              <span className="dk-name-n">{speakerName}</span>
+              {time && i === 0 && <span className="dk-name-time">{time}</span>}
             </div>
           )}
           <div

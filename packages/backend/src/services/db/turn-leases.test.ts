@@ -78,7 +78,7 @@ test('the retry prompt says what happened, then her message as it was', () => {
   leaseTurn({ threadId: 't', userMessageId: 'm', prompt: 'what do you think?', hadImages: true }, T0);
   const [lease] = takeCutOffTurns(later(3));
   const text = cutOffPrompt(lease, 'the operator', later(3));
-  assert.match(text, /^\[byte-light restarted while you were answering the operator's message below \(sent 3 minutes ago\)/);
+  assert.match(text, /^\[Virelle restarted while you were answering the operator's message below \(sent 3 minutes ago\)/);
   assert.match(text, /don't repeat it/);
   assert.match(text, /pictures/);
   assert.ok(text.endsWith('\n\nwhat do you think?'));

@@ -8,6 +8,9 @@
 import React, { useEffect, useState } from 'react';
 import { Telescope, RefreshCw, Loader2 } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { motion } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 import { ThemeConfig } from '../lib/theme';
 import { themeInk } from '../lib/theme-ink';
 import { cn } from '../lib/utils';
@@ -28,7 +31,7 @@ interface FieldNote {
   createdAt: string;
 }
 
-// byte-light's /api/companions rows: id (the slug), display_name, and avatar
+// Virelle's /api/companions rows: id (the slug), display_name, and avatar
 // (an image URL). There is no per-companion colour, so the theme accent stands
 // in and themeInk still fits it to the page.
 interface Companion {
@@ -101,6 +104,49 @@ export function FieldNotesApp({ onClose, themeConfig, themeMode, embedded }: Fie
           <div className={cn('mt-0.5 text-sm leading-relaxed [overflow-wrap:anywhere]', colors.textMain)}>{note.text}</div>
         </div>
       </div>
+    );
+  }
+
+  const deskShell = React.useContext(DeskShellContext);
+  if (deskShell && !embedded) {
+    const days = byDay(notes);
+    return (
+      <motion.div
+        className="dk dk-quests dk-fieldnotes absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Field Notes" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">field_notes.exe</span>
+              <button type="button" className="dk-qbar-link" aria-label="Refresh" onClick={() => load()}>{loading ? 'looking…' : '↻ refresh'}</button>
+            </div>
+            <p className="dk-bline dk-lb-fine">What we found each morning, in plain words. {notes.length > 0 ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} over ${days.length} ${days.length === 1 ? 'day' : 'days'}.` : ''}</p>
+          </section>
+          {loading && notes.length === 0 ? <p className="dk-lnote">looking through the telescope…</p>
+            : notes.length === 0 ? (
+              <DeskWin title="nothing_yet.txt" tilt={0} className="dk-bpop"><p className="dk-bline">Nothing yet. Notes land here when one of us writes one.</p></DeskWin>
+            ) : days.map(([day, dayNotes], di) => (
+              <DeskWin key={day} title={`${deskSlug(formatDay(day)) || day}.log`} slot={(di % 5) + 1} tilt={di % 4 === 2 ? di : undefined} right={`${dayNotes.length} ${dayNotes.length === 1 ? 'note' : 'notes'}`}>
+                {dayNotes.map((note) => {
+                  const companion = companionOf(note.companion);
+                  const name = companion?.display_name || note.companion;
+                  return (
+                    <div key={note.id} className="dk-fn-row">
+                      <span className="dk-tree-face" aria-hidden>{companion?.avatar ? <img src={companion.avatar} alt="" /> : (name.trim().charAt(0) || '?').toUpperCase()}</span>
+                      <span className="dk-fn-text"><b>{name}</b>{note.text}</span>
+                    </div>
+                  );
+                })}
+              </DeskWin>
+            ))}
+        </div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
     );
   }
 

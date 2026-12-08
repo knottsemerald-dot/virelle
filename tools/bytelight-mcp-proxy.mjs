@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Copyright 2026 Byte-light contributors. Licensed under the Apache License 2.0.
-// A secret-free stdio doorway from owned foreign CLIs to byte-light's scoped
+// Copyright 2026 Virelle contributors. Licensed under the Apache License 2.0.
+// A secret-free stdio doorway from owned foreign CLIs to Virelle's scoped
 // HTTP MCP belt. The bearer and turn binding arrive only through inherited env.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';

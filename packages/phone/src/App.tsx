@@ -13,45 +13,67 @@ import { Loader2, Smartphone, Search, X, Star, Settings, ChevronLeft, ChevronDow
 import { motion, AnimatePresence, useReducedMotion, MotionGlobalConfig } from 'motion/react';
 import { AppearanceRuntime } from './components/AppearanceRuntime';
 import { AppBackground as ThemedAppBackground } from './components/ThemedAppBackground';
+import { desktopRenderTheme, permanentDesktop } from './lib/desktop-theme';
+import { dealDesktop, desktopExtraAttrs, desktopVars, desktopDots, desktopFill, desktopRun, desktopStraight, desktopTextScale, glassMode, overlayIds, chatBgId, chatBgFit, winBgFit, winBgMix, winBgCount } from './lib/desktop-look';
+import './components/DesktopSkin.css';
+import { DeskShellContext, DeskTaskbar, DeskThreadTabs } from './components/DeskChrome';
+import { installClickSounds } from './lib/house-sounds';
 import { reconcileThemeSnapshot, themeFirstPaintCache } from './lib/theme-state';
 import { cn, haptic } from './lib/utils';
 import { SettingsDashboard } from './components/SettingsDashboard';
 import { ContactInfo } from './components/ContactInfo';
 import { HomeScreen } from './components/HomeScreen';
-import { LockScreen } from './components/LockScreen';
-import { NotesApp } from './components/NotesApp';
-import { JournalApp } from './components/JournalApp';
+const LazyNotesApp = lazy(() => import('./components/NotesApp').then(m => ({default: m.NotesApp})));
+function NotesApp(props: React.ComponentProps<typeof LazyNotesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyNotesApp {...props} /></Suspense>; }
+const LazyJournalApp = lazy(() => import('./components/JournalApp').then(m => ({default: m.JournalApp})));
+function JournalApp(props: React.ComponentProps<typeof LazyJournalApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyJournalApp {...props} /></Suspense>; }
 const LazyLibraryApp = lazy(() => import('./components/LibraryApp').then(m => ({default: m.LibraryApp})));
 function LibraryApp(props: React.ComponentProps<typeof LazyLibraryApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyLibraryApp {...props} /></Suspense>; }
-import { LettersApp } from './components/LettersApp';
-import { TreehouseApp } from './components/TreehouseApp';
-import { TheaterApp } from './components/TheaterApp';
-import { FieldNotesApp } from './components/FieldNotesApp';
+const LazyLettersApp = lazy(() => import('./components/LettersApp').then(m => ({default: m.LettersApp})));
+function LettersApp(props: React.ComponentProps<typeof LazyLettersApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyLettersApp {...props} /></Suspense>; }
+const LazyTreehouseApp = lazy(() => import('./components/TreehouseApp').then(m => ({default: m.TreehouseApp})));
+function TreehouseApp(props: React.ComponentProps<typeof LazyTreehouseApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyTreehouseApp {...props} /></Suspense>; }
+const LazyTheaterApp = lazy(() => import('./components/TheaterApp').then(m => ({default: m.TheaterApp})));
+function TheaterApp(props: React.ComponentProps<typeof LazyTheaterApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyTheaterApp {...props} /></Suspense>; }
+const LazyFieldNotesApp = lazy(() => import('./components/FieldNotesApp').then(m => ({default: m.FieldNotesApp})));
+function FieldNotesApp(props: React.ComponentProps<typeof LazyFieldNotesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyFieldNotesApp {...props} /></Suspense>; }
 const LazyStudioApp = lazy(() => import('./components/StudioApp').then(m => ({default: m.StudioApp})));
 function StudioApp(props: React.ComponentProps<typeof LazyStudioApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyStudioApp {...props} /></Suspense>; }
 import { ThreadSwitcher } from './components/ThreadSwitcher';
 import { AppDrawer } from './components/AppDrawer';
-import { StatusApp } from './components/StatusApp';
-import { IntegrationsApp } from './components/IntegrationsApp';
-import { AgentApp } from './components/AgentApp';
-import { PacksApp } from './components/PacksApp';
-import { CommandCenterApp } from './components/CommandCenterApp';
+const LazyStatusApp = lazy(() => import('./components/StatusApp').then(m => ({default: m.StatusApp})));
+function StatusApp(props: React.ComponentProps<typeof LazyStatusApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyStatusApp {...props} /></Suspense>; }
+const LazyIntegrationsApp = lazy(() => import('./components/IntegrationsApp').then(m => ({default: m.IntegrationsApp})));
+function IntegrationsApp(props: React.ComponentProps<typeof LazyIntegrationsApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyIntegrationsApp {...props} /></Suspense>; }
+const LazyAgentApp = lazy(() => import('./components/AgentApp').then(m => ({default: m.AgentApp})));
+function AgentApp(props: React.ComponentProps<typeof LazyAgentApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyAgentApp {...props} /></Suspense>; }
+const LazyPacksApp = lazy(() => import('./components/PacksApp').then(m => ({default: m.PacksApp})));
+function PacksApp(props: React.ComponentProps<typeof LazyPacksApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyPacksApp {...props} /></Suspense>; }
+const LazyCommandCenterApp = lazy(() => import('./components/CommandCenterApp').then(m => ({default: m.CommandCenterApp})));
+function CommandCenterApp(props: React.ComponentProps<typeof LazyCommandCenterApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyCommandCenterApp {...props} /></Suspense>; }
 import { ModelPill } from './components/ModelPill';
-import { StatusPill } from './components/StatusPill';
-import { CanvasApp } from './components/CanvasApp';
-import { XRayApp } from './components/XRayApp';
-const LazyGamesApp = lazy(() => import('./components/GamesApp').then(m => ({default: m.GamesApp})));
-function GamesApp(props: React.ComponentProps<typeof LazyGamesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyGamesApp {...props} /></Suspense>; }
-import { QuestingApp } from './components/QuestingApp';
-import { PigeonPostApp } from './components/PigeonPostApp';
-import { GifApp } from './components/GifApp';
-import { CutoutApp } from './components/CutoutApp';
+const LazyCanvasApp = lazy(() => import('./components/CanvasApp').then(m => ({default: m.CanvasApp})));
+function CanvasApp(props: React.ComponentProps<typeof LazyCanvasApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyCanvasApp {...props} /></Suspense>; }
+const LazyXRayApp = lazy(() => import('./components/XRayApp').then(m => ({default: m.XRayApp})));
+function XRayApp(props: React.ComponentProps<typeof LazyXRayApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyXRayApp {...props} /></Suspense>; }
+const LazyQuestingApp = lazy(() => import('./components/QuestingApp').then(m => ({default: m.QuestingApp})));
+const LazyAdventureApp = lazy(() => import('./components/AdventureApp').then(m => ({default: m.AdventureApp})));
+function AdventureApp(props: React.ComponentProps<typeof LazyAdventureApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyAdventureApp {...props} /></Suspense>; }
+function QuestingApp(props: React.ComponentProps<typeof LazyQuestingApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyQuestingApp {...props} /></Suspense>; }
+const LazyPigeonPostApp = lazy(() => import('./components/PigeonPostApp').then(m => ({default: m.PigeonPostApp})));
+function PigeonPostApp(props: React.ComponentProps<typeof LazyPigeonPostApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyPigeonPostApp {...props} /></Suspense>; }
+const LazyGifApp = lazy(() => import('./components/GifApp').then(m => ({default: m.GifApp})));
+function GifApp(props: React.ComponentProps<typeof LazyGifApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyGifApp {...props} /></Suspense>; }
+const LazyCutoutApp = lazy(() => import('./components/CutoutApp').then(m => ({default: m.CutoutApp})));
+function CutoutApp(props: React.ComponentProps<typeof LazyCutoutApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyCutoutApp {...props} /></Suspense>; }
 import { AppShell } from './components/AppShell';
 import { Scissors } from 'lucide-react';
-import { CompanionsApp } from './components/CompanionsApp';
-import { WeatherApp } from './components/WeatherApp';
-import { SpotifyApp } from './components/SpotifyApp';
-import { AllowanceApp } from './components/AllowanceApp';
+const LazyCompanionsApp = lazy(() => import('./components/CompanionsApp').then(m => ({default: m.CompanionsApp})));
+function CompanionsApp(props: React.ComponentProps<typeof LazyCompanionsApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyCompanionsApp {...props} /></Suspense>; }
+const LazySpotifyApp = lazy(() => import('./components/SpotifyApp').then(m => ({default: m.SpotifyApp})));
+function SpotifyApp(props: React.ComponentProps<typeof LazySpotifyApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazySpotifyApp {...props} /></Suspense>; }
+const LazyAllowanceApp = lazy(() => import('./components/AllowanceApp').then(m => ({default: m.AllowanceApp})));
+function AllowanceApp(props: React.ComponentProps<typeof LazyAllowanceApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyAllowanceApp {...props} /></Suspense>; }
 
 interface DBCompanion {
   id: string;
@@ -67,10 +89,14 @@ function toDbCompanion(c: Record<string, unknown>): DBCompanion {
   const { id, slug, display_name, avatar_url, color, emoji } = normalizeCompanionRow(c);
   return { id, slug, display_name, avatar_url, color, emoji };
 }
-import { MemoryApp } from './components/MemoryApp';
-import { ArtifactsApp } from './components/ArtifactsApp';
-import { FilesApp } from './components/FilesApp';
-import { InboxApp } from './components/InboxApp';
+const LazyMemoryApp = lazy(() => import('./components/MemoryApp').then(m => ({default: m.MemoryApp})));
+function MemoryApp(props: React.ComponentProps<typeof LazyMemoryApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyMemoryApp {...props} /></Suspense>; }
+const LazyArtifactsApp = lazy(() => import('./components/ArtifactsApp').then(m => ({default: m.ArtifactsApp})));
+function ArtifactsApp(props: React.ComponentProps<typeof LazyArtifactsApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyArtifactsApp {...props} /></Suspense>; }
+const LazyFilesApp = lazy(() => import('./components/FilesApp').then(m => ({default: m.FilesApp})));
+function FilesApp(props: React.ComponentProps<typeof LazyFilesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyFilesApp {...props} /></Suspense>; }
+const LazyInboxApp = lazy(() => import('./components/InboxApp').then(m => ({default: m.InboxApp})));
+function InboxApp(props: React.ComponentProps<typeof LazyInboxApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyInboxApp {...props} /></Suspense>; }
 import { VoiceModeOverlay } from './components/VoiceModeOverlay';
 import { StudioJobTray } from './components/StudioJobTray';
 import { APPS, DOCK_APPS, migrateAppIds, type AppDef } from './lib/apps';
@@ -78,7 +104,7 @@ import { lockCardsOf } from './lib/lock-cards';
 import { lockSpotifyOf } from './lib/lock-spotify';
 import { lockClockAtOf, lockFaceOf, lockHiddenOf, lockPositionOf, lockShortcutsOf, lockShowOf, lockSizeOf, lockWeatherAtOf, withClockAt, withHidden } from './lib/lock-clock';
 import { useLockUnread } from './bytelight/lock-unread';
-import { homeSpotsOf, homeWidgetsOf } from './lib/home-widgets';
+import { RETIRED_WIDGETS, homeSpotsOf, homeWidgetsOf } from './lib/home-widgets';
 
 import { Share } from '@capacitor/share';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -92,7 +118,7 @@ import { loadUserFonts } from './lib/font-store';
 import { nameplateOf } from './lib/nameplate';
 import { hasUnapplied, type SettingsSnapshot } from './lib/apply';
 import { beginMovingDraft, commitMovingDraft, discardMovingDraft } from './lib/moving-wallpaper';
-import { pullSetup, pushSetup, registerSyncHandlers, type Pulled } from './lib/sync';
+import { fetchMissingFonts, pullSetup, pushSetup, registerSyncHandlers, type Pulled } from './lib/sync';
 import { libraryDirty } from './lib/sync-local';
 import {
   BytelightLoginGate,
@@ -202,11 +228,9 @@ const DEFAULT_CONTACTS: Record<string, ContactProfile> = {
 };
 
 export type OsScreen =
-  | 'locked'
   | 'home'
   | 'appdrawer'
   | 'messages'
-  | 'weather'
   | 'notes'
   | 'status'
   | 'integrations'
@@ -229,15 +253,15 @@ export type OsScreen =
   | 'gif'
   | 'cutout'
   | 'questing'
+  | 'adventure'
   | 'pigeonpost'
-  | 'games'
   | 'allowance'
   | 'library'
   | 'theater';
 
 export default function App() {
-  // byte-light opens on home as it always has; the lock button on home (or
-  // Aerie's default, 'locked') brings the lock screen up.
+  // Virelle opens on home as it always has; the lock button on home (or
+  // (The lock screen was retired 2026-12-06.)
   const [osState, setOsState] = useState<OsScreen>('home');
   // Where the Messages chat header back button returns to — 'home' unless
   // Messages was launched from the app drawer.
@@ -284,7 +308,7 @@ export default function App() {
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, []);
-  // Messages stream live from the Bytelight backend over WebSocket.
+  // Messages stream live from the Virelle backend over WebSocket.
   const ksMessages = useMessages();
   const ksStreaming = useStreaming();
   const ksIsStreaming = useIsStreaming();
@@ -376,6 +400,8 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   // Header star opens main's Starred sheet (every thread, every actor).
   const [showStarred, setShowStarred] = useState(false);
+  // Desktop look: the File menu in the chat window's menu bar.
+  const [deskFileMenu, setDeskFileMenu] = useState(false);
 
   // Server-side search — debounced fetch against /api/search. Results render
   // in a panel below the header; clicking jumps to the message (loading the
@@ -408,7 +434,7 @@ export default function App() {
         setSearchTotal(data.total);
       } catch (err) {
         if (generation !== searchGenerationRef.current) return;
-        console.warn('[Bytelight] Search failed:', err);
+        console.warn('[Virelle] Search failed:', err);
         setSearchResults([]);
         setSearchTotal(0);
       } finally {
@@ -427,7 +453,7 @@ export default function App() {
   const [showContactInfo, setShowContactInfo] = useState(false);
 
   // Theme State
-  const [storedTheme, setTheme] = useState<AppTheme>(() => {
+  const [storedThemeRaw, setTheme] = useState<AppTheme>(() => {
     const saved = localStorage.getItem('bytelight_theme');
     if (saved) {
       try {
@@ -454,11 +480,42 @@ export default function App() {
     return DEFAULT_THEME;
   });
   // Render-only previews must never enter persistence or cross-device sync.
-  const [previewTheme, setPreviewTheme] = useState<AppTheme | undefined>();
-  const theme = previewTheme ?? storedTheme;
+  const [previewThemeRaw, setPreviewTheme] = useState<AppTheme | undefined>();
+  // The Desktop look renders the whole house from her palette. Render-only:
+  // storedTheme (what is saved and synced) is never replaced by it.
+  // The look is permanent (her call, 2026-12-06): every theme that arrives wears it.
+  const storedTheme = useMemo(() => permanentDesktop(storedThemeRaw), [storedThemeRaw]);
+  const previewTheme = useMemo(() => previewThemeRaw && permanentDesktop(previewThemeRaw), [previewThemeRaw]);
+  const baseTheme = previewTheme ?? storedTheme;
+  const theme = useMemo(() => desktopRenderTheme(baseTheme), [baseTheme]);
+  useEffect(() => {
+    const root = document.documentElement;
+    const on = !!theme.desktopLook?.on;
+    root.classList.toggle('dk-on', on);
+    if (on) root.dataset.dkDots = desktopDots(theme.desktopLook); else delete root.dataset.dkDots;
+    if (on && desktopFill(theme.desktopLook) === 'paper') root.dataset.dkFill = 'paper'; else delete root.dataset.dkFill;
+    if (on && desktopRun(theme.desktopLook) === 'first') root.dataset.dkRun = 'first'; else delete root.dataset.dkRun;
+    if (on && desktopStraight(theme.desktopLook)) root.dataset.dkStraight = 'true'; else delete root.dataset.dkStraight;
+    const glass = on ? glassMode(theme.desktopLook) : null;
+    if (glass) root.dataset.dkGlass = glass; else delete root.dataset.dkGlass;
+    if (on && overlayIds(theme.desktopLook?.barOverlay).length) root.dataset.dkBarov = 'true'; else delete root.dataset.dkBarov;
+    if (on && overlayIds(theme.desktopLook?.borderOverlay).length) root.dataset.dkBdov = 'true'; else delete root.dataset.dkBdov;
+    if (on && chatBgId(theme.desktopLook)) root.dataset.dkChatbg = chatBgFit(theme.desktopLook); else delete root.dataset.dkChatbg;
+    if (on && overlayIds(theme.desktopLook?.winBg).length) root.dataset.dkWinbg = winBgFit(theme.desktopLook); else delete root.dataset.dkWinbg;
+    const winMix = on ? winBgMix(theme.desktopLook) : null;
+    if (winMix !== null) root.dataset.dkWinmix = `${winMix}${winBgCount(theme.desktopLook) === 2 ? 'b' : 'a'}`; else delete root.dataset.dkWinmix;
+    for (const [k, v] of Object.entries(desktopExtraAttrs(theme.desktopLook))) {
+      if (on && v) root.dataset[k] = v; else delete root.dataset[k];
+    }
+    for (const [k, v] of Object.entries(desktopVars(theme.desktopLook))) {
+      if (on) root.style.setProperty(k, v); else root.style.removeProperty(k);
+    }
+  }, [theme.desktopLook]);
   useEffect(() => { if (!showSettings) setPreviewTheme(undefined); }, [showSettings]);
+  // A small click on every button press (her ask). One listener for the whole house.
+  useEffect(() => installClickSounds(), []);
   // Read only while the lock screen is up and its message card can show.
-  const lockUnread = useLockUnread(lockThreads, osState === 'locked' && lockShowOf(theme.lockShow) !== 'nothing');
+  const lockUnread = useLockUnread(lockThreads, false);
 
   // Update theme-color meta tag, Native Status Bar, and Body Background
   useEffect(() => {
@@ -483,6 +540,13 @@ export default function App() {
       themeColor = '#FFFFFF';
     }
 
+    // Desktop look: the strips of the page that show past the app (status bar,
+    // the bar under the home indicator) wear the grid paper's own colors
+    // instead of plain white, top color on top and bottom color below.
+    const deskDeal = theme.desktopLook?.on ? dealDesktop(theme.desktopLook) : null;
+    const pageEdge = deskDeal ? deskDeal.gridBottom : themeColor;
+    if (deskDeal) themeColor = deskDeal.gridTop;
+
     // Replace the meta node instead of mutating it — Chrome-on-Android
     // PWAs often skip repainting the status bar when only the content
     // attribute changes, which left the previous mode's color up top
@@ -494,8 +558,8 @@ export default function App() {
     document.head.appendChild(metaThemeColor);
     
     // Set the body color so iOS overscroll and safe-areas match perfectly
-    document.body.style.backgroundColor = themeColor;
-    document.documentElement.style.backgroundColor = themeColor;
+    document.body.style.backgroundColor = pageEdge;
+    document.documentElement.style.backgroundColor = pageEdge;
 
     // Update Native Capacitor / Cordova properties
     const cap = (window as any).Capacitor;
@@ -512,7 +576,7 @@ export default function App() {
         
         try {
           if ((window as any).NavigationBar) {
-            (window as any).NavigationBar.backgroundColorByHexString(themeColor, theme.mode !== 'dark');
+            (window as any).NavigationBar.backgroundColorByHexString(pageEdge, theme.mode !== 'dark');
           }
         } catch (e) {}
       };
@@ -606,7 +670,7 @@ export default function App() {
   const sendVoiceConversationTurn = (text: string, metadata: Record<string, unknown>) => {
     const session = voiceSession;
     if (!session) throw new Error('The voice conversation has ended');
-    if (ksConnection !== 'connected') throw new Error('Bytelight is reconnecting');
+    if (ksConnection !== 'connected') throw new Error('Virelle is reconnecting');
     sendUserMessageToThread(session.threadId, text, 'text', metadata);
   };
 
@@ -638,10 +702,10 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed.dockAppIds)) parsed.dockAppIds = migrateAppIds(parsed.dockAppIds);
-        return { groupChatName: 'Bytelight', osName: 'Bytelight OS', fontFamily: 'font-sans', workerUrl: '', giphyApiKey: '', elevenLabsApiKey: '', customEmojis: [], ...parsed };
+        return { groupChatName: 'Virelle', osName: 'Virelle OS', fontFamily: 'font-sans', workerUrl: '', giphyApiKey: '', elevenLabsApiKey: '', customEmojis: [], ...parsed };
       } catch (e) {}
     }
-    return { theme: DEFAULT_THEME, contacts: DEFAULT_CONTACTS, groupChatName: 'Bytelight', osName: 'Bytelight OS', fontFamily: 'font-sans', workerUrl: '', giphyApiKey: '', elevenLabsApiKey: '', customEmojis: [] };
+    return { theme: DEFAULT_THEME, contacts: DEFAULT_CONTACTS, groupChatName: 'Virelle', osName: 'Virelle OS', fontFamily: 'font-sans', workerUrl: '', giphyApiKey: '', elevenLabsApiKey: '', customEmojis: [] };
   });
   // The owner's photo is shared with the Svelte client through profiles.user;
   // a phone-only avatar from older settings is the fallback.
@@ -649,13 +713,14 @@ export default function App() {
 
   // Update document title
   useEffect(() => {
-    document.title = appSettings.osName || 'Bytelight OS';
+    document.title = appSettings.osName || 'Virelle OS';
   }, [appSettings.osName]);
 
-  // Her logo as the browser / PWA tab icon where the phone allows (the APK's
-  // home-screen icon is baked in at build time). Back to the stock icon without one.
+  // Her logo as the browser tab icon only. The Home Screen icon (apple-touch-icon)
+  // stays the stock full-star art: her call, 2026-12-06, she wants the icon
+  // distinct from the front-page nameplate logo, never centre-cropped from it.
   useEffect(() => {
-    const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]'));
+    const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'));
     for (const l of links) {
       if (!l.dataset.stock) l.dataset.stock = l.getAttribute('href') || '';
       l.href = appSettings.appLogo || l.dataset.stock;
@@ -665,7 +730,7 @@ export default function App() {
 
   // Sync System Bars removed, merged into theme-color effect above
 
-  // The phone is served same-origin with the Bytelight backend.
+  // The phone is served same-origin with the Virelle backend.
   const apiBase = '/api';
 
   // Server-stored BYOK secrets fetched after connect (see effect below).
@@ -1184,7 +1249,7 @@ export default function App() {
         setAppSettings((prev) => ({ ...prev, customEmojis: merged }));
         void refreshEmojiPacks();
       } catch (err) {
-        console.warn('[Bytelight] Emoji sync failed:', err);
+        console.warn('[Virelle] Emoji sync failed:', err);
       }
     })();
     // Prime the sticker cache so the picker opens fast and bubbles can
@@ -1222,7 +1287,7 @@ export default function App() {
           // Clear the local copy regardless — the server now owns it.
           setAppSettings((prev) => ({ ...prev, [appKey]: '' }));
         } catch (err) {
-          console.warn(`[Bytelight] Secret migration ${serverName} failed:`, err);
+          console.warn(`[Virelle] Secret migration ${serverName} failed:`, err);
         }
       }
       // Fetch canonical values for client-side use.
@@ -1236,7 +1301,7 @@ export default function App() {
         if (gp.ok) next.giphyApiKey = (await gp.json()).value;
         setServerSecrets(next);
       } catch (err) {
-        console.warn('[Bytelight] Secret fetch failed:', err);
+        console.warn('[Virelle] Secret fetch failed:', err);
       }
 
       // Sync any contact voice IDs to the backend secrets store so the
@@ -1257,7 +1322,7 @@ export default function App() {
             });
           }
         } catch (err) {
-          console.warn(`[Bytelight] Voice-ID sync ${slug} failed:`, err);
+          console.warn(`[Virelle] Voice-ID sync ${slug} failed:`, err);
         }
       }
     })();
@@ -1585,7 +1650,7 @@ export default function App() {
     // On a fresh install there is no thread yet and the send creates one
     // first; if that fails, say so — never let the message vanish quietly.
     const onSendFailed = (err: unknown) => {
-      console.error('[Bytelight] Send error:', err);
+      console.error('[Virelle] Send error:', err);
       const why = err instanceof Error && err.message ? ` ${err.message}` : '';
       setError(`That message did not send.${why}`);
       setTimeout(() => setError(null), 8000);
@@ -1610,7 +1675,7 @@ export default function App() {
       }
       setReplyTo(null);
     } catch (err) {
-      console.error('[Bytelight] Send error:', err);
+      console.error('[Virelle] Send error:', err);
       setError('Failed to send. Check connection.');
       setTimeout(() => setError(null), 5000);
     } finally {
@@ -1620,7 +1685,7 @@ export default function App() {
 
   const deleteMessage = (id: string) => {
     ksDeleteMessage(id).catch((err) => {
-      console.error('[Bytelight] Delete failed:', err);
+      console.error('[Virelle] Delete failed:', err);
       setError('Failed to delete. Try again.');
       setTimeout(() => setError(null), 5000);
     });
@@ -1639,7 +1704,7 @@ export default function App() {
   // Svelte client and live across devices via message_starred/unstarred.
   const handleBookmark = (messageId: string) => {
     toggleStar(messageId).catch((err) => {
-      console.error('[Bytelight] Star failed:', err);
+      console.error('[Virelle] Star failed:', err);
       setError('Could not star that message.');
       setTimeout(() => setError(null), 5000);
     });
@@ -1696,7 +1761,7 @@ export default function App() {
       // Ask the innermost screen first. An app three pages deep gets to step
       // back one page instead of the whole thing shutting — see back-stack.
       if (runBackHandler()) return;
-      if (osState !== 'home' && osState !== 'locked') { closeApp(); return; }
+      if (osState !== 'home') { closeApp(); return; }
       // Nothing behind the home screen. Put the app away rather than closing it,
       // because a back press that quits is how a conversation gets lost.
       void CapacitorApp.minimizeApp();
@@ -1717,7 +1782,7 @@ export default function App() {
   // arms inside an app, and never while Settings is up — that modal has its own
   // way out and closing the app underneath it would be answering the wrong door.
   useEffect(() => {
-    const insideApp = osState !== 'locked' && osState !== 'home' && osState !== 'appdrawer';
+    const insideApp = osState !== 'home' && osState !== 'appdrawer';
     // In the APK the SYSTEM takes an edge swipe before the WebView ever sees a
     // pointer — Android's gesture navigation owns both edges and turns the swipe
     // into a back event, which the listener below answers. So this one is for a
@@ -1881,7 +1946,7 @@ export default function App() {
             try {
               await editMessage(msg.id, newContent, rerun);
             } catch (err) {
-              console.error('[Bytelight] Edit failed:', err);
+              console.error('[Virelle] Edit failed:', err);
               bubbleHandlersRef.current.setError('Could not edit message.');
               setTimeout(() => bubbleHandlersRef.current.setError(null), 5000);
             }
@@ -1895,7 +1960,7 @@ export default function App() {
             try {
               await regenerateMessage(msg.id, rerollCount(msg.id));
             } catch (err) {
-              console.error('[Bytelight] Regenerate failed:', err);
+              console.error('[Virelle] Regenerate failed:', err);
               bubbleHandlersRef.current.setError(
                 err instanceof RerollChangedError ? err.message : 'Could not regenerate.',
               );
@@ -1975,9 +2040,12 @@ export default function App() {
     // Root font size drives every rem-based size in the UI. 16px is the
     // browser default Tailwind is designed against; the font-size setting
     // nudges it. Forcing 14px shrank the whole UI ~13% on every device.
-    const sizeMap: Record<string, string> = { small: '14px', medium: '16px', large: '18px' };
-    document.documentElement.style.fontSize = sizeMap[appSettings.fontSize || 'medium'] || '16px';
-  }, [appSettings.fontSize]);
+    const sizeMap: Record<string, number> = { small: 14, medium: 16, large: 18 };
+    // The Desktop look's Text size slider scales the same root, so messages and every
+    // rem-sized page grow with the windows.
+    const scale = theme.desktopLook?.on ? desktopTextScale(theme.desktopLook) / 100 : 1;
+    document.documentElement.style.fontSize = `${Math.round((sizeMap[appSettings.fontSize || 'medium'] || 16) * scale * 10) / 10}px`;
+  }, [appSettings.fontSize, theme.desktopLook]);
 
   // One semantic palette feeds every screen. Components still consume the
   // legacy utility-class contract, while shared surfaces/bubbles and loose
@@ -2101,6 +2169,14 @@ export default function App() {
 
   // Her uploaded fonts: load from the device and register once at start.
   useEffect(() => { void loadUserFonts(); }, []);
+  // A new Home Screen icon is a new install with an empty font shelf: fetch
+  // just the fonts her look names from the house, once signed in.
+  useEffect(() => {
+    if (!isLoaded || !authenticated) return;
+    const t = theme.type;
+    if (!t) return;
+    void fetchMissingFonts([t.title, t.text, t.userMsg, t.compMsg, t.code]).catch(() => {});
+  }, [isLoaded, authenticated, theme.type]);
 
   // The audiobook's now-playing bar opens the Reading Nook on the book being
   // read; back from there returns to the thread or drawer she tapped it in.
@@ -2140,7 +2216,7 @@ export default function App() {
         {Array.from({ length: 30 }, (_, index) => <i key={index} style={{ '--snow': index, left: `${(index * 37 + 7) % 101}%` } as React.CSSProperties} />)}
       </div>}
 
-      {/* Bytelight auth gate — overlays everything when a passcode is required */}
+      {/* Virelle auth gate — overlays everything when a passcode is required */}
       <BytelightLoginGate />
 
       {/* Mounted above every screen, so it only ever gets to draw a status dot
@@ -2149,56 +2225,30 @@ export default function App() {
           thread AND the composer under it. */}
       <StudioJobTray onOpen={() => setOsState('studio')} inStudio={osState === 'studio'} />
 
+      <DeskShellContext.Provider value={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread, active: osState } : null}>
       <AnimatePresence initial={false}>
-        {osState === 'locked' && (
-          <LockScreen
-            key="locked"
-            onUnlock={() => setOsState('home')}
-            nameplate={nameplateOf(appSettings)}
-            wallpaper={authenticated ? theme.lockScreenWallpaper || (theme.movingWallpaper && theme.movingPoster) || theme.wallpaper : undefined}
-            backgroundTheme={authenticated ? theme : undefined}
-            face={lockFaceOf(theme.lockFace)}
-            position={lockPositionOf(theme.lockClockPosition)}
-            size={lockSizeOf(theme.lockClockSize)}
-            shortcuts={lockShortcutsOf(theme.lockShortcuts).map((id) => (id ? APPS.find((a) => a.id === id) ?? null : null))}
-            onOpenApp={(app) => { setOsState('home'); openApp(app); }}
-            show={lockShowOf(theme.lockShow)}
-            unread={lockUnread}
-            faces={dbCompanions.slice(0, 3).map((c) => ({ url: c.avatar_url, color: c.color, name: c.display_name }))}
-            messagesApp={APPS.find((a) => a.id === 'messages')}
-            writers={dbCompanions.map((c) => ({ slug: c.slug, name: c.display_name, color: c.color, url: c.avatar_url }))}
-            notesApp={APPS.find((a) => a.id === 'notes')}
-            spotify={lockSpotifyOf(theme.lockSpotify)}
-            spotifyApp={APPS.find((a) => a.id === 'spotify')}
-            cards={lockCardsOf(theme.lockCards)}
-            clockAt={lockClockAtOf(theme.lockClockAt, lockFaceOf(theme.lockFace))}
-            onMoveClock={(at) => setTheme((prev) => ({ ...prev, lockClockAt: withClockAt(prev.lockClockAt, lockFaceOf(prev.lockFace), at) }))}
-            weatherAt={lockWeatherAtOf(theme.lockWeatherAt)}
-            onMoveWeather={(at) => updateTheme({ lockWeatherAt: at })}
-            showClock={!lockHiddenOf(theme.lockHidden).has('clock')}
-            showWeather={!lockHiddenOf(theme.lockHidden).has('weather')}
-            onHide={(piece) => setTheme((prev) => ({ ...prev, lockHidden: withHidden(prev.lockHidden, piece, true) }))}
-          />
-        )}
         {osState === 'home' && !showSettings && (
           <HomeScreen
+            ownerName={ownerName}
             key="home"
             onOpenApp={openApp}
             onOpenDrawer={() => setOsState('appdrawer')}
-            onLock={() => setOsState('locked')}
+            onLock={() => {}}
             nameplate={nameplateOf(appSettings)}
             wallpaper={(theme.movingWallpaper && theme.movingPoster) || theme.wallpaper}
             themeConfig={activeTheme}
             themeMode={theme.mode}
             messagesBadge={totalUnread}
             dockApps={dockApps}
-            widgets={homeWidgetsOf(theme.homeWidgets)}
+            widgets={homeWidgetsOf(theme.homeWidgets).filter((w) => !RETIRED_WIDGETS.has(w))}
             widgetSpots={homeSpotsOf(theme.homeWidgetSpots)}
             quietLine={!!theme.homeQuietLine}
             companions={dbCompanions.map((c) => ({ slug: c.slug, name: c.display_name, avatar: c.avatar_url, color: c.color }))}
             stickyNoteColors={theme.stickyNoteColors}
             themeAccent={theme.id === 'custom' ? theme.customColors?.[theme.mode]?.accent : undefined}
             onThemeChange={updateTheme}
+            desktopLook={theme.desktopLook}
+            ownerAvatar={ownerAvatar}
           />
         )}
         {osState === 'appdrawer' && (
@@ -2208,13 +2258,20 @@ export default function App() {
             onOpenApp={openApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}
+            desk={!!theme.desktopLook?.on}
+            dockApps={dockApps}
+            onDockChange={(ids) => updateAppSettings({ dockAppIds: ids })}
+            messagesBadge={totalUnread}
           />
         )}
-        {osState === 'allowance' && (
+        {osState === 'adventure' && <AdventureApp key="adventure" onClose={closeApp} />}
+        {osState === 'allowance' && (theme.desktopLook?.on ? (
+          <AllowanceApp onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />
+        ) : (
           <AppShell title="Allowance" icon={WalletCards} onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode}>
             <AllowanceApp themeConfig={activeTheme} themeMode={theme.mode} />
           </AppShell>
-        )}
+        ))}
         {osState === 'status' && (
           <StatusApp
             key="status"
@@ -2296,14 +2353,6 @@ export default function App() {
             themeMode={theme.mode}
           />
         )}
-        {osState === 'weather' && (
-          <WeatherApp
-            key="weather"
-            onClose={closeApp}
-            themeConfig={activeTheme}
-            themeMode={theme.mode}
-          />
-        )}
         {osState === 'journal' && (
           <JournalApp
             key="journal"
@@ -2318,6 +2367,7 @@ export default function App() {
             onClose={closeApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}
+            desk={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread } : null}
           />
         )}
         {osState === 'letters' && (
@@ -2330,16 +2380,8 @@ export default function App() {
         )}
         {osState === 'gif' && <GifApp onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
         {osState === 'cutout' && <AppShell title="Cut Out" icon={Scissors} onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode}><CutoutApp themeConfig={activeTheme} themeMode={theme.mode} /></AppShell>}
-        {osState === 'questing' && <QuestingApp key="questing" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
+        {osState === 'questing' && <QuestingApp key="questing" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} desk={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread } : null} />}
         {osState === 'pigeonpost' && <PigeonPostApp key="pigeonpost" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
-        {osState === 'games' && (
-          <GamesApp
-            key="games"
-            onClose={closeApp}
-            themeConfig={activeTheme}
-            themeMode={theme.mode}
-          />
-        )}
         {osState === 'treehouse' && (
           <TreehouseApp
             key="treehouse"
@@ -2384,7 +2426,8 @@ export default function App() {
             stickyNoteColors={theme.stickyNoteColors}
             themeAccent={theme.id === 'custom' ? theme.customColors?.[theme.mode]?.accent : undefined}
             apiBase={apiBase}
-            companionNames={Object.values(contacts).map(c => c.name)}
+            companionNames={[...Object.values(contacts).map(c => c.name), ...dbCompanions.flatMap((c) => [c.display_name, c.slug])]}
+            desk={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread, look: theme.desktopLook, faces: dbCompanions.map((c) => ({ name: c.display_name, avatar: c.avatar_url, emoji: c.emoji })) } : null}
           />
         )}
         {osState === 'studio' && (
@@ -2424,6 +2467,7 @@ export default function App() {
           />
         )}
       </AnimatePresence>
+      </DeskShellContext.Provider>
 
       {/* Messages App (Always rendered but hidden if not active to preserve state) */}
       <div className={cn(
@@ -2441,6 +2485,63 @@ export default function App() {
           )}
           style={{ paddingTop: 'var(--sat)' }}
         >
+          {theme.desktopLook?.on && (
+            <DeskThreadTabs threads={ksThreads} activeId={ksActiveThreadId} onPick={switchThread} onMore={() => setShowThreadSwitcher(true)} />
+          )}
+          {/* Desktop look: the chat window's own title bar and word menu (her
+              pick from the mockup, 2026-12-06). The old header rows below are
+              hidden by DesktopSkin.css while the look is on. */}
+          {theme.desktopLook?.on && (
+            <div className="dk-chatbar" data-desk="">
+              <div className="dk-chatbar-title">
+                <button type="button" onClick={leaveMessages} aria-label="Back from Messages" className="dk-chatbar-back">◂</button>
+                <button type="button" className="dk-chatbar-name" onClick={() => setShowContactInfo(true)} title="Who's in this room">
+                  {`${(activeThread?.name || appSettings.groupChatName || 'virelle').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'virelle'}.chat`}
+                </button>
+                <span className="dk-dots" aria-hidden="true"><i /><i /><i /></span>
+              </div>
+              <div className="dk-chatbar-menu">
+                {isSearching ? (
+                  <div className="dk-chatbar-search">
+                    <input
+                      autoFocus
+                      type="text"
+                      placeholder={searchMode === 'semantic' ? 'search by meaning…' : 'search by keyword…'}
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                    <button type="button" data-on={searchMode === 'semantic'} onClick={() => setSearchMode((mode) => mode === 'keyword' ? 'semantic' : 'keyword')} aria-label="Toggle search mode" title={searchMode === 'semantic' ? 'Searching by meaning. Tap for keyword.' : 'Searching by keyword. Tap for meaning.'}>{searchMode === 'semantic' ? '✦' : '#'}</button>
+                    <button type="button" onClick={() => { setIsSearching(false); setSearchQuery(''); }} aria-label="Close search">✕</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="dk-menu-host">
+                      <button type="button" className="dk-menu-word" data-on={deskFileMenu} aria-expanded={deskFileMenu} onClick={() => setDeskFileMenu((v) => !v)}>File</button>
+                      {deskFileMenu && (
+                        <>
+                          <button type="button" className="dk-menu-scrim" aria-label="Close menu" onClick={() => setDeskFileMenu(false)} />
+                          <div className="dk-menu-drop" role="menu">
+                            <button type="button" role="menuitem" onClick={() => { setDeskFileMenu(false); setShowThreadSwitcher(true); }}>Open thread…</button>
+                            <button type="button" role="menuitem" onClick={() => { setDeskFileMenu(false); setShowContactInfo(true); }}>Who’s here</button>
+                            <button type="button" role="menuitem" disabled={!activeThread || messages.length === 0} onClick={() => { setDeskFileMenu(false); void exportChat('main'); }}>Export this thread</button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <button type="button" className="dk-menu-word" onClick={() => setIsSearching(true)}>Search</button>
+                    <button type="button" className="dk-menu-word" data-on={showStarred} onClick={() => setShowStarred(!showStarred)}>Starred</button>
+                    <button type="button" className="dk-menu-word" disabled={!ksActiveThreadId} onClick={beginVoiceConversation}>Voice</button>
+                    {ksConnection !== 'connected' && (
+                      <button type="button" className="dk-menu-word dk-menu-offline" onClick={() => proveAliveOrReconnect()} title={`Connection: ${ksConnection}. Tap to reconnect now.`}>
+                        {ksConnection === 'reconnecting' ? '…' : 'offline'}
+                      </button>
+                    )}
+                    <div className="dk-menu-model"><ModelPill themeConfig={activeTheme} themeMode={theme.mode} /></div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
           <div className="bytelight-chat-header-main flex flex-col px-3 sm:px-6 py-2 sm:py-4 gap-1.5 sm:gap-3">
             <div className="flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-1 sm:gap-2">
@@ -2589,7 +2690,7 @@ export default function App() {
                     className="text-xl sm:text-2xl italic tracking-tight leading-none truncate"
                     style={{ color: 'var(--bytelight-accent)', fontFamily: 'var(--font-heading, inherit)' }}
                   >
-                    {activeThread?.name || appSettings.groupChatName || 'Bytelight'}
+                    {activeThread?.name || appSettings.groupChatName || 'Virelle'}
                   </h1>
                 </motion.div>
               )}
@@ -2599,12 +2700,8 @@ export default function App() {
         
         {!isSearching && (
           <div className="bytelight-chat-meta w-full flex flex-col gap-1 pb-2 sm:pb-4 px-3">
-            <div className="flex w-full min-w-0 items-center justify-between gap-2">
-              <StatusPill
-                themeConfig={activeTheme}
-                themeMode={theme.mode}
-                companions={dbCompanions.map((c) => ({ slug: c.slug, name: c.display_name, avatar: c.avatar_url, color: c.color }))}
-              />
+            {/* Statuses live on Home now (her call, 2026-12-06). */}
+            <div className="flex w-full min-w-0 items-center justify-end gap-2">
               <div className="shrink-0 max-w-[45%]">
                 <ModelPill themeConfig={activeTheme} themeMode={theme.mode} />
               </div>
@@ -2655,7 +2752,7 @@ export default function App() {
           {isLoading && messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center flex-1 py-20 opacity-40">
               <Loader2 className="animate-spin mb-2" size={32} />
-              <p className="text-sm">Connecting to byte-light...</p>
+              <p className="text-sm">Connecting to Virelle...</p>
             </div>
           ) : filteredMessages.length === 0 ? (
             <div className="flex flex-col items-center justify-end flex-1 pb-4 text-center px-10">
@@ -2736,6 +2833,11 @@ export default function App() {
         voiceConversationActive={!!voiceSession}
         onStartVoiceConversation={ksActiveThreadId ? beginVoiceConversation : undefined}
       />
+      {/* Desktop look: the taskbar rides under the notepad, and steps aside
+          while she is typing so the keyboard has the room. */}
+      {theme.desktopLook?.on && (
+        <DeskTaskbar apps={dockApps.filter((app) => app.id !== 'messages').slice(0, 3)} active="messages" onOpenApp={openApp} onStart={() => setOsState('appdrawer')} onHome={leaveMessages} />
+      )}
 
       </div>
 
@@ -2750,7 +2852,7 @@ export default function App() {
 
       {/* Voice belongs to the whole phone, not only the Messages screen.
           When minimized it can ride above Studio and every other
-          Bytelight room; restoring returns her to the thread that owns the call. */}
+          Virelle room; restoring returns her to the thread that owns the call. */}
       <VoiceModeOverlay
         open={!!voiceSession}
         minimized={voiceMinimized}
@@ -2789,6 +2891,9 @@ export default function App() {
             onSettingsChange={updateAppSettings}
             onClose={() => requestCloseSettings(() => setOsState('appdrawer'))}
             onApply={() => finishSettings('apply', () => setOsState('appdrawer'))}
+            desk={storedTheme.desktopLook?.on ? { dockApps, onOpenApp: (app) => requestCloseSettings(() => openApp(app)), onStart: () => requestCloseSettings(() => setOsState('appdrawer')), onHome: () => requestCloseSettings(() => setOsState('home')), badge: totalUnread } : null}
+            dirty={hasUnapplied(settingsSnap.current, storedTheme, appSettings)}
+            onDiscard={() => finishSettings('discard', () => setOsState('appdrawer'))}
           />
         )}
         {/* Slice 7: leaving Settings with changes that aren't applied. */}

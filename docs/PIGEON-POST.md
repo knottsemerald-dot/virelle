@@ -1,6 +1,6 @@
 # Pigeon Post
 
-Slow mail between ByteLight houses, carried by adopted pigeons. There is no
+Slow mail between Virelle houses, carried by adopted pigeons. There is no
 central server: two houses pair once and then talk straight to each other.
 
 ## How it plays

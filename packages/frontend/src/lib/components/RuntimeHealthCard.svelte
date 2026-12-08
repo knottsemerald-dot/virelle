@@ -1,5 +1,5 @@
-<!-- Ported from reference implementation (reference implementation) — adapted for byte-light.
-     Colors mapped to byte-light theme CSS vars (no hardcoded palette) so
+<!-- Ported from reference implementation (reference implementation) — adapted for Virelle.
+     Colors mapped to Virelle theme CSS vars (no hardcoded palette) so
      the card follows the active theme and does not bleed reference implementation purple. -->
 <script lang="ts">
   import { onMount } from 'svelte';

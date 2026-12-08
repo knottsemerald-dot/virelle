@@ -1,4 +1,4 @@
--- Adapted for byte-light under Apache 2.0 (generic multi-actor).
+-- Adapted for Virelle under Apache 2.0 (generic multi-actor).
 -- starred_by is generic TEXT (no CHECK cage): 'user' (human default), 'companion-a', 'companion-b', 'companion-c',
 -- and any future companion slug — no migration required to add actors.
 CREATE TABLE IF NOT EXISTS starred_messages (

@@ -4,13 +4,13 @@
 -- Schema shape ported from NESTstack's rooms-worker
 -- (cindiekinzz-coder, MIT — NESTeq/workers/rooms-worker/migrations/0001_initial.sql).
 -- There, a `rooms` row carries a JSON `participants` array of companion ids and
--- a per-message `author` column. byte-light normalises that into a real
+-- a per-message `author` column. Virelle normalises that into a real
 -- `companions` table + a `thread_companions` join (SQLite-friendly, FK-checked)
 -- and maps NESTstack's per-message `author` onto `messages.companion_id`.
 -- Identity-quarantined: no NESTstack companion names or room ids survive here —
--- byte-light seeds its own residents (companion-a, companion-b).
+-- Virelle seeds its own residents (companion-a, companion-b).
 --
--- Companion id convention: the *individual* slugs already used across byte-light
+-- Companion id convention: the *individual* slugs already used across Virelle
 -- for identity — 'companion-a', 'companion-b' (see migrations/013_memory.sql scope column,
 -- routes/profiles-routes.ts PROFILE_KEYS). The two residents share the brain
 -- 'companion-a-b', the runtime/tier id keyed in companion_settings.
@@ -21,7 +21,7 @@
 -- the profiles store; they do not enter this table. Config stays authoritative
 -- until Slice 3 flips reads onto this table; this is just the copy.
 --
--- IF NOT EXISTS used because byte-light's migration runner re-execs every file
+-- IF NOT EXISTS used because Virelle's migration runner re-execs every file
 -- on startup with no `_migrations` ledger (services/db.ts). Matches the
 -- convention established by 005_thread_provider_sessions.sql / 009.
 

@@ -223,9 +223,36 @@ const TOOLS = [
   },
 ];
 
+// --- Retired rooms ---
+// A tool whose room this house retired is neither listed nor run. The stored
+// rows stay where they are; nothing here deletes anything.
+const TOOL_ROOM: Record<string, string> = {
+  cc_task: 'tasks', cc_project: 'tasks', cc_care: 'care', cc_pet: 'pets', cc_expense: 'finances',
+};
+const isRetiredTool = (name: string): boolean => cc.RETIRED_CC_ROOMS.has(TOOL_ROOM[name] ?? '');
+const tasksRetired = (): boolean => cc.RETIRED_CC_ROOMS.has('tasks');
+
+/** The tools on offer: retired rooms left out, and no task verbs on the scratchpad. */
+export function offeredTools(): typeof TOOLS {
+  return TOOLS.filter((t) => !isRetiredTool(t.name)).map((t) => {
+    if (t.name === 'cc_status' ) {
+      return { ...t, description: 'Dashboard overview: today\'s events, upcoming, cycle, countdowns, wins. Call with no arguments for a full summary.' };
+    }
+    if (t.name !== 'cc_scratchpad' || !tasksRetired()) return t;
+    const copy = JSON.parse(JSON.stringify(t));
+    copy.description = 'Persistent scratchpad: notes stay until removed. Actions: status (view all), add_note, add_event, remove_note, clear_notes.';
+    copy.inputSchema.properties.action.enum = ['status', 'add_note', 'add_event', 'remove_note', 'clear_notes'];
+    return copy;
+  });
+}
+
 // --- Tool dispatch ---
 
 function handleTool(name: string, args: any): string {
+  if (isRetiredTool(name)) {
+    return `${name} is retired in this house: that room was taken out of the Command Center. To-dos live in Quests.`;
+  }
+
   const config = getBytelightConfig();
   const currency = config.command_center.currency_symbol;
   const defaultPerson = config.command_center.default_person;
@@ -409,13 +436,18 @@ function handleTool(name: string, args: any): string {
           lines.push('**Today\'s events:**');
           data.events.forEach((e: any) => lines.push(`  ${e.start_time || 'all day'} — ${e.title}${e.created_by ? ' (' + e.created_by + ')' : ''}`));
         }
-        if (data.tasks.length > 0) {
+        if (!tasksRetired() && data.tasks.length > 0) {
           lines.push('**Tasks:**');
           data.tasks.forEach((t: any) => lines.push(`  [ ] ${t.text}${t.created_by ? ' (' + t.created_by + ')' : ''}`));
         }
         if (data.notes.length > 0) {
           lines.push('**Notes:**');
           data.notes.forEach((n: any) => lines.push(`  • ${n.text} (${n.created_by})`));
+        }
+        if (tasksRetired()) {
+          if (data.counts.events === 0 && data.counts.notes === 0) lines.push('Nothing on the scratchpad yet.');
+          lines.push(`\n${data.counts.events} events today, ${data.counts.notes} notes`);
+          return lines.join('\n');
         }
         if (data.counts.events === 0 && data.counts.notes === 0 && data.counts.tasks === 0) {
           lines.push('Nothing on the scratchpad yet.');
@@ -427,6 +459,9 @@ function handleTool(name: string, args: any): string {
         if (!args.text) return 'Error: text is required for add_note.';
         const note = cc.addScratchpadNote(args.text, companionName);
         return `Note added: "${note.text}" (${note.id})`;
+      }
+      if (tasksRetired() && (a === 'add_task' || a === 'remove_task')) {
+        return 'Tasks are retired from the Command Center in this house. To-dos live in Quests.';
       }
       if (a === 'add_task') {
         if (!args.text) return 'Error: text is required for add_task.';
@@ -502,7 +537,7 @@ router.post('/', (req, res) => {
         });
 
       case 'tools/list':
-        return res.json({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+        return res.json({ jsonrpc: '2.0', id, result: { tools: offeredTools() } });
 
       case 'tools/call': {
         const { name, arguments: toolArgs } = params || {};

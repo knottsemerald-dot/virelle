@@ -1,6 +1,6 @@
 // .bllook files (Slice 6b): one look, shareable with friends.
 //
-// The format is plain JSON so other ByteLight forks can read it too:
+// The format is plain JSON so other Virelle forks can read it too:
 //   {
 //     "format": "bytelight-look", "version": 1,
 //     "name": "Moon Glow",
@@ -174,7 +174,7 @@ export function parseLookFile(text: string): ParsedLookFile {
   if (text.length > MAX_FILE_CHARS) return { ok: false, reason: 'That look file is too big (over 45 MB).' };
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { ok: false, reason: "That isn't a look file (it can't be read)." }; }
-  if (!isObj(raw) || raw.format !== LOOK_FILE_FORMAT) return { ok: false, reason: "That isn't a ByteLight look file." };
+  if (!isObj(raw) || raw.format !== LOOK_FILE_FORMAT) return { ok: false, reason: "That isn't a Virelle look file." };
   if (typeof raw.version !== 'number' || raw.version > LOOK_FILE_VERSION) {
     return { ok: false, reason: 'That look was made by a newer version of the app. Update yours, then try again.' };
   }

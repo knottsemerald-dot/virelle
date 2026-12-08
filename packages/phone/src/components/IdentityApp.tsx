@@ -5,6 +5,7 @@ import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { Paginator, usePaged } from './Paginator';
 import { api } from '../bytelight';
+import { DeskWin, deskLookOn } from './DeskBits';
 
 interface IdentityAppProps {
   onClose: () => void;
@@ -127,6 +128,66 @@ export function IdentityApp({ onClose, themeConfig, themeMode, embedded }: Ident
       >
         Edit
       </button>
+    );
+  }
+
+  // Desktop look, to her approved Agent drawing: CLAUDE.md to read or edit, the memory files as file rows.
+  if (deskLookOn()) {
+    const editBar = (url: string, onOk: () => void) => (
+      <div className="dk-ltools dk-ltools-top">
+        <button type="button" className="dk-jbtn" disabled={saving} onClick={() => setEditing(null)}>cancel</button>
+        <button type="button" className="dk-lbig" disabled={saving} onClick={() => save(url, onOk)}>{saving ? 'saving…' : 'SAVE · a backup is kept'}</button>
+      </div>
+    );
+    const short = identity.path.split('/').filter(Boolean).slice(-2).join('/');
+    return (
+      <AppShell embedded={embedded} title="Identity" icon={Fingerprint} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
+        {saveMessage && <p className="dk-lnote" role="status">{saveMessage}</p>}
+        {loading ? <p className="dk-lnote">opening the files…</p> : error ? <p className="dk-lnote" role="alert">{error}</p> : (
+          <>
+            {editing === 'identity' ? (
+              <DeskWin title="CLAUDE.md" slot={1} right={<>editing <button type="button" className="dk-apps-back" aria-label="Stop editing" onClick={() => setEditing(null)}>✕</button></>}>
+                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={20} aria-label="CLAUDE.md" className="dk-id-edit" />
+                {editBar('/api/xray/identity', () => setIdentity((p) => ({ ...p, content: draft })))}
+              </DeskWin>
+            ) : (
+              <DeskWin title="CLAUDE.md" slot={1} right={<>{short ? `…/${short}` : ''} <button type="button" className="dk-qbar-link" onClick={() => { setEditing('identity'); setDraft(identity.content); setIdentityOpen(true); }}>edit</button></>}>
+                <pre className="dk-id-text" data-folded={!identityOpen || undefined}>{identity.content}</pre>
+                <div className="dk-ltools dk-ltools-top"><button type="button" className="dk-jbtn" aria-expanded={identityOpen} onClick={() => setIdentityOpen((o) => !o)}>{identityOpen ? 'fold ▴' : 'read more ▾'}</button><span className="dk-rt-note">the instructions we wake up with</span></div>
+              </DeskWin>
+            )}
+
+            <DeskWin title="warm_lane_memory/" slot={4} right={<>{memoryFiles.length} {memoryFiles.length === 1 ? 'file' : 'files'} <button type="button" className="dk-qbar-link" aria-label="Refresh" onClick={() => load()}>↻</button></>}>
+              {memoryDir && <p className="dk-bline dk-lb-fine dk-id-path">{memoryDir}</p>}
+              {memoryFiles.length === 0 ? <p className="dk-bline">No memory files found.</p> : memoryPage.visible.map((file, i) => (
+                <div key={file.name} className="dk-sk-file">
+                  <span className="dk-sk-doc" data-c={i % 4} aria-hidden>M</span>
+                  <span className="dk-sk-name"><b>{file.name}</b><small>{(file.content.split('\n').find((l) => l.trim() && !l.startsWith('---')) ?? '').replace(/^#+\s*/, '').slice(0, 80)}</small></span>
+                  <button type="button" className="dk-jbtn" aria-expanded={expandedMemory === file.name} onClick={() => { setEditing(null); setExpandedMemory(expandedMemory === file.name ? null : file.name); }}>{expandedMemory === file.name ? 'close' : 'read ▸'}</button>
+                </div>
+              ))}
+              <Paginator page={memoryPage.page} pageCount={memoryPage.pageCount} onPage={memoryPage.setPage} colors={colors} />
+            </DeskWin>
+
+            {memoryPage.visible.filter((f) => f.name === expandedMemory).map((file) => (
+              editing === `memory:${file.name}` ? (
+                <DeskWin key={file.name} title={file.name} slot={4} right={<>editing <button type="button" className="dk-apps-back" aria-label="Stop editing" onClick={() => setEditing(null)}>✕</button></>}>
+                  <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={14} aria-label={file.name} className="dk-id-edit" />
+                  {editBar(`/api/xray/memory/${encodeURIComponent(file.name)}`, () => setMemoryFiles((prev) => prev.map((f) => (f.name === file.name ? { ...f, content: draft } : f))))}
+                </DeskWin>
+              ) : (
+                <DeskWin key={file.name} title={file.name} tilt={0} slot={4} className="dk-id-pop" right={<><button type="button" className="dk-qbar-link" onClick={() => { setEditing(`memory:${file.name}`); setDraft(file.content); }}>edit</button> <button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setExpandedMemory(null)}>✕</button></>}>
+                  <pre className="dk-id-text">{file.content}</pre>
+                </DeskWin>
+              )
+            ))}
+
+            {memoryIndex && !memoryFiles.some((f) => f.name === 'MEMORY.md') && (
+              <DeskWin title="MEMORY.md" slot={5} right="the index"><pre className="dk-id-text">{memoryIndex}</pre></DeskWin>
+            )}
+          </>
+        )}
+      </AppShell>
     );
   }
 

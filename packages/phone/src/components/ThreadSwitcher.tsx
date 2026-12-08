@@ -19,6 +19,8 @@ import {
 } from '../bytelight';
 import type { ThreadSummary } from '../bytelight';
 import { RoomPacking } from './RoomPacking';
+import { deskOn } from './mind/parts';
+import { previewSpeaker, threadInitial, threadWhen } from '../lib/thread-desk';
 
 export interface CompanionOption {
   id: string;
@@ -381,6 +383,185 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
         <span className={cn('text-[10px] font-bold uppercase tracking-[0.12em]', colors.textMuted)}>{label}</span>
         {count !== undefined && <span className={cn('text-[10px] opacity-60', colors.textMuted)}>{count}</span>}
       </div>
+    );
+  }
+
+  // ── Desktop look (her design, 2026-12-08): threads/ as a folder window ──
+  const deskFile = (name: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 16) || 'thread'}`;
+  function renderDeskFace(face: CompanionOption) {
+    return face.avatar_url
+      ? <img className="dk-th-face" src={face.avatar_url} alt={face.display_name} />
+      : <span className="dk-th-face" style={face.color ? { background: face.color } : undefined}>{face.display_name.charAt(0).toUpperCase()}</span>;
+  }
+  function renderDeskThread(thread: ThreadSummary) {
+    const isActive = thread.id === activeThreadId;
+    const isHome = thread.id === homeThreadId;
+    const tile = (
+      <span className={cn('dk-th-doc', isHome && 'dk-th-doc-home')} aria-hidden>
+        {isHome
+          ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinejoin="round"><path d="M4 11l8-7 8 7v9H4z" /><path d="M10 20v-5h4v5" /></svg>
+          : threadInitial(thread.name)}
+        {thread.pinned_at && <span className="dk-th-pin" />}
+      </span>
+    );
+    if (renamingId === thread.id) {
+      return (
+        <div key={thread.id} className="dk-th-file">
+          {tile}
+          <input
+            autoFocus
+            aria-label="New name"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onBlur={() => commitRename(thread.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); commitRename(thread.id); }
+              if (e.key === 'Escape') { e.preventDefault(); setRenamingId(null); }
+            }}
+            className="dk-th-ren"
+          />
+          <button type="button" className="dk-th-key" aria-label="Save name" onMouseDown={(e) => e.preventDefault()} onClick={() => commitRename(thread.id)}>✓</button>
+        </div>
+      );
+    }
+    const preview = thread.last_message_preview ? previewSpeaker(stripMarkdown(thread.last_message_preview), companions ?? []) : null;
+    const when = threadWhen(thread.last_activity_at);
+    return (
+      <div key={thread.id}>
+        <div className={cn('dk-th-file', isActive && 'dk-th-on')} role="button" tabIndex={0} aria-current={isActive ? 'true' : undefined}
+          onClick={() => select(thread.id)} onKeyDown={(e) => { if (e.key === 'Enter') select(thread.id); }}>
+          {tile}
+          <span className="dk-th-n">
+            <b>{thread.name}</b>
+            {preview && preview.text && <small>{preview.face && renderDeskFace(preview.face)}<em>{preview.text}</em></small>}
+          </span>
+          {thread.unread_count > 0 && <span className="dk-th-unread">{thread.unread_count > 99 ? '99+' : thread.unread_count}</span>}
+          {when && <span className="dk-th-when">{when}</span>}
+          <button type="button" className="dk-th-key" aria-label={`Options for ${thread.name}`} aria-expanded={menuThreadId === thread.id}
+            onClick={(e) => { e.stopPropagation(); setMenuThreadId(menuThreadId === thread.id ? null : thread.id); setPackingThreadId(null); }}>⋯</button>
+        </div>
+        {menuThreadId === thread.id && (
+          <div className="dk-th-pop">
+            <div className="dk-th-popbar"><span>{deskFile(thread.name)}.opts</span><button type="button" aria-label="Close" onClick={() => { setMenuThreadId(null); setPackingThreadId(null); }}>✕</button></div>
+            <button type="button" className="dk-th-opt" onClick={() => { setMenuThreadId(null); if (!isHome) setHomePrompt({ id: thread.id, name: thread.name }); }} disabled={isHome}>
+              <i>⌂</i>{isHome ? 'this is the Home thread' : 'make this thread Home'}</button>
+            <button type="button" className="dk-th-opt" onClick={() => { thread.pinned_at ? unpinThread(thread.id) : pinThread(thread.id); setMenuThreadId(null); }}>
+              <i>◆</i>{thread.pinned_at ? 'unpin' : 'pin to the top'}</button>
+            <button type="button" className="dk-th-opt" onClick={() => startRename(thread)}><i>✎</i>rename</button>
+            <button type="button" className="dk-th-opt" aria-expanded={packingThreadId === thread.id} onClick={() => setPackingThreadId(packingThreadId === thread.id ? null : thread.id)}>
+              <i>▤</i>packing for this room<small>{packingThreadId === thread.id ? '▴' : '▾'}</small></button>
+            {packingThreadId === thread.id && (
+              <div className="dk-th-suitcase"><div className="dk-th-popbar"><span>suitcase.cfg</span></div><RoomPacking threadId={thread.id} colors={colors} /></div>
+            )}
+            <button type="button" className="dk-th-opt" onClick={() => archive(thread.id)}><i>↓</i>archive</button>
+            <button type="button" className="dk-th-opt dk-th-danger" onClick={() => { setMenuThreadId(null); setDeleteConfirmId(thread.id); }}><i>✕</i>delete…</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  function deskFold(label: string, count: number, open: boolean, onToggle?: () => void) {
+    const inner = <><span className="dk-th-tab">{label}</span><span className="dk-th-ct">{count}</span><span className="dk-th-rule" />{onToggle && <span aria-hidden>{open ? '▾' : '▸'}</span>}</>;
+    return onToggle
+      ? <button type="button" className={cn('dk-th-fold', !open && 'dk-th-shut')} aria-expanded={open} onClick={onToggle}>{inner}</button>
+      : <div className="dk-th-fold">{inner}</div>;
+  }
+  const deleting = deleteConfirmId ? threads.find((t) => t.id === deleteConfirmId) ?? null : null;
+
+  if (deskOn()) {
+    return (
+      <AnimatePresence>
+        {isOpen && (
+          <>
+            <motion.div key="ts-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-30 bg-black/40" onClick={onClose} />
+            <motion.aside key="ts-panel" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+              className="dk-threads fixed inset-y-0 left-0 z-40 flex h-[100dvh] w-[88%] max-w-sm flex-col" aria-label="Threads">
+              <div className="dk-th-win">
+                <div className="dk-th-bar"><span className="dk-th-t">threads/</span><small>{threads.length} room{threads.length !== 1 ? 's' : ''}</small><span className="dk-dots" aria-hidden><i /><i /><i /></span>
+                  <button type="button" aria-label="Close threads" onClick={onClose}>✕</button></div>
+                <label className="dk-th-find"><span aria-hidden>⌕</span>
+                  <input type="text" placeholder="find a thread…" value={filterQuery} onChange={(e) => setFilterQuery(e.target.value)} />
+                  {filterQuery && <button type="button" aria-label="Clear" onClick={() => setFilterQuery('')}>✕</button>}
+                </label>
+                <div className="dk-th-scroll">
+                  {grouped.filtered ? (
+                    grouped.filtered.length === 0 ? <p className="dk-th-empty">No thread by that name.</p> : grouped.filtered.map(renderDeskThread)
+                  ) : (
+                    <>
+                      {grouped.pinned.length > 0 && <>{deskFold('pinned', grouped.pinned.length, true)}{grouped.pinned.map(renderDeskThread)}</>}
+                      {grouped.today.length > 0 && <>{deskFold('today', grouped.today.length, true)}{grouped.today.map(renderDeskThread)}</>}
+                      {grouped.named.length > 0 && <>{deskFold('named', grouped.named.length, !namedCollapsed, () => setNamedCollapsed(!namedCollapsed))}{!namedCollapsed && grouped.named.map(renderDeskThread)}</>}
+                      {grouped.months.map(([key, list]) => {
+                        const collapsed = key !== currentMonth ? !collapsedMonths.has(`open:${key}`) : collapsedMonths.has(`closed:${key}`);
+                        return <div key={key}>{deskFold(monthLabel(key).toLowerCase(), list.length, !collapsed, () => toggleMonth(key !== currentMonth ? `open:${key}` : `closed:${key}`))}{!collapsed && list.map(renderDeskThread)}</div>;
+                      })}
+                    </>
+                  )}
+                  {showArchived && (
+                    <div className="dk-th-archive">
+                      <div className="dk-th-popbar"><span>archive/</span><small>{archivedThreads.length}</small><button type="button" aria-label="Close the archive" onClick={() => void toggleArchived()}>▴</button></div>
+                      {archivedThreads.length === 0 ? <p className="dk-th-empty">Nothing archived.</p> : archivedThreads.map((t) => (
+                        <div key={t.id} className="dk-th-file dk-th-ghost" role="button" tabIndex={0} onClick={() => select(t.id)} onKeyDown={(e) => { if (e.key === 'Enter') select(t.id); }}>
+                          <span className="dk-th-doc" aria-hidden>{threadInitial(t.name)}</span>
+                          <span className="dk-th-n"><b>{t.name}</b>{t.last_activity_at && <small><em>last touched {threadWhen(t.last_activity_at)}</em></small>}</span>
+                          <button type="button" className="dk-th-key" aria-label={`Put ${t.name} back in the list`} title="Put back in the list" onClick={(e) => { e.stopPropagation(); void unarchive(t.id); }}>↑</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="dk-th-foot">
+                  <button type="button" className="dk-th-btn" aria-pressed={showArchived} onClick={() => void toggleArchived()}>{showArchived ? 'archive ▴' : 'archive ▸'}</button>
+                  <button type="button" className="dk-th-btn dk-th-go" onClick={() => setCreating(true)}>+ NEW THREAD</button>
+                </div>
+              </div>
+
+              {creating && (
+                <div className="dk-th-over" onClick={() => { setCreating(false); setCreateValue(''); setSelectedCompanions(new Set()); }}>
+                  <div className="dk-th-dialog" role="dialog" aria-label="New thread" onClick={(e) => e.stopPropagation()}>
+                    <div className="dk-th-popbar dk-th-mint"><span>new_thread.txt</span><button type="button" aria-label="Close" onClick={() => { setCreating(false); setCreateValue(''); setSelectedCompanions(new Set()); }}>✕</button></div>
+                    <input autoFocus className="dk-th-field" placeholder="a name for it…" value={createValue} onChange={(e) => setCreateValue(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitCreate(); } }} />
+                    {companions && companions.length > 0 && <>
+                      <p className="dk-th-lab">who's in this thread?</p>
+                      <div className="dk-th-chips">
+                        {companions.map((c) => {
+                          const on = selectedCompanions.has(c.id);
+                          return <button key={c.id} type="button" className={cn('dk-th-chip', on && 'dk-th-chip-on')} aria-pressed={on}
+                            onClick={() => setSelectedCompanions((prev) => { const next = new Set(prev); if (next.has(c.id)) next.delete(c.id); else next.add(c.id); return next; })}>
+                            {renderDeskFace(c)}{c.display_name}{on && ' ✓'}</button>;
+                        })}
+                      </div>
+                    </>}
+                    <div className="dk-th-tools">
+                      <button type="button" className="dk-th-btn" onClick={() => { setCreating(false); setCreateValue(''); setSelectedCompanions(new Set()); }}>cancel</button>
+                      <button type="button" className="dk-th-btn dk-th-go" disabled={!createValue.trim()} onClick={commitCreate}>OPEN IT ▸</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {homePrompt && (
+                <div className="dk-th-over" onClick={() => setHomePrompt(null)}>
+                  <div className="dk-th-dialog" role="dialog" aria-label="Make this thread Home" onClick={(e) => e.stopPropagation()}>
+                    <div className="dk-th-popbar"><span>make_home.txt</span><button type="button" aria-label="Close" onClick={() => setHomePrompt(null)}>✕</button></div>
+                    <p className="dk-th-note">Make "{homePrompt.name}" Home? Discord, Telegram and autonomous wakes will land there unless a lane is aimed elsewhere in Integrations → Routing.</p>
+                    <div className="dk-th-tools"><button type="button" className="dk-th-btn" onClick={() => setHomePrompt(null)}>keep it</button><button type="button" className="dk-th-btn dk-th-go" onClick={() => void confirmHome()}>MAKE HOME ▸</button></div>
+                  </div>
+                </div>
+              )}
+              {deleting && (
+                <div className="dk-th-over" onClick={() => setDeleteConfirmId(null)}>
+                  <div className="dk-th-dialog" role="dialog" aria-label="Delete thread" onClick={(e) => e.stopPropagation()}>
+                    <div className="dk-th-popbar dk-th-warn"><span>are_you_sure.txt</span><button type="button" aria-label="Close" onClick={() => setDeleteConfirmId(null)}>✕</button></div>
+                    <p className="dk-th-note">Delete "{deleting.name}" and every message in it? This can't be undone.</p>
+                    <div className="dk-th-tools"><button type="button" className="dk-th-btn" onClick={() => void confirmDelete(deleting.id)}>delete</button><button type="button" className="dk-th-btn dk-th-keep" onClick={() => setDeleteConfirmId(null)}>KEEP IT</button></div>
+                  </div>
+                </div>
+              )}
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
     );
   }
 

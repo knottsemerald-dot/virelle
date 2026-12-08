@@ -5,7 +5,7 @@
   newest first. When ambient recall surfaces a memory (or a déjà-vu is felt),
   the whisper writes a receipt here — this panel makes that trail readable.
 
-  Built against byte-light's Settings design language (matches MemoryPanel).
+  Built against Virelle's Settings design language (matches MemoryPanel).
   All fetches go through apiFetch (session cookie included). Read-only view: actor, action,
   detail, time.
 -->

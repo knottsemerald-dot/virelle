@@ -1,9 +1,9 @@
 // Thought-card text normalization + coalescing for the thinking-segment
 // renderer. Ported from reference implementation thought-normalization suite and adapted to
-// byte-light's segment shape (packages/shared MessageSegment 'thinking'
+// Virelle's segment shape (packages/shared MessageSegment 'thinking'
 // variant: { content, summary?, kind?: 'authored' | 'provider' | 'system' }).
 //
-// The pure text helpers strip byte-light's internal thought marker plus
+// The pure text helpers strip Virelle's internal thought marker plus
 // presentation Markdown so provider summaries such as `**Checking the
 // renderer**` do not leak asterisks into the card title or become a second
 // layer of typography in the expanded body. The coalescer collapses the
@@ -16,7 +16,7 @@
 
 import type { MessageSegment } from '@bytelight/shared';
 
-// byte-light-native thought-card marker. Mirrors the backend's
+// Virelle-native thought-card marker. Mirrors the backend's
 // CODEX_THOUGHT_MARKER (codex-thought-card.ts) so a card authored here is
 // stripped even if the marker survives to the frontend. The marker rides
 // through the thinking-segment contract and is never UI.
@@ -104,7 +104,7 @@ function isAuthoredThinking(segment: MessageSegment): boolean {
 
 /**
  * Detect the session-recycle / system notice card so it stays independent.
- * byte-light tags these `kind: 'system'`; the text-prefix heuristic is a
+ * Virelle tags these `kind: 'system'`; the text-prefix heuristic is a
  * fallback for segments persisted before the kind contract.
  */
 export function isRecycleThinking(segment: MessageSegment): boolean {
@@ -119,7 +119,7 @@ export function isRecycleThinking(segment: MessageSegment): boolean {
  * phases as one thought card while leaving authored reflections, spoken text,
  * and session-recycle / system seams independent.
  *
- * Rules, faithful to the source, mapped onto byte-light's `kind` semantics:
+ * Rules, faithful to the source, mapped onto Virelle's `kind` semantics:
  *   - Spoken text (a non-empty `text` segment) is a HARD boundary — never pull
  *     later thinking above words the companion said mid-turn.
  *   - System notices (recycle seams) are boundaries and stay their own card.

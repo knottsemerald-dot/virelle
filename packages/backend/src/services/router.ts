@@ -3,7 +3,7 @@
  * inference behind a single async-generator surface.
  *
  * Ported verbatim from reference implementation @ 1ceb24a (`packages/backend/src/services/router.ts`)
- * with surgical edits for byte-light Phase 2 Step 3:
+ * with surgical edits for Virelle Phase 2 Step 3:
  *
  *   1. `ToolSchema` is imported from `./tools-bridge.js` instead of being
  *      defined locally. Step 1's MCP bridge already exports `ToolSchema`
@@ -110,7 +110,7 @@ function finiteNumber(value: unknown): number | undefined {
 
 /** OpenRouter's response usage is the billing receipt. Keep it separate from
  * generic OpenAI-compatible token telemetry because only OpenRouter promises
- * the provider-charged `cost` field used by byte-light's spend meter. */
+ * the provider-charged `cost` field used by Virelle's spend meter. */
 function openRouterUsage(data: any, provider: string): ProviderUsage | undefined {
   if (provider !== 'openrouter' || !data?.usage) return undefined;
   const input = finiteNumber(data.usage.prompt_tokens);
@@ -257,7 +257,7 @@ export async function resolveProvider(provider: string, _model: string, config: 
   }
 
   // Codex models route through CodexRuntime (pi-ai Responses API) when
-  // Step 5+ lands. If a codex request somehow lands here in byte-light
+  // Step 5+ lands. If a codex request somehow lands here in Virelle
   // Step 3, surface a clear error rather than silently mis-routing.
   if (provider === 'codex') {
     throw new Error(
@@ -290,7 +290,7 @@ export async function resolveProvider(provider: string, _model: string, config: 
   // Fallback: OpenRouter
   const orKey = config.openrouter?.api_key || '';
   headers['Authorization'] = `Bearer ${orKey}`;
-  headers['X-Title'] = 'byte-light';
+  headers['X-Title'] = 'Virelle';
   return { url: 'https://openrouter.ai/api/v1/chat/completions', headers, isAnthropic };
 }
 
@@ -486,7 +486,7 @@ export async function* streamInference(
  * Anthropic and OpenAI tool formats as needed.
  *
  * @param executeTool - callback to execute a tool by name with args.
- *   byte-light provides this — routes to MCP servers or native tools via
+ *   Virelle provides this — routes to MCP servers or native tools via
  *   tools-bridge.executeRouterTool.
  * @param maxIterations - optional caller budget, 1..100 rounds. Default 25
  *   permits normal inspect/edit/build/readback workflows without the former
@@ -706,7 +706,7 @@ export async function* inferenceWithTools(
 // ─── Config loader ───────────────────────────────────────────────
 
 /**
- * Read provider config from bytelight.yaml. byte-light's `BytelightConfig`
+ * Read provider config from bytelight.yaml. Virelle's `BytelightConfig`
  * declares `providers` as a strongly-typed block (`{ ollama?, openrouter?,
  * ... }` — see config.ts:50-72), so the cast back to `ProviderConfig`
  * carries through. reference implementation version reached through `(cfg as any).providers`;

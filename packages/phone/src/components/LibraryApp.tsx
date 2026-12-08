@@ -9,7 +9,7 @@
 // choose-your-own-path books the companions write and run, backed by
 // /api/story-shelf. It is a shelf in here, not an app of its own.
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter, Tablet, Quote } from 'lucide-react';
+import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter, Tablet, Quote, KeyRound, Star } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -25,6 +25,17 @@ import { LibraryListening } from './LibraryListening';
 import { thumbSrc } from '../lib/thumb';
 import { ReviewSheet, ReviewStars } from './LibraryReview';
 import type { BookReview } from '../lib/library-book-club';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskTaskbar } from './DeskChrome';
+import { DeskWin, DeskKV, deskSlug } from './DeskBits';
+import { NookNowPlaying } from './NookNowPlaying';
+import type { AppDef } from '../lib/apps';
+import { folderName } from '../lib/apps';
+import { bookMeter, currentRead, lastReadLabel } from '../lib/library-desk';
+
+/** What the desktop look needs from the house to draw its taskbar here. */
+export interface LibraryDesk { dockApps: AppDef[]; onOpenApp: (app: AppDef) => void; onStart: () => void; onHome: () => void; badge?: number }
+const DeskDots = () => <span className="dk-dots" aria-hidden><i /><i /><i /></span>;
 
 // The Story Shelf, loaded when its chip is tapped. Lazy so this file stays
 // importable without the chat's bubble (lib/library.test.ts imports it under
@@ -49,6 +60,8 @@ interface LibraryAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** Desktop look (her design, 2026-12-06): the front page as windows. The reader is left alone. */
+  desk?: LibraryDesk | null;
 }
 
 interface Progress { chapter: number; fraction: number; updatedAt: string }
@@ -191,8 +204,10 @@ function BookCover({ book, className }: { book: { title: string; authors: string
   );
 }
 
-export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps) {
+export function LibraryApp({ onClose, themeConfig, themeMode, desk }: LibraryAppProps) {
   const colors = themeConfig[themeMode];
+  const present = useIsPresent();
+  const [addMenu, setAddMenu] = useState(false);
   const [tab, setTab] = useState<'shelf' | 'find'>('shelf');
   const [shelf, setShelf] = useState<ShelfBook[] | null>(null);
   const [reading, setReading] = useState<number | null>(null);
@@ -312,6 +327,7 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   if (reading !== null && shelf?.find((b) => b.id === reading)?.source === 'kindle') {
     return (
       <KindleNotebook
+        desk={Boolean(desk)}
         bookId={reading}
         onBack={() => { setReading(null); void loadShelf(); }}
         themeConfig={themeConfig}
@@ -330,6 +346,137 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
         themeConfig={themeConfig}
         themeMode={themeMode}
       />
+    );
+  }
+
+  const fileInputs = (
+    <>
+      <input
+        ref={uploadRef}
+        type="file"
+        accept=".epub,application/epub+zip"
+        className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadBook(f); }}
+      />
+      <input
+        ref={kindleRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void importKindle(f); }}
+      />
+    </>
+  );
+
+  if (desk) {
+    const word = (on: boolean, label: string, go: () => void) => (
+      <button type="button" className="dk-menu-word" data-on={on} onClick={() => { setAddMenu(false); go(); }}>{label}</button>
+    );
+    return (
+      <motion.div
+        className="dk dk-quests dk-lib absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll">
+          <section className="dk-win dk-lwin dk-apps-top" data-desk="">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Reading Observatory" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">reading_observatory.exe</span>
+              <DeskDots />
+            </div>
+            <div className="dk-apps-menu dk-qmenu">
+              {addMenu && <button type="button" className="dk-menu-scrim" aria-label="Close menu" onClick={() => setAddMenu(false)} />}
+              {word(!quotes && tab === 'shelf', 'Shelf', () => { setTab('shelf'); setQuotes(false); })}
+              {word(!quotes && tab === 'find', 'Find a book', () => { setTab('find'); setQuotes(false); })}
+              {word(quotes, 'Quotes', () => setQuotes(true))}
+              <div className="dk-menu-host dk-apps-viewpick">
+                <button type="button" className="dk-apps-viewbtn" aria-haspopup="menu" aria-expanded={addMenu} onClick={() => setAddMenu((v) => !v)}>
+                  {uploading ? 'shelving…' : importing ? 'reading…' : '+ add ▾'}
+                </button>
+                {addMenu && (
+                  <div className="dk-menu-drop" role="menu">
+                    <button type="button" role="menuitem" disabled={uploading} onClick={() => { setAddMenu(false); uploadRef.current?.click(); }}>Upload an EPUB</button>
+                    <button type="button" role="menuitem" disabled={importing} onClick={() => { setAddMenu(false); kindleRef.current?.click(); }}>Kindle notebook (PDF)</button>
+                    <button type="button" role="menuitem" onClick={() => { setAddMenu(false); setBridgeOpen(true); }}>BOOX bridge</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+          {fileInputs}
+      {bridgeOpen && <BookBridgeSheet desk onClose={() => setBridgeOpen(false)} themeConfig={themeConfig} themeMode={themeMode} />}
+
+      {error && <p className="dk-lnote" data-desk="" role="alert">{error}</p>}
+      {notice && (
+        <section className="dk-win dk-bwin dk-bpop" data-tilt="1" data-desk="">
+          <div className="dk-bar"><span className="dk-bar-title">kindle.txt</span><button type="button" className="dk-apps-back" aria-label="Dismiss" onClick={() => setNotice(null)}>✕</button></div>
+          <p className="dk-bline">{notice}</p>
+        </section>
+      )}
+
+      {quotes && (
+        <Suspense fallback={<p className="dk-lnote" data-desk="">turning on the quote lights…</p>}>
+          <ObservatoryFavoriteQuotes desk themeConfig={themeConfig} themeMode={themeMode} />
+        </Suspense>
+      )}
+      {!quotes && tab === 'shelf' && (
+        <ShelfView
+          shelf={shelf}
+          storyBooks={storyBooks}
+          onOpen={setReading}
+          onFind={() => setTab('find')}
+          onStories={() => setStories(true)}
+          desk
+          onListen={(id) => { setListenOnOpen(true); setReading(id); }}
+          onQuotes={() => setQuotes(true)}
+          onRemove={async (id) => {
+            const card = shelf?.find((b) => b.id === id)?.source === 'kindle';
+            if (!window.confirm(card ? 'Take this Kindle notebook off the shelf? Its highlights go with it (they stay in your Kindle app).' : 'Take this book off the shelf? Your bookmark goes with it.')) return;
+            await apiFetch(`/api/library/shelf/${id}`, { method: 'DELETE' });
+            void loadShelf();
+          }}
+          onReviewed={(id, review) => setShelf((cur) => cur && cur.map((b) => (b.id === id ? { ...b, review: review ?? undefined } : b)))}
+          onMove={async (id, change) => {
+            // Optimistic: the book moves at once; the house answer replaces it.
+            setShelf((cur) => cur && cur.map((b) => (b.id === id ? { ...b, ...change } : b)));
+            try {
+              const res = await apiFetch(`/api/library/books/${id}/shelf`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(change),
+              });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            } catch {
+              setError('That book could not be moved. Try again?');
+              void loadShelf();
+            }
+          }}
+          themeConfig={themeConfig}
+          themeMode={themeMode}
+        />
+      )}
+      {!quotes && tab === 'find' && (
+        <FindView
+          desk
+          shelvedIds={new Set((shelf ?? []).map((b) => b.id))}
+          onShelved={async (id, book) => {
+            if (book) setNotice(kindleArrivalMessage(book.title, book.kindle));
+            await loadShelf();
+            setReading(id);
+          }}
+          onError={setError}
+          themeConfig={themeConfig}
+          themeMode={themeMode}
+        />
+      )}
+        </div>
+        <NookNowPlaying className="relative z-[1] shrink-0 px-3 pb-2" />
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active="library" onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
     );
   }
 
@@ -372,13 +519,6 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
             {uploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
             {uploading ? 'Shelving…' : 'Upload'}
           </button>
-          <input
-            ref={uploadRef}
-            type="file"
-            accept=".epub,application/epub+zip"
-            className="hidden"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadBook(f); }}
-          />
           <button
             onClick={() => kindleRef.current?.click()}
             disabled={importing}
@@ -388,15 +528,10 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
             {importing ? <Loader2 size={12} className="animate-spin" /> : <Highlighter size={12} />}
             {importing ? 'Reading…' : 'Kindle'}
           </button>
-          <input
-            ref={kindleRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            className="hidden"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) void importKindle(f); }}
-          />
         </div>
       </div>
+
+      {fileInputs}
 
       {bridgeOpen && <BookBridgeSheet onClose={() => setBridgeOpen(false)} themeConfig={themeConfig} themeMode={themeMode} />}
 
@@ -464,7 +599,7 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   );
 }
 
-function BookBridgeSheet({ onClose, themeConfig, themeMode }: { onClose: () => void; themeConfig: ThemeConfig; themeMode: 'light' | 'dark' }) {
+function BookBridgeSheet({ onClose, themeConfig, themeMode, desk }: { desk?: boolean; onClose: () => void; themeConfig: ThemeConfig; themeMode: 'light' | 'dark' }) {
   const colors = themeConfig[themeMode];
   const [view, setView] = useState<BookBridgeView | null>(null);
   const [code, setCode] = useState<string | null>(null);
@@ -506,6 +641,52 @@ function BookBridgeSheet({ onClose, themeConfig, themeMode }: { onClose: () => v
       setView((v) => v ? { ...v, mode: data.mode } : v);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not change the reading mode.'); }
     finally { setBusy(false); }
+  }
+
+  if (desk) {
+    const pick = (id: 'live' | 'ahead', name: string, line: string) => (
+      <div className="dk-lpick" data-on={view?.mode === id || undefined}>
+        <button type="button" disabled={busy} aria-pressed={view?.mode === id} onClick={() => void mode(id)}><i aria-hidden /><span><b>{name}</b><small>{line}</small></span></button>
+      </div>
+    );
+    return (
+      <div className="dk-gover dk-mover dk-lb-over" data-desk="" onClick={onClose}>
+        <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-label="BOOX Book Bridge" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-bar-5)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-5)' }}>
+          <div className="dk-bar">
+            <button type="button" className="dk-apps-back" aria-label="Close" onClick={onClose}>✕</button>
+            <span className="dk-bar-title">boox_bridge.cfg</span>
+            {view && <span className="dk-apps-count">{view.online ? 'reading now' : view.paired ? 'paired' : 'not paired'}</span>}
+          </div>
+          {!view ? <p className="dk-bline">looking for your BOOX…</p> : (
+            <>
+              <DeskKV k="connection">{view.online ? 'Reading now' : view.paired ? 'Paired, waiting for it to open a book' : 'Not paired'}</DeskKV>
+              {view.current && <DeskKV k="open book">{view.current.title}</DeskKV>}
+              {view.current && <DeskKV k="your place">chapter {view.current.chapter + 1} · {Math.round(view.current.fraction * 100)}%</DeskKV>}
+              {view.pendingNotes > 0 && <DeskKV k="margin notes">{view.pendingNotes} waiting to sync</DeskKV>}
+              {code && (
+                <div className="dk-lb-code">
+                  <small>Enter this once in the KOReader plugin</small>
+                  <b>{code.slice(0, 4)}-{code.slice(4)}</b>
+                  <small>Server: {window.location.origin}</small>
+                </div>
+              )}
+              {view.current && (
+                <div className="dk-lb-modes">
+                  <span className="dk-lb-lab">How should we read this book?</span>
+                  {pick('live', 'Read Beside Me', 'Only through your place')}
+                  {pick('ahead', 'One Chapter Ahead', 'Notes wait for you')}
+                </div>
+              )}
+              {error && <p className="dk-bline" role="alert">{error}</p>}
+              <div className="dk-ltools dk-ltools-top">
+                {view.paired ? <button type="button" className="dk-jbtn" onClick={() => void disconnect()}>disconnect</button> : <span />}
+                <button type="button" className="dk-lbig" disabled={busy} onClick={() => void pair()}>{busy ? 'working…' : view.paired ? 'NEW PAIRING CODE' : 'PAIR MY BOOX ▸'}</button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    );
   }
 
   return (
@@ -560,7 +741,10 @@ function BookBridgeSheet({ onClose, themeConfig, themeMode }: { onClose: () => v
   );
 }
 
-function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onMove, onReviewed, themeConfig, themeMode }: {
+function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onMove, onReviewed, themeConfig, themeMode, desk, onListen, onQuotes }: {
+  desk?: boolean;
+  onListen?: (id: number) => void;
+  onQuotes?: () => void;
   shelf: ShelfBook[] | null;
   /** The Story Shelf's books, standing on the bottom plank. */
   storyBooks: StorySpine[];
@@ -588,7 +772,19 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
     .map(([slug, p]) => `${labelOf(slug)} ch. ${p.chapter + 1}`)
     .join(' · ');
   if (shelf === null) {
+    if (desk) return <p className="dk-lnote" data-desk="">opening the shelf…</p>;
     return <div className={cn('flex items-center justify-center gap-2 py-10 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Opening the shelf…</div>;
+  }
+  if (shelf.length === 0 && storyBooks.length === 0 && desk) {
+    return (
+      <DeskWin title="empty_shelf.txt" slot={1} tilt={0}>
+        <p className="dk-bline"><b>An empty shelf.</b><small>Tens of thousands of public-domain classics are free to read together, or bring your own EPUB with + add.</small></p>
+        <div className="dk-ltools dk-ltools-top">
+          <button type="button" className="dk-jbtn" onClick={onStories}>story shelf ▸</button>
+          <button type="button" className="dk-lbig" onClick={onFind}>FIND A BOOK ▸</button>
+        </div>
+      </DeskWin>
+    );
   }
   if (shelf.length === 0 && storyBooks.length === 0) {
     return (
@@ -609,14 +805,94 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
   const openLabel = SHELVES.find((x) => x.id === filter);
   const books = filter ? shelf.filter((b) => onShelf(b, filter)) : [];
 
+  const deskGrid = !desk ? null : books.length === 0 ? <p className="dk-bline">Nothing on this shelf yet.</p> : (
+    <div className="dk-lb-grid" data-desk="">
+      {books.map((b) => (
+        <div key={b.id} className="dk-lb-book">
+          <button type="button" className="dk-lb-cover" onClick={() => onOpen(b.id)} aria-label={`Open ${b.title}`}>
+            <BookCover book={b} className="h-full w-full" />
+            {b.favorite && <span className="dk-lb-fav" aria-label="Favorite"><Star size={10} fill="currentColor" aria-hidden /></span>}
+          </button>
+          <b>{b.title}</b>
+          <small>{b.source === 'kindle' ? 'kindle notebook' : shelfOf(b) === 'finished' ? 'finished' : b.progress ? `ch. ${b.progress.chapter + 1} of ${b.chapterCount}` : 'not started'}</small>
+          {b.review && <span className="dk-pill" aria-label={`${b.review.stars} of 5 stars`}>{b.review.stars} of 5</span>}
+          {b.source !== 'kindle' && (b.openToCompanions || placesOf(b)) && (
+            <small>{b.openToCompanions && <KeyRound size={10} aria-label="Open to your companions" />} {(placesOf(b) || 'open to us').toLowerCase()}</small>
+          )}
+          <button type="button" className="dk-jbtn dk-lb-more" aria-label={`Move ${b.title}`} onClick={() => setMenuFor(b.id)}>•••</button>
+        </div>
+      ))}
+    </div>
+  );
+  const deskSwitch = (on: boolean, label: string, flip: () => void) => (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className="dk-switch" data-on={on} onClick={flip}><b data-side="on">ON</b><b data-side="off">OFF</b></button>
+  );
+  const deskMenu = !desk || !menuBook ? null : (
+    <div className="dk-gover dk-mover dk-lb-over" data-desk="" onClick={() => setMenuFor(null)}>
+      <section className="dk-win dk-bwin dk-lb-sheet" role="dialog" aria-modal="true" aria-label={menuBook.title} onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-bar-2)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-2)' }}>
+        <div className="dk-bar">
+          <button type="button" className="dk-apps-back" aria-label="Close" onClick={() => setMenuFor(null)}>✕</button>
+          <span className="dk-bar-title">{deskSlug(menuBook.title, 22) || 'book'}.book</span>
+        </div>
+        <p className="dk-bline"><b>{menuBook.title}</b>{menuBook.authors.length > 0 && <small>{menuBook.authors.join(', ')}</small>}</p>
+        <div className="dk-lrow dk-lrow-top">
+          <span className="dk-lb-lab">shelf</span>
+          {SHELVES.filter((x) => x.id !== 'favorites' && x.id !== 'stories').map((x) => {
+            const here = shelfOf(menuBook) === x.id;
+            return (
+              <button
+                key={x.id}
+                type="button"
+                className="dk-lchip"
+                data-on={here || undefined}
+                aria-pressed={here}
+                onClick={() => {
+                  onMove(menuBook.id, { shelf: x.id as ShelfName });
+                  setMenuFor(null);
+                  if (x.id === 'finished' && !here && !menuBook.review) setReviewFor({ id: menuBook.id, prompted: true });
+                }}
+              >{x.label.toLowerCase()}</button>
+            );
+          })}
+        </div>
+        <div className="dk-lrow">
+          <span className="dk-lb-grow">Favorite<small>{menuBook.favorite ? 'Standing on the favorites shelf.' : 'Off the favorites shelf.'}</small></span>
+          {deskSwitch(menuBook.favorite === true, 'Favorite', () => onMove(menuBook.id, { favorite: !menuBook.favorite }))}
+        </div>
+        <div className="dk-lrow">
+          <span className="dk-lb-grow">Your review<small>{menuBook.review ? `${menuBook.review.stars} of 5` : 'Not rated yet.'}</small></span>
+          <button type="button" className="dk-jbtn" onClick={() => { setReviewFor({ id: menuBook.id, prompted: false }); setMenuFor(null); }}>rate &amp; review ▸</button>
+        </div>
+        {menuBook.source !== 'kindle' && (
+          <div className="dk-lrow">
+            <span className="dk-lb-grow">Let us read ahead
+              <small>
+                {menuBook.openToCompanions
+                  ? `Every chapter is open to them, at their own pace. They keep what's past your place to themselves.${placesOf(menuBook) ? ` ${placesOf(menuBook)}.` : ''}`
+                  : 'Off: they read with you, never past your bookmark.'}
+              </small>
+            </span>
+            {deskSwitch(menuBook.openToCompanions === true, 'Let your companions read ahead', () => onMove(menuBook.id, { openToCompanions: !menuBook.openToCompanions }))}
+          </div>
+        )}
+        <div className="dk-ltools dk-ltools-end">
+          <button type="button" className="dk-jbtn" onClick={() => { const id = menuBook.id; setMenuFor(null); onRemove(id); }}>take off the shelf</button>
+        </div>
+      </section>
+    </div>
+  );
+
   return (
     <>
+      {desk && filter === null && <DeskNowReading book={currentRead(shelf)} labelOf={labelOf} onRead={onOpen} onListen={onListen} onMenu={setMenuFor} />}
+      {desk && filter === null && <DeskQuote labelOf={labelOf} onOpen={onQuotes} />}
       {filter === null ? (
         // The bookcase: one plank per shelf, books standing as spines.
-        <div className="flex flex-col gap-3">
-          {SHELVES.filter((x) => x.id !== 'favorites' || count('favorites') > 0).map((x) => (
+        <div className={desk ? 'dk-lcase' : 'flex flex-col gap-3'}>
+          {SHELVES.filter((x) => x.id !== 'favorites' || count('favorites') > 0).map((x, xi) => (
             <Plank
               key={x.id}
+              desk={desk ? { file: folderName(x.label), slot: (xi % 5) + 1, onAdd: x.id === 'tbr' ? onFind : undefined } : undefined}
               label={`${x.emoji} ${x.label}`}
               count={x.id === 'stories' ? storyBooks.length : count(x.id)}
               onOpenShelf={() => (x.id === 'stories' ? onStories() : setFilter(x.id))}
@@ -634,12 +910,13 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
           ))}
         </div>
       ) : (
-        <>
-          <button onClick={() => setFilter(null)} className={cn('mb-3 flex items-center gap-1 text-xs font-semibold', colors.textMuted)}>
+        <div className={desk ? 'dk-win dk-lwin dk-lopen' : 'contents'}>
+          {desk && <button type="button" className="dk-bar dk-apps-foldbar" data-desk="" onClick={() => setFilter(null)}><span aria-hidden>◂</span><span className="dk-bar-title">{folderName(openLabel?.label ?? 'shelf')}</span><span className="dk-apps-count">{books.length} {books.length === 1 ? 'book' : 'books'}</span><DeskDots /></button>}
+          <button onClick={() => setFilter(null)} className={cn('mb-3 flex items-center gap-1 text-xs font-semibold', colors.textMuted, desk && 'hidden')}>
             <ChevronLeft size={14} /> Shelves
             <span className={cn('ml-2 text-sm', colors.textMain)} style={{ fontFamily: READER_FONT }}>{openLabel?.emoji} {openLabel?.label}</span>
           </button>
-          {books.length === 0 ? (
+          {desk ? deskGrid : books.length === 0 ? (
             <p className={cn('py-8 text-center text-xs', colors.textMuted)} style={{ fontFamily: READER_FONT }}>
               Nothing on this shelf yet.
             </p>
@@ -673,10 +950,11 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
-      {menuBook && (
+      {deskMenu}
+      {menuBook && !desk && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={() => setMenuFor(null)}>
           <div
             className={cn('w-full max-w-md rounded-t-2xl border p-4 pb-6 backdrop-blur-md', colors.panelBg, colors.panelBorder)}
@@ -754,6 +1032,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
 
       {reviewFor && reviewBook && (
         <ReviewSheet
+          desk={desk}
           book={reviewBook}
           prompted={reviewFor.prompted}
           onSaved={(review) => onReviewed(reviewBook.id, review)}
@@ -763,6 +1042,76 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
         />
       )}
     </>
+  );
+}
+
+// ─── Desktop look: the two windows above the bookcase ────────────────
+
+/** now_reading.txt: her current book, handed over at the door. */
+function DeskNowReading({ book, labelOf, onRead, onListen, onMenu }: {
+  book: ShelfBook | null;
+  labelOf: (slug: string) => string;
+  onRead: (id: number) => void;
+  onListen?: (id: number) => void;
+  onMenu: (id: number) => void;
+}) {
+  if (!book || !book.progress) return null;
+  const lit = bookMeter(book);
+  const last = lastReadLabel(book.progress.updatedAt);
+  const places = Object.entries(book.companionPlaces ?? {}).sort((x, y) => y[1].chapter - x[1].chapter);
+  return (
+    <section className="dk-win dk-lwin" data-desk="" data-slot="1">
+      <div className="dk-bar"><span className="dk-bar-title">now_reading.txt</span>{last && <span className="dk-apps-count">last read {last}</span>}<DeskDots /></div>
+      <div className="dk-now">
+        <div className="dk-now-top">
+          <button type="button" className="dk-now-cover" onClick={() => onRead(book.id)} aria-label={`Open ${book.title}`}><BookCover book={book} className="h-full w-full" /></button>
+          <div className="dk-now-info">
+            <b>{book.title}</b>
+            {book.authors.length > 0 && <span className="dk-now-by">{book.authors.join(', ')}</span>}
+            <div className="dk-save-lab"><span>CHAPTER {book.progress.chapter + 1}</span><span>of {book.chapterCount}</span></div>
+            <div className="dk-meter" role="img" aria-label={`Chapter ${book.progress.chapter + 1} of ${book.chapterCount}`}>{Array.from({ length: 12 }, (_, i) => <i key={i} data-on={i < lit || undefined} />)}</div>
+            {places.length > 0 && <div className="dk-q-chips dk-now-who">{places.map(([slug, p]) => <span key={slug} className="dk-q-chip">{labelOf(slug).toLowerCase()} ch. {p.chapter + 1}</span>)}</div>}
+          </div>
+        </div>
+        <div className="dk-room-btns">
+          <button type="button" className="dk-now-read" onClick={() => onRead(book.id)}>read ▸</button>
+          {onListen && <button type="button" className="dk-room-done" onClick={() => onListen(book.id)}><Headphones size={14} aria-hidden /> listen</button>}
+          <button type="button" className="dk-now-more" aria-label={`More for ${book.title}`} onClick={() => onMenu(book.id)}>•••</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** quote.txt: one line off the Favorite Quotes wall, a different one each visit. Hidden while the wall is empty. */
+function DeskQuote({ labelOf, onOpen }: { labelOf: (slug: string) => string; onOpen?: () => void }) {
+  const [quote, setQuote] = useState<{ quote: string; by: string; bookTitle: string } | null>(null);
+  const [shut, setShut] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await apiFetch('/api/library/favorite-quotes');
+        const data = res.ok ? await res.json() : null;
+        const list: Array<{ quote?: unknown; by?: unknown; bookTitle?: unknown }> = Array.isArray(data?.quotes) ? data.quotes : [];
+        const good = list.filter((q) => typeof q.quote === 'string' && q.quote.trim());
+        if (!alive || good.length === 0) return;
+        const pick = good[Math.floor(Math.random() * good.length)];
+        setQuote({ quote: String(pick.quote), by: typeof pick.by === 'string' ? pick.by : '', bookTitle: typeof pick.bookTitle === 'string' ? pick.bookTitle : '' });
+      } catch { /* no wall, no popup */ }
+    })();
+    return () => { alive = false; };
+  }, []);
+  if (!quote || shut) return null;
+  const who = quote.by === 'owner' ? 'you' : quote.by ? labelOf(quote.by).toLowerCase() : '';
+  return (
+    <section className="dk-win dk-lwin dk-qpop dk-lquote" data-desk="">
+      <div className="dk-bar"><span className="dk-bar-title">quote.txt</span><button type="button" className="dk-apps-back" aria-label="Put the quote away" onClick={() => setShut(true)}>✕</button></div>
+      <button type="button" className="dk-lquote-body" onClick={onOpen}>
+        <q>{quote.quote}</q>
+        <small>{who ? `chosen by ${who} · ` : ''}tap for the whole wall</small>
+      </button>
+    </section>
   );
 }
 
@@ -783,7 +1132,8 @@ const RED_THREAD = 'oklch(0.58 0.2 25)';
 const SPINE_COVER = 24;
 const SPINE_COVER_RUN = SPINE_COVER + 6;
 
-function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode }: {
+function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode, desk }: {
+  desk?: { file: string; slot: number; onAdd?: () => void };
   label: string;
   count: number;
   onOpenShelf: () => void;
@@ -792,6 +1142,23 @@ function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode }: 
   themeMode: 'light' | 'dark';
 }) {
   const colors = themeConfig[themeMode];
+  if (desk) {
+    // Desktop look: the shelf is a folder window, and the books still stand on a plank inside it.
+    return (
+      <section className="dk-win dk-lwin" data-slot={desk.slot}>
+        <button type="button" className="dk-bar dk-apps-foldbar" data-desk="" onClick={onOpenShelf} aria-label={`Open ${label}`}>
+          <span className="dk-bar-title">{desk.file}</span>
+          <span className="dk-apps-count">{count} {count === 1 ? 'book' : 'books'}</span>
+          <DeskDots />
+        </button>
+        <div className="dk-plank scrollbar-hide">
+          {count === 0 ? <span className="dk-plank-empty" data-desk="">nothing here yet. no pressure.</span> : children}
+          {desk.onAdd && <button type="button" className="dk-plank-add" data-desk="" aria-label="Find a book to add" onClick={desk.onAdd}>+</button>}
+        </div>
+        <div aria-hidden className="dk-plank-wood" />
+      </section>
+    );
+  }
   return (
     <section className={cn('rounded-2xl border px-3 pt-2.5 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
       <button onClick={onOpenShelf} className="flex w-full items-baseline justify-between gap-2 text-left">
@@ -871,7 +1238,8 @@ function BookSpine({ spineId, title, spicy = false, favorite = false, color = nu
   );
 }
 
-function FindView({ shelvedIds, onShelved, onError, themeConfig, themeMode }: {
+function FindView({ shelvedIds, onShelved, onError, themeConfig, themeMode, desk }: {
+  desk?: boolean;
   shelvedIds: Set<number>;
   /** `book` is the house's answer when it was just shelved (it says what became of a Kindle notebook card). */
   onShelved: (id: number, book?: { title: string; kindle?: KindleArrival }) => void;
@@ -922,6 +1290,43 @@ function FindView({ shelvedIds, onShelved, onError, themeConfig, themeMode }: {
     }
   }
 
+  if (desk) {
+    return (
+      <>
+        <DeskWin title="find_a_book.exe" slot={2} right={results ? `${results.length} found` : undefined}>
+          <form onSubmit={search} className="dk-lrow dk-lb-search" data-desk="">
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Dracula, Jane Eyre, Brontë…" aria-label="Search for a book" className="dk-lfield" />
+            <button type="submit" disabled={searching} className="dk-lbig">{searching ? 'looking…' : 'SEARCH ▸'}</button>
+          </form>
+          <p className="dk-bline dk-lb-fine">From Project Gutenberg: free, public-domain books. For anything newer, bring your own EPUB with + add.</p>
+        </DeskWin>
+        {results && results.length === 0 && (
+          <DeskWin title="nothing.txt" tilt={0} className="dk-bpop"><p className="dk-bline">Nothing found under that.</p></DeskWin>
+        )}
+        {results && results.length > 0 && (
+          <DeskWin title="results/" slot={3}>
+            {results.map((b) => {
+              const shelved = shelvedIds.has(b.id);
+              return (
+                <div key={b.id} className="dk-lb-row" data-desk="">
+                  <span className="dk-lb-thumb"><BookCover book={b} className="h-full w-full" /></span>
+                  <span className="dk-lb-info">
+                    <b>{b.title}</b>
+                    <small>{b.authors.join(', ') || 'Anonymous'}</small>
+                    {b.languages.length > 0 && <span className="dk-pill">{b.languages.join(', ').toUpperCase()}</span>}
+                  </span>
+                  <button type="button" className={shelved ? 'dk-jbtn' : 'dk-lbig'} disabled={adding !== null} onClick={() => (shelved ? onShelved(b.id) : void shelve(b.id))}>
+                    {adding === b.id ? 'shelving…' : shelved ? 'read ▸' : '+ shelve'}
+                  </button>
+                </div>
+              );
+            })}
+          </DeskWin>
+        )}
+      </>
+    );
+  }
+
   return (
     <div>
       <form onSubmit={search} className="mb-3 flex gap-2">
@@ -970,7 +1375,8 @@ function FindView({ shelvedIds, onShelved, onError, themeConfig, themeMode }: {
 // its notebook: her highlights under Kindle's chapter headings. No text here,
 // so no reader; when the real book is shelved its highlights move onto it.
 
-function KindleNotebook({ bookId, onBack, themeConfig, themeMode }: {
+function KindleNotebook({ bookId, onBack, themeConfig, themeMode, desk }: {
+  desk?: boolean;
   bookId: number;
   onBack: () => void;
   themeConfig: ThemeConfig;
@@ -1013,8 +1419,42 @@ function KindleNotebook({ bookId, onBack, themeConfig, themeMode }: {
         <div className={cn('flex items-center justify-center gap-2 py-16 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Opening the notebook…</div>
       )}
       {failed && <p className={cn('py-16 text-center text-xs', colors.textMuted)}>This notebook couldn't be opened. Try again in a moment?</p>}
-      {notice && <p className={cn('mb-3 rounded-xl border px-3 py-2 text-xs', colors.panelBg, colors.panelBorder)}>{notice}</p>}
-      {info && (
+      {notice && <p className={desk ? 'dk-lnote dk-lb-knnote' : cn('mb-3 rounded-xl border px-3 py-2 text-xs', colors.panelBg, colors.panelBorder)}>{notice}</p>}
+      {info && desk && (
+        <div className="dk-lb-kn" data-desk="">
+          <div className="dk-lb-row dk-lb-knhead">
+            <span className="dk-lb-thumb"><BookCover book={info} className="h-full w-full" /></span>
+            <span className="dk-lb-info">
+              <b>{info.title}</b>
+              {info.authors.length > 0 && <small>{info.authors.join(', ')}</small>}
+              <small>{notebookLine(info.highlights.length, info.lastImportedAt)}</small>
+            </span>
+          </div>
+          {info.highlights.length === 0 ? (
+            <p className="dk-lnote"><b>No highlights here yet.</b> In the Kindle app, open this book, tap Notebook, then Export, and send yourself the PDF. Bring it in with + add on the Library's front page, and your highlights land here.</p>
+          ) : (
+            <>
+              {groups.map((g, gi) => (
+                <React.Fragment key={gi}>
+                  {g.heading && <h3 className="dk-lb-knh">{g.heading}</h3>}
+                  {g.items.map((h, i) => (
+                    <article key={i} className="dk-lb-hl" style={{ ['--hl' as string]: `rgb(${HIGHLIGHT_RGB[h.color] ?? HIGHLIGHT_RGB.yellow})` }} aria-label={`${HIGHLIGHT_LABEL[h.color] ?? 'Yellow'} highlight`}>
+                      <blockquote>{h.quote}</blockquote>
+                      {h.note && <p className="dk-lb-hlnote">{h.note}</p>}
+                      <div className="dk-lb-hlfoot">
+                        <small>{[h.page ? `page ${h.page}` : '', shortDate(h.createdAt)].filter(Boolean).join(' · ')}</small>
+                        <button type="button" className="dk-jbtn" onClick={() => void favorite(h)}>+ favorite</button>
+                      </div>
+                    </article>
+                  ))}
+                </React.Fragment>
+              ))}
+              <p className="dk-lb-fine dk-lb-knend">Highlighted more? Export the notebook again and bring it in with + add. Only the new ones are added.</p>
+            </>
+          )}
+        </div>
+      )}
+      {info && !desk && (
         <div className="mx-auto max-w-prose pb-16">
           <header className="mb-5 flex gap-4">
             <BookCover book={info} className="h-32 w-[5.25rem] shrink-0 rounded-md shadow-lg" />
@@ -1398,6 +1838,7 @@ function Reader({ bookId, startListening = false, onBack, themeConfig, themeMode
       themeMode={themeMode}
       bodyClassName="p-0 overflow-hidden flex flex-col"
       hideNowPlaying
+      plain
       headerRight={
         <>
           {canListen && (

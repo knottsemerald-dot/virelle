@@ -8,7 +8,7 @@
 //      archived memories that resemble what was just said and presses them
 //      into the session's hands before it asks.
 //
-//      CORRECTED 2026-08-09 by the operator: byte-light DOES have Cortex. Cortex is
+//      CORRECTED 2026-08-09 by the operator: Virelle DOES have Cortex. Cortex is
 //      Neuralis. An earlier pass in this file claimed otherwise; what was
 //      actually verified was the absence of upstream's cortex.ts SERVICE
 //      MODULE, not the absence of the store. The store holds 253 thoughts

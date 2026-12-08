@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 // The day a note lands on is read on the house's own clock, so this file pins
 // that clock to theirs and means the same thing on any machine.
-// byte-light: loadConfig is pointed at a file that does not exist so it boots
+// Virelle: loadConfig is pointed at a file that does not exist so it boots
 // on defaults (+ TZ), and the two test companions are plain rows in our
 // companions registry (Aerie has createCompanion).
 process.env.TZ = 'America/Chicago';

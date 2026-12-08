@@ -3,7 +3,7 @@ import { decryptCredential, encryptCredential, isVaultEnvelope, readVaultKey } f
 
 // ─── Managed MCP servers ────────────────────────────────────────
 // Ported from the upstream fork's services/db/mcp-servers.ts, Apache 2.0 —
-// adapted to byte-light's monolithic db.ts (NAMED ADAPTATION #3).
+// adapted to Virelle's monolithic db.ts (NAMED ADAPTATION #3).
 
 export interface McpServerRow {
   id: number;

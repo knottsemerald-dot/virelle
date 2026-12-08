@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderOpen, RefreshCw, Loader2, Trash2, Copy, Check, Download } from 'lucide-react';
+import { FolderOpen, RefreshCw, Loader2, Trash2, Copy, Check, Download, FileText, Image as ImageIcon, Music } from 'lucide-react';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin } from './DeskBits';
+import { deskOn } from './mind/parts';
 import { AppShell } from './AppShell';
 import { Paginator, usePaged } from './Paginator';
 import { ThemeConfig } from '../lib/theme';
@@ -100,6 +104,8 @@ export function FilesApp({ onClose, themeConfig, themeMode, embedded }: FilesApp
   // everything currently visible under the active filter.
   const [bulkConfirm, setBulkConfirm] = useState<null | 'orphans' | 'filtered'>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const deskShell = React.useContext(DeskShellContext);
+  const present = useIsPresent();
 
   async function load() {
     setLoading(true);
@@ -224,6 +230,109 @@ export function FilesApp({ onClose, themeConfig, themeMode, embedded }: FilesApp
 
   async function deleteFiltered() {
     await deleteEach(filtered.map((f) => f.fileId));
+  }
+
+  if (deskShell || (embedded && deskOn())) {
+    const word = (f: { id: Filter; label: string }) => <button key={f.id} type="button" className="dk-menu-word" data-on={filter === f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}{f.id === 'orphan' && orphanCount > 0 ? ` (${orphanCount})` : ''}</button>;
+    const canView = (file: FileEntry) => file.contentType === 'image' || file.contentType === 'audio' || isTextFile(file);
+    const body = (
+      <>
+        <section className="dk-win dk-apps-top">
+          <div className="dk-bar">
+            {!embedded && <button type="button" className="dk-apps-back" aria-label="Back from Files" onClick={onClose}>◂</button>}
+            <span className="dk-bar-title">files.exe</span>
+            <span className="dk-apps-count">{totalCount} {totalCount === 1 ? 'file' : 'files'} · {formatSize(totalSize)}</span>
+            <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+          </div>
+          <div className="dk-apps-menu dk-qmenu dk-nmenu">
+            {FILTERS.map(word)}
+            <button type="button" className="dk-qadv" onClick={() => load()}>{loading ? '↻ …' : '↻ refresh'}</button>
+          </div>
+        </section>
+
+        {(orphanCount > 0 || (filter !== 'all' && filtered.length > 0)) && !bulkConfirm && (
+          <div className="dk-nlabel dk-glabel"><span>{orphanCount > 0 ? `${orphanCount} ${orphanCount === 1 ? 'orphan' : 'orphans'}: no message uses ${orphanCount === 1 ? 'it' : 'them'}` : ''}</span>
+            <span className="dk-lbtns">
+              {orphanCount > 0 && <button type="button" className="dk-jbtn" title="Delete every file not referenced by any message" onClick={() => setBulkConfirm('orphans')}>clean orphans</button>}
+              {filter !== 'all' && filtered.length > 0 && <button type="button" className="dk-jbtn" title={`Delete all ${filtered.length} visible ${filter} files`} onClick={() => setBulkConfirm('filtered')}>delete visible</button>}
+            </span></div>
+        )}
+        {bulkConfirm && (
+          <DeskWin title="are_you_sure.txt" tilt={0} className="dk-bpop dk-swide" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}>
+            <p className="dk-bline">{bulkConfirm === 'orphans'
+              ? `Delete ${orphanCount} orphan file${orphanCount === 1 ? '' : 's'}? Files no message uses will be removed from disk.`
+              : `Delete all ${filtered.length} ${filter} file${filtered.length === 1 ? '' : 's'} showing right now? This cannot be undone.`}</p>
+            <div className="dk-ltools dk-ltools-top"><button type="button" className="dk-jbtn" onClick={() => setBulkConfirm(null)}>cancel</button><button type="button" className="dk-lbig dk-ssmall" disabled={bulkBusy} onClick={bulkConfirm === 'orphans' ? cleanOrphans : deleteFiltered}>{bulkBusy ? 'DELETING…' : 'YES, DELETE'}</button></div>
+          </DeskWin>
+        )}
+
+        {loading ? <p className="dk-nempty">loading files…</p>
+          : filtered.length === 0 ? <p className="dk-nempty">{filter === 'orphan' ? 'no orphaned files.' : filter === 'all' ? 'no files uploaded yet.' : `no ${filter} files.`}</p>
+            : (
+              <DeskWin title="uploads/" right={`${filtered.length} showing`} slot={4}>
+                {paged.map((file) => {
+                  const Icon = file.contentType === 'image' ? ImageIcon : file.contentType === 'audio' ? Music : FileText;
+                  const slot = file.contentType === 'image' ? 2 : file.contentType === 'audio' ? 3 : 1;
+                  return (
+                    <div key={file.fileId} className="dk-frow">
+                      <i className="dk-fico" style={{ background: `var(--dk-bar-${slot})`, color: `var(--dk-on-bar-${slot})` }} aria-hidden><Icon size={16} strokeWidth={2.25} /></i>
+                      <span className="dk-fmain">
+                        <b>{file.filename}</b>
+                        <small>{formatSize(file.size)} · {formatDate(file.createdAt)}{!file.inUse && <span className="dk-pill" data-warn="">orphan</span>}</small>
+                        <span className="dk-fbtns">
+                          {canView(file) && <button type="button" className="dk-jbtn" onClick={() => setPreview(file)}>view</button>}
+                          <button type="button" className="dk-jbtn" onClick={() => saveToDevice(`/api/files/${file.fileId}`, file.filename)}>save</button>
+                          {deleteConfirm === file.fileId ? (
+                            <><button type="button" className="dk-jbtn dk-fdel" onClick={() => deleteFile(file.fileId)}>confirm</button><button type="button" className="dk-jbtn" onClick={() => setDeleteConfirm(null)}>cancel</button></>
+                          ) : <button type="button" className="dk-jbtn" onClick={() => setDeleteConfirm(file.fileId)}>delete</button>}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </DeskWin>
+            )}
+        {!loading && pageCount > 1 && (
+          <div className="dk-npager">
+            <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>◂</button>
+            <span>page {page} of {pageCount}</span>
+            <button type="button" aria-label="Next page" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>▸</button>
+          </div>
+        )}
+
+        {preview && (
+          <div className="dk-gover dk-gdark dk-mover" onClick={() => setPreview(null)}>
+            <section className="dk-win dk-bwin dk-gview" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-bar-3)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-3)' }}>
+              <div className="dk-bar">
+                <button type="button" className="dk-apps-back" aria-label="Close this file" onClick={() => setPreview(null)}>✕</button>
+                <span className="dk-bar-title">{preview.filename}</span>
+                {textState === 'ready' && <button type="button" className="dk-qbar-link" onClick={copyBody}>{copyState === 'ok' ? 'copied' : copyState === 'failed' ? 'select it by hand' : 'copy'}</button>}
+                <button type="button" className="dk-qbar-link" onClick={() => saveToDevice(`/api/files/${preview.fileId}`, preview.filename)}>save</button>
+              </div>
+              {preview.contentType === 'image' ? <div className="dk-gpic"><img src={`/api/files/${preview.fileId}`} alt={preview.filename} /></div>
+                : preview.contentType === 'audio' ? <div className="dk-faudio"><audio src={`/api/files/${preview.fileId}`} controls autoPlay /></div>
+                  : textState === 'ready' && textBody !== null ? <pre className="dk-blk-text dk-ftext">{textBody}</pre>
+                    : <p className="dk-bline dk-bquiet">{textState === 'loading' ? 'reading…' : textState === 'toobig' ? `${formatSize(preview.size)} is too big to open in here without stalling the app.` : 'that one would not read.'}</p>}
+              <p className="dk-gfine">{formatSize(preview.size)} · {formatDate(preview.createdAt)}</p>
+            </section>
+          </div>
+        )}
+      </>
+    );
+    if (embedded || !deskShell) return body;
+    return (
+      <motion.div
+        className="dk dk-quests dk-files absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">{body}</div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
   }
 
   return (

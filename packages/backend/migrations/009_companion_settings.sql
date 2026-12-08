@@ -1,8 +1,8 @@
 -- Companion settings — per (companion, tier, scope[, thread]) overrides
 -- for (provider, model, thinking_effort).
 --
--- byte-light-specific design (NOT from reference implementation fork). companion_id is a
--- string identifier validated at the service layer; byte-light has NO
+-- Virelle-specific design (NOT from reference implementation fork). companion_id is a
+-- string identifier validated at the service layer; Virelle has NO
 -- `companions` table today and creating one is out of scope for P0.
 -- Companion A/Companion B identity currently lives in CLAUDE.md + voice routing
 -- (see services/voice.ts which already partitions by 'companion-a'/'companion-b').
@@ -18,7 +18,7 @@
 -- Resolver priority (implemented in services/companion-resolver.ts):
 --   thread > companion > system > existing agent config fallback
 --
--- IF NOT EXISTS used because byte-light's migration runner re-execs every
+-- IF NOT EXISTS used because Virelle's migration runner re-execs every
 -- file on startup (see services/db.ts ~ line 32-69). Matches the convention
 -- established by 005_thread_provider_sessions.sql.
 

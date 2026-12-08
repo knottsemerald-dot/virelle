@@ -20,8 +20,8 @@ test('mixed speaker bubbles render actual roster names and accessible portrait l
   assert.match(html, /alt="Ivy"/);
   assert.match(html, /title="Rook"/);
   assert.match(html, /alt="Rook"/);
-  assert.match(html, />Ivy<\/div>/);
-  assert.match(html, />Rook<\/div>/);
+  assert.match(html, />Ivy<\/span>/);
+  assert.match(html, />Rook<\/span>/);
   assert.doesNotMatch(html, /Companion [AB]/);
   assert.match(html, /data-speaker="companion-a"/);
   assert.match(html, /data-speaker="companion-b"/);
@@ -31,7 +31,7 @@ test('arbitrary companion names and IDs are not replaced with resident names', (
   const html = renderToStaticMarkup(React.createElement(SpeakerBubbles, {
     ...base, rows: [{ speaker: 'custom-id', text: 'A custom companion.' }],
   }));
-  assert.match(html, />Third Companion<\/div>/);
+  assert.match(html, />Third Companion<\/span>/);
   assert.match(html, /title="Third Companion"/);
 });
 
@@ -40,15 +40,15 @@ test('legacy name-tagged rows match their roster identity case-insensitively', (
     ...base, rows: [{ speaker: 'IVY', text: 'A name-tagged message.' }],
   }));
   assert.match(html, /alt="Ivy"/);
-  assert.doesNotMatch(html, />IVY<\/div>/);
+  assert.doesNotMatch(html, />IVY<\/span>/);
 });
 
 test('template names are only a fallback before the roster is available', () => {
   const html = renderToStaticMarkup(React.createElement(SpeakerBubbles, {
     ...base, roster: undefined, rows: [{ speaker: 'companion-a', text: 'Loading.' }, { speaker: 'new-id', text: 'Unknown.' }],
   }));
-  assert.match(html, />Companion A<\/div>/);
-  assert.match(html, />new-id<\/div>/);
+  assert.match(html, />Companion A<\/span>/);
+  assert.match(html, />new-id<\/span>/);
 });
 
 test('neutral narration stays unlabelled even when a roster is present', () => {
@@ -64,6 +64,13 @@ test('interleaved stored/streamed text rows use the same roster-backed labels', 
     ...base, rows: [{ kind: 'text', speaker: 'companion-a', text: 'After a tool call.' }],
     themeConfig: {} as ThemeConfig, themeMode: 'dark',
   }));
-  assert.match(html, />Ivy<\/div>/);
+  assert.match(html, />Ivy<\/span>/);
   assert.doesNotMatch(html, /Companion A/);
+});
+
+test('the message time rides in the first passage\'s name strip, once', () => {
+  const html = renderToStaticMarkup(React.createElement(SpeakerBubbles, {
+    ...base, time: '9:05 AM', rows: [{ speaker: 'companion-a', text: 'One.' }, { speaker: 'companion-b', text: 'Two.' }],
+  } as never));
+  assert.equal((html.match(/class="dk-name-time">9:05 AM</g) ?? []).length, 1);
 });

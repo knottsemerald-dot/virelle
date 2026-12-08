@@ -16,7 +16,7 @@
  * keys a page actually shows or hands to a third party (isRevealableSecret);
  * every other key is write-only from a client.
  *
- * Pattern ported from a sibling fork; byte-light-native implementation.
+ * Pattern ported from a sibling fork; Virelle-native implementation.
  * Lineage credit in the commit body.
  */
 

@@ -1,4 +1,4 @@
-// Auth gate — overlays the whole app when Bytelight has a password configured
+// Auth gate — overlays the whole app when Virelle has a password configured
 // and the user is not yet authenticated. Renders nothing otherwise.
 
 import { useState, type FormEvent } from 'react';
@@ -24,7 +24,7 @@ export function BytelightLoginGate() {
           <Loader2 className="h-6 w-6 animate-spin text-white/70" strokeWidth={1.5} />
           <div>
             <h1 className="text-lg font-medium text-white">Reconnecting</h1>
-            <p className="mt-1 text-xs text-white/50">Waiting for Bytelight to come back.</p>
+            <p className="mt-1 text-xs text-white/50">Waiting for Virelle to come back.</p>
           </div>
         </div>
       </div>
@@ -54,7 +54,7 @@ export function BytelightLoginGate() {
         </div>
         <div className="text-center">
           <h1 className="text-lg font-medium text-white">Locked</h1>
-          <p className="mt-1 text-xs text-white/50">Enter your Bytelight passcode to continue.</p>
+          <p className="mt-1 text-xs text-white/50">Enter your Virelle passcode to continue.</p>
         </div>
         <input
           type="password"

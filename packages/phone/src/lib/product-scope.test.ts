@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { APPS, appForPath } from './apps';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const restored = ['canvas', 'weather', 'spotify', 'fieldnotes', 'memory', 'treehouse', 'integrations', 'xray', 'journal', 'theater', 'gif', 'cutout'];
+const restored = ['canvas', 'spotify', 'fieldnotes', 'memory', 'treehouse', 'integrations', 'xray', 'journal', 'theater', 'gif', 'cutout'];
 
 test('all original BL apps and retained custom apps are reachable', () => {
   for (const id of [...restored, 'questing', 'studio', 'settings']) {
@@ -37,7 +37,6 @@ test('custom appearance and the dedicated Questing game survive foundation resto
   for (const feature of ['AppearanceRuntime', 'ThemedAppBackground', 'applyThemeDurably', 'savePresetsDurably', 'QuestingApp']) assert.ok(app.includes(feature), feature);
   const settings = read('../components/SettingsDashboard.tsx');
   assert.match(settings, /AppearanceStudio/);
-  assert.match(settings, /lockSpotifyOf/);
   assert.match(settings, /Weather home/);
   assert.match(read('../components/QuestingApp.tsx'), /BossBattles/);
 });

@@ -1,4 +1,4 @@
-// Copyright 2026 Byte-light contributors. Licensed under the Apache License 2.0.
+// Copyright 2026 Virelle contributors. Licensed under the Apache License 2.0.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CODEX_OPERATING_CONTRACT } from './codex-operating-contract.js';
@@ -21,7 +21,7 @@ test('spontaneous wakes use the same picture door as the wake outcome contract',
   assert.match(CODEX_OPERATING_CONTRACT, /portrait\|landscape/);
 });
 
-test('local Journal instructions match byte-light and preserve small-screen drafting', () => {
+test('local Journal instructions match Virelle and preserve small-screen drafting', () => {
   assert.match(CODEX_OPERATING_CONTRACT, /127\.0\.0\.1:3012\/api\/internal\/journal/);
   assert.doesNotMatch(CODEX_OPERATING_CONTRACT, /3013|3003|phone's Journal app/);
   assert.match(CODEX_OPERATING_CONTRACT, /code block/i);

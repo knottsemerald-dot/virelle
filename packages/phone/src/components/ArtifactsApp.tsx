@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useContext } from 'react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { DeskWin, deskSlug } from './DeskBits';
 import { motion, AnimatePresence } from 'motion/react';
 import { Box, ChevronLeft, Play, Trash2, Code, Eye } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -346,6 +348,72 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
       return () => clearTimeout(timer);
     }
   }, [view, selectedArtifact, renderInIframe]);
+
+  const deskShell = useContext(DeskShellContext);
+  if (deskShell) {
+    const back = () => { if (view !== 'list') { setView('list'); setSelectedArtifact(null); } else onClose(); };
+    return (
+      <motion.div
+        className="dk dk-quests dk-artifacts absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label={view === 'list' ? 'Back from Artifacts' : 'Back to the artifacts'} onClick={back}>◂</button>
+              <span className="dk-bar-title">{view === 'list' || !selectedArtifact ? 'artifacts.exe' : `${deskSlug(selectedArtifact.name, 22) || 'artifact'}.jsx`}</span>
+              {view === 'list' && <span className="dk-apps-count">{loading ? 'loading…' : `${artifacts.length} ${artifacts.length === 1 ? 'thing' : 'things'}`}</span>}
+            </div>
+            {selectedArtifact && view !== 'list' ? (
+              <div className="dk-lrow dk-cv-tools">
+                <span className="dk-lonoff" role="group" aria-label="Show">
+                  <button type="button" data-on={view === 'preview' || undefined} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>run it</button>
+                  <button type="button" data-on={view === 'code' || undefined} aria-pressed={view === 'code'} onClick={() => setView('code')}>code</button>
+                </span>
+                <button type="button" className="dk-jbtn" style={{ marginLeft: 'auto' }} onClick={() => deleteArtifact(selectedArtifact.id)}>delete</button>
+              </div>
+            ) : (
+              <p className="dk-bline dk-lb-fine">Little working things we've built for you. Tap one to run it.</p>
+            )}
+          </section>
+          {error && <p className="dk-lnote" role="alert">{error}</p>}
+          {loading ? <p className="dk-lnote">loading…</p> : view === 'list' ? (
+            artifacts.length === 0 ? (
+              <DeskWin title="empty.txt" tilt={0} className="dk-bpop"><p className="dk-bline">No artifacts yet.<small>Interactive things will appear here.</small></p></DeskWin>
+            ) : (
+              <DeskWin title="artifacts/" slot={2}>
+                {artifactsPage.visible.map((artifact) => (
+                  <button key={artifact.id} type="button" className="dk-lb-row dk-th-night" onClick={() => loadArtifact(artifact.id)}>
+                    <span className="dk-lb-thumb dk-af-thumb">{artifact.thumbnail ? <img src={artifact.thumbnail} alt="" /> : (artifact.name.trim().charAt(0) || '?').toUpperCase()}</span>
+                    <span className="dk-lb-info">
+                      <b>{artifact.name}</b>
+                      {artifact.description && <small>{artifact.description}</small>}
+                      <small>{new Date(artifact.updated_at).toLocaleDateString()}</small>
+                    </span>
+                    <span className="dk-pill">run ▸</span>
+                  </button>
+                ))}
+                <Paginator page={artifactsPage.page} pageCount={artifactsPage.pageCount} onPage={artifactsPage.setPage} colors={colors} />
+              </DeskWin>
+            )
+          ) : view === 'preview' ? (
+            <DeskWin title="running" slot={3} className="dk-af-stage">
+              {/* Same wall as the old view: scripts only, never allow-same-origin. */}
+              <iframe ref={iframeRef} className="dk-af-frame" sandbox="allow-scripts" title="Artifact Preview" />
+            </DeskWin>
+          ) : (
+            <DeskWin title="source.txt" slot={4} right={`${selectedArtifact?.code.length ?? 0} letters`}>
+              <pre className="dk-blk-text dk-af-code">{selectedArtifact?.code}</pre>
+            </DeskWin>
+          )}
+        </div>
+        <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div

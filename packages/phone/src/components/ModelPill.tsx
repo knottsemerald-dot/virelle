@@ -41,6 +41,8 @@ interface ModelPillProps {
    * companion and tier; a thread pick still beats it.
    */
   defaultFor?: { companionId: string; name: string; tier: 'interactive' | 'autonomous'; label: string };
+  /** Desktop look, with defaultFor: draw the trigger as a cartridge plus a 'swap' key. The sheet is the same one. */
+  cart?: boolean;
 }
 
 const EFFORT_OPTIONS: ThinkingEffort[] = ['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -79,7 +81,7 @@ function effortLabel(e: ThinkingEffort): string {
   return e === 'xhigh' ? 'Extra high' : e.charAt(0).toUpperCase() + e.slice(1);
 }
 
-export function ModelPill({ themeConfig, themeMode, defaultFor }: ModelPillProps) {
+export function ModelPill({ themeConfig, themeMode, defaultFor, cart }: ModelPillProps) {
   const colors = themeConfig[themeMode];
   const activeThreadId = useActiveThreadId();
   // A default pick is thread-blind: no thread is read or written.
@@ -335,7 +337,17 @@ export function ModelPill({ themeConfig, themeMode, defaultFor }: ModelPillProps
 
   return (
     <>
-      {defaultFor ? (
+      {defaultFor && cart ? (
+        <>
+          <span className="dk-carts">
+            <button type="button" className="dk-cart" data-on={(effective && ownThreadPick) || undefined} data-off={(effective && !ownThreadPick) || undefined} onClick={() => void openSheet()} aria-label={`${defaultFor.label}: ${effective ? pillLabel : 'loading'}`}>
+              {effective ? (ownThreadPick ? modelName(effective.provider, effective.model) : 'house default') : 'reading…'}
+              <small>{effective ? (ownThreadPick ? `thinking: ${effortLabel(effective.thinkingEffort)}` : `${modelName(effective.provider, effective.model)}`) : ' '}</small>
+            </button>
+          </span>
+          <button type="button" className="dk-jbtn dk-co-swap" onClick={() => void openSheet()}>swap ▸</button>
+        </>
+      ) : defaultFor ? (
         <button
           onClick={() => void openSheet()}
           className={cn('flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs', colors.panelBorder, colors.textMain)}

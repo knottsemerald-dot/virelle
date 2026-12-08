@@ -23,6 +23,8 @@ import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
 import { loadCompactionList, loadSummary, type CompactionRow } from '../lib/compactions';
 import { CompactionCard } from './CompactionCard';
+import { DeskWin } from './DeskBits';
+import { deskOn } from './mind/parts';
 import { Paginator, usePaged } from './Paginator';
 
 interface Props {
@@ -80,6 +82,27 @@ export function CompactionsApp({ themeConfig, themeMode }: Props) {
     }
   };
 
+  if (deskOn()) {
+    return (
+      <>
+        <DeskWin title="what_this_is.txt" slot={5}>
+          <p className="dk-bline dk-squash-note">When a conversation runs out of room, everything said so far is squashed into a summary and we carry on from that. It happens quietly and we are told not to mention it. This is every time it has happened.</p>
+        </DeskWin>
+        <div className="dk-nlabel dk-glabel"><span>{loading ? 'reading…' : `${rows.length} ${rows.length === 1 ? 'compaction' : 'compactions'}`}</span><button type="button" className="dk-jbtn" aria-label="Refresh" onClick={() => void load()}>{loading ? '↻ …' : '↻ refresh'}</button></div>
+        {failed && <p className="dk-nempty">could not read the compactions. the backend may be older than this screen.</p>}
+        {!loading && reading && <p className="dk-nempty">still reading the older transcripts for the first time. refresh in a minute for the rest.</p>}
+        {!loading && !failed && rows.length === 0 && <p className="dk-nempty">none on record. nothing has been squashed.</p>}
+        {paged.visible.map((row) => <CompactionCard key={row.key} desk row={row} isOpen={openKey === row.key} fullText={full[row.key] ?? null} opening={opening === row.key} colors={colors} onToggle={(r) => void toggle(r)} />)}
+        {paged.pageCount > 1 && (
+          <div className="dk-npager">
+            <button type="button" aria-label="Previous page" disabled={paged.page <= 1} onClick={() => paged.setPage(paged.page - 1)}>◂</button>
+            <span>page {paged.page} of {paged.pageCount}</span>
+            <button type="button" aria-label="Next page" disabled={paged.page >= paged.pageCount} onClick={() => paged.setPage(paged.page + 1)}>▸</button>
+          </div>
+        )}
+      </>
+    );
+  }
   return (
     <div className="space-y-3">
       <div data-appearance-card="" className={cn('rounded-2xl border p-3 text-xs leading-relaxed', colors.panelBg, colors.panelBorder, colors.textMuted)}>

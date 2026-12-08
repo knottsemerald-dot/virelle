@@ -4,7 +4,7 @@
  * reports, so the existing ContextIndicator lights up for this lane too.
  *
  * Ported whole from the upstream warm lane (session-usage reader + transcript
- * locator), adapted to byte-light's model catalog (`MODEL_VARIANTS`). The
+ * locator), adapted to Virelle's model catalog (`MODEL_VARIANTS`). The
  * transcript is the CLI's own on-disk record (`~/.claude/projects/<key>/
  * <sessionId>.jsonl`); reading it is observation only — nothing here touches
  * the session, the child process, or the delivery path.
@@ -161,7 +161,7 @@ export interface UsageBaseline {
 /**
  * What one turn added, derived from running totals against the previous
  * baseline. Ported from Aerie 18ec6725's inline delta rule verbatim;
- * extracted to a pure function only because byte-light's lane state lives in
+ * extracted to a pure function only because Virelle's lane state lives in
  * a per-lane Map inside the runtime, out of a unit test's reach — the
  * fixture tests the acceptance criteria demand run against this function.
  *

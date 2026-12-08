@@ -66,7 +66,7 @@ import {
   pass as euchrePass, play as euchrePlay, decideEuchreCall, decideEuchrePlay,
   decideEuchreDiscard, type EuchreState,
 } from '../services/db/euchre.js';
-// byte-light's registry (services/db/rooms.ts): the row id IS the slug.
+// Virelle's registry (services/db/rooms.ts): the row id IS the slug.
 import { listCompanions } from '../services/db/rooms.js';
 import { registry } from '../services/ws.js';
 

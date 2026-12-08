@@ -135,7 +135,7 @@ describe('official MCP belt transport', () => {
     const { client, transport } = await connect(url);
     const refused = await client.callTool({ name: 'send_voice_note', arguments: {} });
     assert.equal(refused.isError, true);
-    assert.match((refused.content as Array<{ text: string }>)[0].text, /requires an active byte-light Codex turn/);
+    assert.match((refused.content as Array<{ text: string }>)[0].text, /requires an active Virelle Codex turn/);
     assert.equal(executed, false);
     await transport.terminateSession();
     await client.close();
@@ -234,7 +234,7 @@ describe('a Claude CLI lane on the house kit', () => {
     const lane = await connectAsLane(url, 'primary');
     const refused = await lane.client.callTool({ name: 'send_voice_note', arguments: {} });
     assert.equal(refused.isError, true);
-    assert.match((refused.content as Array<{ text: string }>)[0].text, /requires an active byte-light turn in this lane/);
+    assert.match((refused.content as Array<{ text: string }>)[0].text, /requires an active Virelle turn in this lane/);
     assert.equal(executed, false);
     await lane.transport.terminateSession();
     await lane.client.close();

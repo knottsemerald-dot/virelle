@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { DeskShellContext } from '../DeskChrome';
+import { DeskWin } from '../DeskBits';
 import { Download, Loader2, Upload, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from '../../ui';
@@ -13,6 +15,7 @@ export function StudioTransformPanel({ colors, kind, settings, imageModelId, onM
   onModelChange: (id: string) => void; onDownload: (image: GeneratedImage) => Promise<unknown> | void; onPrepareDownload?: (src: string) => void;
 }) {
   const face = kind === 'face-transplant';
+  const desk = useContext(DeskShellContext);
   const [slots, setSlots] = useState<Array<TransformationUpload | null>>([null, null, null]);
   const [uploading, setUploading] = useState([false, false, false]);
   const [edits, setEdits] = useState(''), [assignments, setAssignments] = useState('');
@@ -73,6 +76,44 @@ export function StudioTransformPanel({ colors, kind, settings, imageModelId, onM
   const model = settings?.models.find(m => m.id === imageModelId);
   const blocked = !settings || !settings.settings.enabled || (!!model?.metered && (!settings.allowMeteredImages || !settings.settings.hasOpenRouterKey));
   const labels = face ? ['Image 1 · Base artwork', 'Image 2 · First person’s face', 'Image 3 · Second person’s face (optional)'] : ['Image 1 · First reference', 'Image 2 · Second reference'];
+  if (desk) {
+    const deskLabels = face ? ['base artwork', 'first face', 'second face'] : ['first picture', 'second picture'];
+    const filled = slots.slice(0, deskLabels.length).filter(Boolean).length;
+    const removeSlot = (index: number) => { tickets.current[index]++; URL.revokeObjectURL(slots[index]!.preview); previews.current.delete(slots[index]!.preview); setSlots(current => current.map((v, i) => i === index ? null : v)); };
+    return <div className="dk-tx" role="region" aria-label={face ? 'Face Transplant' : 'Smash & Mash'}>
+      <DeskWin title={face ? 'face_transplant.exe' : 'smash_and_mash.exe'} right={`${filled} of ${deskLabels.length} pictures`} slot={face ? 2 : 5}>
+        <p className="dk-sprompt dk-tx-hint">{face ? "Change who's in a picture and keep its style. Your fixed Face Transplant instructions are added for you." : 'Two pictures in, one new picture out. Your fixed Smash prompt is added for you.'} These pictures stay separate from My Styles and the people drawers.</p>
+        <div className="dk-tx-slots">{deskLabels.map((name, index) => {
+          const slot = slots[index];
+          return <div key={name} className="dk-tx-slot" data-on={!!slot || undefined}>
+            <b>{index + 1} · {name}</b>
+            {slot ? <img src={slot.preview} alt={labels[index]} /> : face && index === 2 && <span>optional</span>}
+            <span className="dk-tx-btns">
+              <label className="dk-jbtn" aria-disabled={busy || uploading[index] || undefined}>{uploading[index] ? 'adding…' : slot ? 'replace' : '+ add picture'}<input aria-label={`Upload ${labels[index]}`} type="file" accept="image/*" disabled={busy || uploading[index]} className="sr-only" onChange={e => { void upload(index, e.target.files?.[0]); e.target.value = ''; }} /></label>
+              {slot && <button type="button" className="dk-jbtn" aria-label={`Remove ${labels[index]}`} disabled={busy || uploading[index]} onClick={() => removeSlot(index)}>✕</button>}
+            </span>
+          </div>;
+        })}</div>
+        {face && <>
+          <div className="dk-lrow dk-lrow-top"><span className="dk-lkey">who</span><input className="dk-lfield" value={assignments} maxLength={1000} disabled={busy} onChange={e => setAssignments(e.target.value)} placeholder="picture 2 → woman on the left; picture 3 → man on the right" aria-label="Face assignments" />
+            <small className="dk-phint">{slots[2] ? 'needed when there are two faces.' : 'optional with one face.'}</small></div>
+          <textarea className="dk-jbody dk-lpage dk-lpaper dk-ppaper" rows={3} value={edits} maxLength={4000} disabled={busy} onChange={e => setEdits(e.target.value)} placeholder="Any other changes you want in this edit… (optional)" aria-label="Additional edits" />
+        </>}
+        <div className="dk-lrow dk-lrow-top"><span className="dk-lkey">model</span><select className="dk-lfield dk-sselect" value={imageModelId} disabled={busy || !settings} onChange={e => onModelChange(e.target.value)} aria-label="Image model">{(settings?.models ?? [{ id: 'subscription-auto', label: 'ChatGPT subscription · automatic', metered: false }]).map(m => <option key={m.id} value={m.id} disabled={m.metered && (!settings?.allowMeteredImages || !settings?.settings.hasOpenRouterKey)}>{m.label}{m.metered ? ' · paid OpenRouter' : ''}</option>)}</select>
+          {model?.metered && <small className="dk-phint">Uses your OpenRouter credits. This one costs money per picture.</small>}</div>
+        {error && <div className="dk-lerr" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error}</div>}
+        {settings && !settings.settings.enabled && <div className="dk-lerr">Image generation is off. Turn it on in Studio settings first.</div>}
+        <div className="dk-ltools"><small className="dk-phint">uses only the pictures above.</small>
+          <button type="button" className="dk-lbig" disabled={busy || uploading.some(Boolean) || !slots[0] || !slots[1] || (face && !!slots[2] && !assignments.trim()) || blocked} onClick={generate}>{busy ? 'WORKING…' : `${face ? 'TRANSPLANT' : 'SMASH'}${model?.metered ? ' · PAID' : ''} ▸`}</button></div>
+      </DeskWin>
+      {busy && <DeskWin title="working.txt" tilt={0} className="dk-bpop dk-swide" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}><p className="dk-bline" role="status">working · {status || 'starting'}</p></DeskWin>}
+      {result && <DeskWin title="result.png" right="also in your gallery" slot={3}>
+        <div className="dk-spic"><ZoomableImage src={result.src} alt={face ? 'Face Transplant result' : 'Smash & Mash result'} className="max-h-[65vh] w-full object-contain" /></div>
+        <div className="dk-ltools dk-ltools-top dk-ltools-end"><button type="button" className="dk-lbig dk-ssmall" onClick={() => onDownload(result)}>save picture</button></div>
+      </DeskWin>}
+    </div>;
+  }
+
   return <section aria-label={face ? 'Face Transplant' : 'Smash & Mash'} className={cn('rounded-2xl border p-4 space-y-4 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
     <div><h2 className="font-semibold">{face ? 'Face Transplant' : 'Smash & Mash'}</h2><p className={cn('mt-1 text-xs leading-relaxed', colors.textMuted)}>{face ? 'Change who is depicted while preserving the base artwork’s style and presentation. Your fixed Face Transplant instructions are applied automatically.' : 'Two equal references, one cohesive new image. Your fixed Smash prompt is applied automatically.'} These uploads stay separate from My Styles and character drawers.</p></div>
     <div className="grid gap-3 sm:grid-cols-2">{labels.map((label, index) => <div key={label} className={cn('rounded-xl border p-3 space-y-2 min-w-0', colors.panelBorder)}>

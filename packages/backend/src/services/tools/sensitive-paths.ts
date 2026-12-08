@@ -1,10 +1,10 @@
 /**
- * Sensitive-file deny-list for byte-light's PreToolUse hook + any
+ * Sensitive-file deny-list for Virelle's PreToolUse hook + any
  * future runtime-native tool surface.
  *
  * Ported from reference implementation Fork (reference implementation L13) — `reference implementation/e4804c8` (initial
  * deny-list) and `reference implementation/564532d` (Bash/glob substring layer +
- * SDK PreToolUse wiring). byte-light adopts the same mechanism;
+ * SDK PreToolUse wiring). Virelle adopts the same mechanism;
  * the June builtin pattern set was removed in the Slice 3a
  * empty-socket port (operator Phase 0.5 directive).
  *
@@ -22,7 +22,7 @@
  * This deny-list is the structural fallback for that case. Tools
  * route their resolved path through `isSensitivePath` and refuse
  * (or redact, for `list_files`) when the path matches the deny
- * patterns. In byte-light, the primary enforcement point is
+ * patterns. In Virelle, the primary enforcement point is
  * `services/hooks.ts::buildPreToolUse` — the Claude Agent SDK's
  * PreToolUse hook gates Read/Grep/Glob/Bash before execution.
  *
@@ -30,7 +30,7 @@
  *
  * The adversary is NOT the model. The model executes its context
  * literally; the adversary is whoever can inject instructions into
- * that context. byte-light's exposure vectors:
+ * that context. Virelle's exposure vectors:
  *   - `messages_search` / `messages_search_semantic` returns can
  *     carry attacker-controlled text from prior turns.
  *   - MCP tool returns (Calendar, Discord, Gmail, Notion search,
@@ -60,10 +60,10 @@
  * - **`search_text`** — SKIP matching files during the recursive walk
  *   (same pattern as `node_modules` / `.git` already does).
  *
- * byte-light does NOT yet have these reference implementation-native built-in tools;
+ * Virelle does NOT yet have these reference implementation-native built-in tools;
  * the policy is enforced at `hooks.ts::buildPreToolUse` instead, which
  * gates the Claude Agent SDK's native Read/Grep/Glob/Bash. When/if
- * byte-light adds runtime-native built-ins (e.g. for Codex via
+ * Virelle adds runtime-native built-ins (e.g. for Codex via
  * Step 6B-B), each handler imports `isSensitivePath()` and refuses
  * with the same shape.
  *

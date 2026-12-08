@@ -3,7 +3,7 @@
 // Companions talk to /api/internal/note(s) instead — see routes/internal-routes.ts.
 //
 // Ported whole from Aerie's routes/notes.ts. Only change: getDb comes from
-// byte-light's services/db/init.js.
+// Virelle's services/db/init.js.
 
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';

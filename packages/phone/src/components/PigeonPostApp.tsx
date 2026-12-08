@@ -1,7 +1,10 @@
 // Pigeon Post: slow mail between houses, carried by adopted birds.
 // Letters from other houses are shown here as plain text for the owner to read.
 // They are never handed to a companion, unless the owner taps "show" on that one letter.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { motion, useIsPresent } from 'motion/react';
+import { DeskShellContext, DeskTaskbar } from './DeskChrome';
+import { birdFileName, tasteStamp } from '../lib/pigeon-desk';
 import { Bird, Copy, Eye, Feather, ImagePlus, Send, X } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { apiFetch } from '../bytelight';
@@ -22,8 +25,8 @@ const POSTSCRIPT_KEY = 'bytelight.pigeon.postscript';
 type BirdCard = { id: string; name: string; traits: PigeonTraits };
 type MyBird = BirdCard & { state: 'home' | 'flying-out' | 'visiting' | 'flying-home'; with: string | null; dueAt: number | null; portrait: string | null; painting: boolean; paintFailed: boolean; canPaint: boolean };
 type Taste = { days: number; verdict: 'loved' | 'fine' | 'hated'; line: string };
-type Guest = { letterId: string; from: string; bird: BirdCard; portrait: string | null; body: string; signer: string; arrivedAt: number; read: boolean; trinket: string | null; picture?: boolean; shown?: boolean };
-type InboxItem = { id: string; kind: 'letter' | 'reply'; from: string; body: string; signer: string; arrivedAt: number; snack: string | null; taste: Taste | null; trinket: string | null; birdName: string; picture?: boolean; shown?: boolean };
+type Guest = { letterId: string; from: string; bird: BirdCard; portrait: string | null; body: string; signer: string; arrivedAt: number; read: boolean; trinket: string | null; picture?: boolean; shown?: boolean; turnedAway?: string[] };
+type InboxItem = { id: string; kind: 'letter' | 'reply'; from: string; body: string; signer: string; arrivedAt: number; snack: string | null; taste: Taste | null; trinket: string | null; birdName: string; picture?: boolean; shown?: boolean; turnedAway?: string[] };
 type SentItem = { id: string; kind: 'letter' | 'reply'; to: string; body: string; sentAt: number; arrivesAt: number; snack: string | null; taste: Taste | null; picture?: boolean };
 export type PigeonState = {
   canPostscript?: boolean; canShow?: boolean; canPicture?: boolean; notice?: string;
@@ -64,6 +67,10 @@ type Tab = typeof TABS[number];
 
 export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: () => void; themeConfig: ThemeConfig; themeMode: 'dark' | 'light' }) {
   const colors = themeConfig[themeMode];
+  const desk = useContext(DeskShellContext);
+  const present = useIsPresent();
+  // Which arrived or sent letters are unrolled (Desktop look).
+  const [unrolled, setUnrolled] = useState<Set<string>>(() => new Set());
   const [state, setState] = useState<PigeonState | null>(null);
   const [tab, setTab] = useState<Tab>('Loft');
   const [error, setError] = useState('');
@@ -103,10 +110,11 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
     return () => { live = false; };
   }, [needsDream]);
 
-  const card = cn('rounded-2xl border p-4', colors.panelBg, colors.panelBorder);
-  const field = cn('w-full rounded-xl border bg-transparent px-3 py-2 text-sm outline-none', colors.panelBorder, colors.textMain);
-  const button = 'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50';
-  const primary = { background: colors.accent, color: 'var(--bytelight-on-accent)' } as const;
+  const card = desk ? 'dk-win dk-pcard' : cn('rounded-2xl border p-4', colors.panelBg, colors.panelBorder);
+  const field = desk ? 'dk-lfield dk-pfield' : cn('w-full rounded-xl border bg-transparent px-3 py-2 text-sm outline-none', colors.panelBorder, colors.textMain);
+  const button = desk ? 'dk-lbig dk-pbtn' : 'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50';
+  const primary = desk ? { background: 'var(--dk-highlight)', color: 'var(--dk-on-highlight, var(--dk-ink))' } as const : { background: colors.accent, color: 'var(--bytelight-on-accent)' } as const;
+  const kitMuted = desk ? 'dk-pmuted' : colors.textMuted;
 
   let body: ReactNode = <p className={cn('p-6 text-sm', colors.textMuted)}>Climbing up to the loft…</p>;
   if (state && !state.loft.ready) body = <LoftSetup card={card} field={field} button={button} primary={primary} muted={colors.textMuted} busy={busy} onSave={(name, url) => run(() => pigeon('/loft', post({ name, url }, 'PUT')))} />;
@@ -157,6 +165,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
             {l.signer && <p className={cn('mt-1 text-xs', colors.textMuted)}>signed, {l.signer}</p>}
             {l.snack && <p className={cn('mt-2 text-xs', colors.textMuted)}>They fed it: {l.snack}.{l.taste ? ` ${l.taste.line}` : ''}</p>}
             {l.trinket && <p className={cn('mt-1 text-xs', colors.textMuted)}>It was carrying {l.trinket}.</p>}
+            {!!l.turnedAway?.length && <p className={cn('mt-1 text-xs', colors.textMuted)}>It arrived with more than this house kept: {l.turnedAway.join('; ')}.</p>}
           </div>)}
         </Section>
         <Section muted={colors.textMuted} title="Sent">
@@ -178,6 +187,145 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
     </div>
   </>;
 
+  if (desk) {
+    const kit = { card, field, button, primary, muted: kitMuted, busy, desk: true };
+    const adopt = (stray: number, name: string) => run(() => pigeon('/adopt', post({ stray, name })));
+    const toggleRoll = (id: string) => setUnrolled((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+    const day = (at: number) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const columns = <T,>(items: T[]) => [items.filter((_, i) => i % 2 === 0), items.filter((_, i) => i % 2 === 1)];
+    let inner: ReactNode = <p className="dk-nempty">climbing up to the loft…</p>;
+    if (state && !state.loft.ready) inner = <section className="dk-win"><div className="dk-bar"><span className="dk-bar-title">build_your_loft.txt</span></div><LoftSetup {...kit} onSave={(name, url) => run(() => pigeon('/loft', post({ name, url }, 'PUT')))} /></section>;
+    else if (state && climbing && state.birds.length === 0) inner = <p className="dk-nempty">climbing up to the roof. something is rustling up there…</p>;
+    else if (state && state.birds.length === 0) inner = <section className="dk-win"><div className="dk-bar"><span className="dk-bar-title">rooftop_at_dusk.png</span></div><Rooftop state={state} {...kit} onAdopt={adopt} first /></section>;
+    else if (state) {
+      const homeCount = state.birds.filter((b) => b.state === 'home').length;
+      const counts = [homeCount ? `${homeCount} home` : '', state.birds.length - homeCount ? `${state.birds.length - homeCount} out flying` : '', state.guests.length ? `${state.guests.length} visiting` : ''].filter(Boolean).join(' · ') || 'the perch is empty';
+      inner = <>
+        {tab === 'Loft' && <>
+          <section className="dk-win dk-pscene" style={{ ['--dk-bar' as string]: 'var(--dk-bar-3)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-3)' }}>
+            <div className="dk-bar"><span className="dk-bar-title">{birdFileName(state.loft.name, 'png')}</span></div>
+            <LoftScene plain name={state.loft.name} home={homeCount} away={state.birds.length - homeCount} guests={state.guests.length} />
+            <div className="dk-pplaque"><span>{state.loft.name.toUpperCase()}</span><span>{counts}</span></div>
+          </section>
+          {state.incoming.map((f, i) => <aside key={i} className="dk-win dk-pair" data-tilt={i % 2} style={{ ['--dk-bar' as string]: 'var(--dk-bar-1)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-1)' }}>
+            <div className="dk-bar"><span className="dk-bar-title">in_the_air.txt</span><span aria-hidden>↗</span></div>
+            <p>Something is flying toward you from <u>{f.from}</u>. It lands {until(f.arrivesAt)}.</p>
+          </aside>)}
+          {state.guests.length > 0 && <div className="dk-nlabel"><span>pecking at {state.loft.name.toLowerCase()}</span><span>{state.guests.length} {state.guests.length === 1 ? 'visitor' : 'visitors'}</span></div>}
+          {state.guests.map((g) => <GuestCard key={g.letterId} guest={g} {...kit}
+            onRead={() => { if (!g.read) void pigeon(`/letters/${g.letterId}/read`, post({})).then(setState).catch(() => {}); }}
+            canShow={!!state.canShow} canPostscript={!!state.canPostscript} canPicture={!!state.canPicture} onShow={() => show(g.letterId)}
+            onSendHome={(snack, reply, extras) => run(() => pigeon(`/guests/${g.letterId}/send-home`, post({ snack, body: reply, ...extras })), () => fly('depart'), writing(!!extras.postscript))} />)}
+          <div className="dk-nlabel"><span>your birds</span><span>{state.birds.length} of {state.birdsAllowed} {state.birdsAllowed === 1 ? 'perch' : 'perches'}</span></div>
+          {state.birds.map((b, i) => <section key={b.id} className="dk-win dk-pbird" style={{ ['--dk-bar' as string]: `var(--dk-bar-${(i % 3) + 1})`, ['--dk-on-bar' as string]: `var(--dk-on-bar-${(i % 3) + 1})` }}>
+            <div className="dk-bar"><span className="dk-bar-title">{birdFileName(b.name, 'brd')}</span><span className="dk-apps-count">{b.state === 'home' ? 'home' : 'away'}</span></div>
+            <div className="dk-pbird-row">
+              <span className="dk-ppic"><PigeonPortrait traits={b.traits} size={72} away={b.state !== 'home'} portrait={b.portrait} mystery={!b.portrait && !!b.traits.look} /></span>
+              <span className="dk-pbird-main">
+                <b>{b.name}</b>
+                {b.traits.look && <span>{b.traits.look}</span>}
+                <small>{b.traits.quirks.join(' ')}</small>
+                <span className="dk-pstatus" data-away={b.state !== 'home' || undefined}>{birdLine(b).replace(/\.$/, '').toLowerCase()}</span>
+                {b.painting && <small>sitting for its portrait. the paint is still wet.</small>}
+              </span>
+            </div>
+            {!b.painting && !b.portrait && b.canPaint && <div className="dk-ltools"><button type="button" className="dk-jbtn" disabled={busy} onClick={() => run(() => pigeon(`/birds/${b.id}/repaint`, post({})))}>{b.paintFailed ? 'the portrait did not come out. try again' : 'paint its portrait'}</button></div>}
+          </section>)}
+          {state.strays.length > 0
+            ? <section className="dk-win"><div className="dk-bar"><span className="dk-bar-title">room_for_one_more.png</span></div><Rooftop state={state} {...kit} onAdopt={adopt} /></section>
+            : climbing ? <div className="dk-nlabel"><span /><span>something is rustling on the roof…</span></div>
+              : state.nextBirdAt !== null && <div className="dk-nlabel"><span /><span>room for another bird after {state.nextBirdAt} letters · you've sent {state.lettersSent}</span></div>}
+        </>}
+        {tab === 'Write' && <WriteDesk state={state} {...kit}
+          onSend={(birdId, peerId, text, extras, done) => run(() => pigeon('/letters', post({ birdId, peerId, body: text, ...extras })), () => { done(); setTab('Loft'); fly('depart'); }, writing(!!extras.postscript))} goFriends={() => setTab('Friends')} />}
+        {tab === 'Mail' && <>
+          <div className="dk-nlabel"><span>arrived</span><span>{state.inbox.length}</span></div>
+          {state.inbox.length === 0 && <p className="dk-nempty">nothing has landed yet.</p>}
+          {state.inbox.map((l, i) => {
+            const stamp = tasteStamp(l.taste);
+            const open = unrolled.has(l.id);
+            return <section key={l.id} className="dk-win dk-pmail" data-tilt={open ? undefined : i % 2}>
+              <button type="button" className="dk-lenv dk-pmail-env" aria-expanded={open} onClick={() => toggleRoll(l.id)}>
+                <span className="dk-lseal" aria-hidden><Bird size={18} strokeWidth={2.25} /></span>
+                <span className="dk-lenv-main"><b>{l.kind === 'reply' ? `${l.birdName || 'Your bird'} came home from ${l.from}` : `${l.birdName || 'A bird'} from ${l.from}`}</b>
+                  <span>{day(l.arrivedAt)}{l.signer ? ` · signed, ${l.signer}` : ''}{l.snack ? ` · they fed it: ${l.snack}` : ''}</span></span>
+                {stamp && <span className="dk-lstamp" data-tone={stamp.tone}>{stamp.lines.map((line, n) => <span key={n}>{line}</span>)}</span>}
+              </button>
+              {open && <div className="dk-pscroll">
+                {l.body ? <p className="dk-jbody dk-jplain">{l.body}</p> : <p className="dk-pquiet">No note. Just a well-fed bird.</p>}
+                {l.picture && <LetterPicture letterId={l.id} />}
+                {l.taste && <p className="dk-pquiet">{l.taste.line}</p>}
+                {l.trinket && <p className="dk-pquiet">It was carrying {l.trinket}.</p>}
+                {!!l.turnedAway?.length && <p className="dk-pquiet">It arrived with more than this house kept: {l.turnedAway.join('; ')}. Tell the boys and they can look into it.</p>}
+                {state.canShow && (l.body || l.picture) && <ShowButton desk shown={!!l.shown} busy={busy} muted={kitMuted} onShow={() => show(l.id)} />}
+              </div>}
+            </section>;
+          })}
+          <div className="dk-nlabel"><span>sent</span><span>{state.sent.length}</span></div>
+          {state.sent.length === 0 && <p className="dk-nempty">you have not released a bird yet.</p>}
+          {state.sent.map((l, i) => {
+            const stamp = tasteStamp(l.taste);
+            const open = unrolled.has(l.id);
+            return <section key={l.id} className="dk-win dk-pmail" data-tilt={open ? undefined : (i + 1) % 2}>
+              <button type="button" className="dk-lenv dk-pmail-env" aria-expanded={open} onClick={() => toggleRoll(l.id)}>
+                <span className="dk-lseal" data-sent="" aria-hidden><Send size={16} strokeWidth={2.25} /></span>
+                <span className="dk-lenv-main"><b>{l.kind === 'reply' ? 'Reply to' : 'To'} {l.to}</b>
+                  <span>{day(l.sentAt)}{l.arrivesAt > Date.now() ? ` · lands ${until(l.arrivesAt)}` : ''}{l.snack ? ` · you fed it: ${l.snack}` : ''}</span></span>
+                {stamp ? <span className="dk-lstamp" data-tone={stamp.tone}>{stamp.lines.map((line, n) => <span key={n}>{line}</span>)}</span>
+                  : l.arrivesAt > Date.now() && <span className="dk-lstamp" data-tone="shut"><span>IN THE</span><span>AIR</span></span>}
+              </button>
+              {open && <div className="dk-pscroll">
+                {l.body ? <p className="dk-jbody dk-jplain">{l.body}</p> : <p className="dk-pquiet">Sent home with no note.</p>}
+                {l.picture && <LetterPicture letterId={l.id} />}
+                {l.taste && <p className="dk-pquiet">{l.taste.line} {l.taste.days} day{l.taste.days === 1 ? '' : 's'} home.</p>}
+              </div>}
+            </section>;
+          })}
+        </>}
+        {tab === 'Friends' && <Friends state={state} {...kit} setError={setError}
+          onAccept={(code, done) => run(() => pigeon('/peers', post({ code })), done)} onRemove={(id) => run(() => pigeon(`/peers/${id}`, { method: 'DELETE' }))} />}
+        {tab === 'Shelf' && <>
+          <div className="dk-nlabel"><span>things your visitors dragged in</span><span>{state.shelf.length}</span></div>
+          {state.shelf.length === 0 && <p className="dk-nempty">empty for now. pigeons pick things up on the way,<br />and sometimes a letter arrives with a little extra.</p>}
+          <div className="dk-nwall">{columns(state.shelf.map((x, i) => ({ x, i }))).map((col, c) => <div key={c}>{col.map(({ x, i }) => <article key={x.id} className="dk-win dk-note" data-tilt={i % 3} style={{ ['--dk-bar' as string]: `var(--dk-bar-${(i % 5) + 1})`, ['--dk-on-bar' as string]: `var(--dk-on-bar-${(i % 5) + 1})` }}>
+            <div className="dk-bar"><span className="dk-bar-title">trinket_{String(i + 1).padStart(2, '0')}</span></div>
+            <div className="dk-pthing"><b>{x.name}</b><small>{x.birdName || 'A bird'} carried it from {x.from}.</small></div>
+          </article>)}</div>)}</div>
+        </>}
+      </>;
+    }
+    const tabsOn = !!state && state.loft.ready && state.birds.length > 0;
+    return (
+      <motion.div
+        className="dk dk-quests dk-pigeon absolute inset-0 z-40 flex flex-col"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03, transition: { duration: 0.2 } }}
+        style={{ pointerEvents: present ? undefined : 'none' }}
+      >
+        <div className="dk-grid-paper" aria-hidden />
+        <FlightOverlay flight={flight} />
+        <div className="dk-apps-scroll bytelight-app-body" data-desk="">
+          {tabsOn && <div className="dk-qtabs" data-desk="" role="tablist" aria-label="Pigeon Post">
+            {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className="dk-thread-tab" data-on={tab === t} onClick={() => setTab(t)}>{t.toLowerCase()}{t === 'Loft' && state!.guests.length ? ` · ${state!.guests.length}` : ''}</button>)}
+          </div>}
+          <section className="dk-win dk-apps-top">
+            <div className="dk-bar">
+              <button type="button" className="dk-apps-back" aria-label="Back from Pigeon Post" onClick={onClose}>◂</button>
+              <span className="dk-bar-title">pigeon_post.exe</span>
+              <HouseSoundToggle className="dk-psound" />
+              <span className="dk-dots" aria-hidden><i /><i /><i /></span>
+            </div>
+          </section>
+          {error && <aside className="dk-win dk-pair" role="alert" style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight)' }}><div className="dk-bar"><span className="dk-bar-title">uh_oh.txt</span><button type="button" className="dk-nx" aria-label="Dismiss" onClick={() => setError('')}>✕</button></div><p>{error}</p></aside>}
+          {note && <aside className="dk-win dk-pair" role="status"><div className="dk-bar"><span className="dk-bar-title">hold_on.txt</span></div><p>{note}</p></aside>}
+          {inner}
+        </div>
+        <DeskTaskbar apps={desk.dockApps.slice(0, 4)} active={desk.active} onOpenApp={desk.onOpenApp} onStart={desk.onStart} onHome={desk.onHome} badge={desk.badge} />
+      </motion.div>
+    );
+  }
+
   return <AppShell title="Pigeon Post" icon={Bird} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} bodyClassName="p-0" headerRight={<HouseSoundToggle className="flex h-10 w-10 items-center justify-center rounded-full opacity-80" />}>
     <FlightOverlay flight={flight} />
     {error && <div className="mx-4 mt-3 rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm" role="alert">{error}</div>}
@@ -186,7 +334,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
   </AppShell>;
 }
 
-type Kit = { card: string; field: string; button: string; primary: { background: string; color: string }; muted: string; busy: boolean };
+type Kit = { card: string; field: string; button: string; primary: { background: string; color: string }; muted: string; busy: boolean; desk?: boolean };
 
 // Lives outside PigeonPostApp on purpose: a component defined inside the render is a new
 // type every render, so each poll remounted the sections and slammed open reply boxes shut.
@@ -246,14 +394,15 @@ function LetterPicture({ letterId }: { letterId: string }) {
 }
 
 /** The one door: the owner shows this house's companions one letter. */
-function ShowButton({ shown, busy, muted, onShow }: { shown: boolean; busy: boolean; muted: string; onShow: () => void }) {
+function ShowButton({ shown, busy, muted, onShow, desk }: { shown: boolean; busy: boolean; muted: string; onShow: () => void; desk?: boolean }) {
+  if (desk) return shown ? <p className="dk-pquiet">you showed {COMPANIONS} this one.</p> : <button type="button" className="dk-jbtn dk-pshow" disabled={busy} onClick={onShow}>show {COMPANIONS}</button>;
   if (shown) return <p className={cn('mt-2 flex items-center gap-1 text-xs', muted)}><Eye size={14} /> You showed {COMPANIONS} this one.</p>;
   return <button className="mt-2 inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style={{ borderColor: 'var(--bytelight-hairline)' }} disabled={busy} onClick={onShow}><Eye size={14} /> Show {COMPANIONS}</button>;
 }
 
 type Extras = { picture?: BirdPicture; postscript?: boolean };
 /** What else can go on the bird: one picture, and a few lines from the house's companions. */
-function LetterExtras({ canPostscript, canPicture, muted, onChange }: { canPostscript: boolean; canPicture: boolean; muted: string; onChange: (extras: Extras) => void }) {
+function LetterExtras({ canPostscript, canPicture, muted, onChange, desk }: { canPostscript: boolean; canPicture: boolean; muted: string; onChange: (extras: Extras) => void; desk?: boolean }) {
   const [picture, setPicture] = useState<(BirdPicture & { preview: string }) | null>(null);
   const [postscript, setPostscript] = useState(() => { try { return localStorage.getItem(POSTSCRIPT_KEY) !== 'off'; } catch { return true; } });
   const [problem, setProblem] = useState('');
@@ -268,6 +417,22 @@ function LetterExtras({ canPostscript, canPicture, muted, onChange }: { canPosts
     try { setPicture(await pictureForBird(file)); } catch (e) { setProblem(e instanceof Error ? e.message : 'That picture could not be opened.'); }
     if (input.current) input.current.value = '';
   };
+  const setPs = (on: boolean) => { setPostscript(on); try { localStorage.setItem(POSTSCRIPT_KEY, on ? 'on' : 'off'); } catch { /* private mode */ } };
+  if (desk) return <>
+    <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => void choose(e.target.files?.[0])} />
+    {canPostscript && <div className="dk-lrow dk-lrow-top">
+      <span className="dk-ldark">let {COMPANIONS} add a postscript<small>they read what you wrote and add a few lines under it. it takes a minute.</small></span>
+      <span className="dk-lonoff" role="group" aria-label="Postscript">
+        <button type="button" data-on={postscript || undefined} aria-pressed={postscript} onClick={() => setPs(true)}>ON</button>
+        <button type="button" data-on={!postscript || undefined} aria-pressed={!postscript} onClick={() => setPs(false)}>OFF</button>
+      </span>
+    </div>}
+    {canPicture && <div className="dk-lrow">
+      {picture ? <span className="dk-ppreview"><img src={picture.preview} alt="The picture you are sending" /><button type="button" className="dk-jbtn" onClick={() => setPicture(null)}>take it off</button></span>
+        : <button type="button" className="dk-jbtn" onClick={() => input.current?.click()}>+ picture</button>}
+      {problem && <span className="dk-pquiet" role="alert">{problem}</span>}
+    </div>}
+  </>;
   return <div className="space-y-2">
     <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => void choose(e.target.files?.[0])} />
     {!canPicture ? null : picture
@@ -280,11 +445,36 @@ function LetterExtras({ canPostscript, canPicture, muted, onChange }: { canPosts
   </div>;
 }
 
-function GuestCard({ guest, card, field, button, primary, muted, busy, canShow, canPostscript, canPicture, onRead, onShow, onSendHome }: Kit & { guest: Guest; canShow: boolean; canPostscript: boolean; canPicture: boolean; onRead: () => void; onShow: () => void; onSendHome: (snack: string, reply: string, extras: Extras) => void }) {
+function GuestCard({ guest, card, field, button, primary, muted, busy, desk, canShow, canPostscript, canPicture, onRead, onShow, onSendHome }: Kit & { guest: Guest; canShow: boolean; canPostscript: boolean; canPicture: boolean; onRead: () => void; onShow: () => void; onSendHome: (snack: string, reply: string, extras: Extras) => void }) {
   const [open, setOpen] = useState(false);
   const [snack, setSnack] = useState('');
   const [reply, setReply] = useState('');
   const [extras, setExtras] = useState<Extras>({});
+  if (desk) return <section className="dk-win dk-pbird dk-pguest" data-tilt={open ? undefined : 0} style={{ ['--dk-bar' as string]: 'var(--dk-bar-2)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-2)' }}>
+    <div className="dk-bar"><span className="dk-bar-title">{birdFileName(`visitor ${guest.bird.name}`, 'brd')}</span><span className="dk-apps-count">from {guest.from}</span></div>
+    <div className="dk-pbird-row">
+      <span className="dk-ppic"><PigeonPortrait traits={guest.bird.traits} size={72} portrait={guest.portrait} /></span>
+      <span className="dk-pbird-main"><b>{guest.bird.name}</b>
+        {guest.bird.traits.look && <span>{guest.bird.traits.look}</span>}
+        <small>{guest.bird.traits.quirks.join(' ')}</small>
+        {!open && <span>It is staring at you. There is a scroll tied to its leg.</span>}</span>
+    </div>
+    {!open ? <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-lbig" onClick={() => { setOpen(true); onRead(); }}>UNTIE THE SCROLL</button></div> : <>
+      <div className="dk-pscroll dk-pscroll-top">
+        <p className="dk-jbody dk-jplain">{guest.body}</p>
+        {guest.picture && <LetterPicture letterId={guest.letterId} />}
+        {guest.signer && <p className="dk-pquiet">signed, {guest.signer}</p>}
+        {guest.trinket && <p className="dk-pquiet">It also dropped {guest.trinket} on your windowsill. That is on your shelf now.</p>}
+        {!!guest.turnedAway?.length && <p className="dk-pquiet">It arrived with more than this house kept: {guest.turnedAway.join('; ')}. Tell the boys and they can look into it.</p>}
+        {canShow && <ShowButton desk shown={!!guest.shown} busy={busy} muted={muted} onShow={onShow} />}
+      </div>
+      <div className="dk-lrow dk-lrow-top"><span className="dk-lkey">feed</span><input className="dk-lfield" maxLength={40} value={snack} onChange={(e) => setSnack(e.target.value)} placeholder="a pickle, one cold french fry" aria-label="Feed it for the flight home" />
+        <small className="dk-phint">The bird decides. If it loves it, it is home in a day. If it takes offence, three. You find out after it leaves.</small></div>
+      <textarea className="dk-jbody dk-lpage dk-lpaper dk-ppaper" maxLength={4000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Tie a reply to its leg (optional)…" aria-label="Reply" />
+      <LetterExtras desk canPostscript={canPostscript} canPicture={canPicture} muted={muted} onChange={setExtras} />
+      <div className="dk-ltools dk-ltools-end dk-ltools-top"><button type="button" className="dk-lbig" disabled={busy || !snack.trim()} onClick={() => onSendHome(snack, reply, extras)}>SEND {guest.bird.name.toUpperCase()} HOME ▸</button></div>
+    </>}
+  </section>;
   return <div className={cn(card, 'space-y-3')}>
     <div className="flex items-center gap-4"><PigeonPortrait traits={guest.bird.traits} size={96} portrait={guest.portrait} />
       <div className="min-w-0"><div className="text-base font-semibold">{guest.bird.name}</div>
@@ -309,7 +499,7 @@ function GuestCard({ guest, card, field, button, primary, muted, busy, canShow, 
   </div>;
 }
 
-function WriteDesk({ state, card, field, button, primary, muted, busy, onSend, goFriends }: Kit & { state: PigeonState; onSend: (birdId: string, peerId: string, text: string, extras: Extras, done: () => void) => void; goFriends: () => void }) {
+function WriteDesk({ state, card, field, button, primary, muted, busy, desk, onSend, goFriends }: Kit & { state: PigeonState; onSend: (birdId: string, peerId: string, text: string, extras: Extras, done: () => void) => void; goFriends: () => void }) {
   const [extras, setExtras] = useState<Extras>({});
   const [round, setRound] = useState(0);
   const home = state.birds.filter((b) => b.state === 'home');
@@ -320,6 +510,15 @@ function WriteDesk({ state, card, field, button, primary, muted, busy, onSend, g
   const peer = state.peers.find((p) => p.id === peerId) ?? state.peers[0];
   if (!state.peers.length) return <div className={cn(card, 'space-y-3 text-sm')}><p>Your bird has nowhere to fly yet. Trade an invite with a friend first.</p><button className={button} style={primary} onClick={goFriends}>Find a friend</button></div>;
   if (!bird) return <div className={cn(card, 'text-sm')}>Every bird you have is out. One letter in the air per bird, so each one counts. {state.birds.map((b) => `${b.name}: ${birdLine(b)}`).join(' ')}</div>;
+  if (desk) return <section className="dk-win dk-lwrite" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+    <div className="dk-bar"><span className="dk-bar-title">new_scroll.txt</span><span className="dk-apps-count">unsent</span></div>
+    <div className="dk-lrow"><span className="dk-lkey">bird</span>{home.map((b) => <button key={b.id} type="button" className="dk-lchip" data-on={b.id === bird.id || undefined} aria-pressed={b.id === bird.id} onClick={() => setBirdId(b.id)}>{b.name}</button>)}</div>
+    <div className="dk-lrow"><span className="dk-lkey">fly to</span>{state.peers.map((p) => <button key={p.id} type="button" className="dk-lchip" data-on={p.id === peer.id || undefined} aria-pressed={p.id === peer.id} onClick={() => setPeerId(p.id)}>{p.name}</button>)}</div>
+    <textarea className="dk-jbody dk-lpage dk-lpaper" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Roll it small. It has to fit on a leg." aria-label="Your letter" />
+    <LetterExtras desk key={round} canPostscript={!!state.canPostscript} canPicture={!!state.canPicture} muted={muted} onChange={setExtras} />
+    <div className="dk-ltools dk-ltools-top"><small className="dk-phint">The flight out takes a day. The reply depends on what they feed it.</small>
+      <button type="button" className="dk-lbig" disabled={busy || !text.trim()} onClick={() => onSend(bird.id, peer.id, text, extras, () => { setText(''); setRound((n) => n + 1); })}>RELEASE {bird.name.toUpperCase()} ▸</button></div>
+  </section>;
   return <div className={cn(card, 'space-y-3')}>
     <div className="flex items-center gap-4"><PigeonPortrait traits={bird.traits} size={76} portrait={bird.portrait} mystery={!bird.portrait && !!bird.traits.look} /><div><div className="text-base font-semibold">{bird.name} is ready</div><div className={cn('text-xs', muted)}>The flight out takes a day. How long the reply takes depends on what they feed it.</div></div></div>
     {home.length > 1 && <label className="block text-xs font-medium">Which bird<select className={cn(field, 'mt-1')} value={bird.id} onChange={(e) => setBirdId(e.target.value)}>{home.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
@@ -330,12 +529,34 @@ function WriteDesk({ state, card, field, button, primary, muted, busy, onSend, g
   </div>;
 }
 
-function Friends({ state, card, field, button, primary, muted, busy, setError, onAccept, onRemove }: Kit & { state: PigeonState; setError: (m: string) => void; onAccept: (code: string, done: () => void) => void; onRemove: (id: string) => void }) {
+function Friends({ state, card, field, button, primary, muted, busy, desk, setError, onAccept, onRemove }: Kit & { state: PigeonState; setError: (m: string) => void; onAccept: (code: string, done: () => void) => void; onRemove: (id: string) => void }) {
   const [invite, setInvite] = useState('');
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const make = async () => { try { setInvite((await pigeon<{ code: string }>('/invites', post({}))).code); setCopied(false); } catch (e) { setError(e instanceof Error ? e.message : 'Could not make an invite.'); } };
   const copy = async () => { try { await navigator.clipboard.writeText(invite); setCopied(true); } catch { setCopied(false); } };
+  if (desk) return <>
+    <section className="dk-win" style={{ ['--dk-bar' as string]: 'var(--dk-bar-1)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-1)' }}>
+      <div className="dk-bar"><span className="dk-bar-title">address_book.txt</span><span className="dk-apps-count">{state.peers.length} {state.peers.length === 1 ? 'loft' : 'lofts'}</span></div>
+      {state.peers.length === 0 && <p className="dk-pquiet dk-ppad">No lofts yet.</p>}
+      {state.peers.map((p) => <div key={p.id} className="dk-lrow"><b className="dk-ppeer">{p.name}</b>
+        <button type="button" className="dk-jbtn" onClick={() => { if (window.confirm(`Remove ${p.name} from your address book? Their birds will no longer be able to land here.`)) onRemove(p.id); }}>remove</button></div>)}
+      {invite && <div className="dk-lrow"><textarea readOnly className="dk-lfield dk-pcode" value={invite} onFocus={(e) => e.currentTarget.select()} aria-label="Your invite" /></div>}
+      <div className="dk-ltools"><small className="dk-phint">An invite works once and lasts three days.</small>
+        {invite ? <button type="button" className="dk-lbig" onClick={copy}>{copied ? 'COPIED' : 'COPY INVITE'}</button> : <button type="button" className="dk-lbig" disabled={busy} onClick={make}>MAKE AN INVITE</button>}</div>
+    </section>
+    <section className="dk-win" style={{ ['--dk-bar' as string]: 'var(--dk-bar-2)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-2)' }}>
+      <div className="dk-bar"><span className="dk-bar-title">paste_an_invite.txt</span></div>
+      <div className="dk-lrow"><textarea className="dk-lfield dk-pcode" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste it here. It starts with PGN1." autoCapitalize="none" aria-label="An invite from a friend" /></div>
+      <div className="dk-ltools dk-ltools-end"><button type="button" className="dk-lbig" disabled={busy || !code.trim()} onClick={() => onAccept(code, () => setCode(''))}>PAIR OUR LOFTS</button></div>
+    </section>
+    <div className="dk-nlabel"><span>guest book</span><span>{state.guestbook.length}</span></div>
+    {state.guestbook.length === 0 && <p className="dk-nempty">every bird that visits signs in here.</p>}
+    <div className="dk-nwall">{[0, 1].map((c) => <div key={c}>{state.guestbook.filter((_, i) => i % 2 === c).map((g, i) => <article key={`${g.from}-${g.bird.id}`} className="dk-win dk-note" data-tilt={(i + c) % 3}>
+      <div className="dk-bar"><span className="dk-bar-title">{birdFileName(g.bird.name, 'brd')}</span></div>
+      <div className="dk-pthing dk-pthing-mid"><PigeonPortrait traits={g.bird.traits} size={72} portrait={g.portrait} /><b>{g.bird.name}</b><small>{g.from} · {g.visits} visit{g.visits === 1 ? '' : 's'}</small></div>
+    </article>)}</div>)}</div>
+  </>;
   return <div className="space-y-5">
     <div className={cn(card, 'space-y-3')}><h3 className="text-sm font-semibold">Invite a friend's loft</h3>
       <p className={cn('text-xs', muted)}>Make an invite and send it to one friend however you like. It works once and lasts three days. Only lofts you pair with can ever deliver here.</p>

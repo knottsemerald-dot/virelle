@@ -24,7 +24,7 @@ import { getMcpClientStats } from "./mcp-client.js";
 const TRACE = join(process.cwd(), "data", "mem-trace.jsonl");
 const SAMPLE_MS = 15_000; // 15s — the July 8 detonations (384MB->1562MB) fit inside one 60s sample; finer grain narrows the trigger window.
 const MAX_LINES = 11_520; // ~48h at one sample/15s
-const TRIM_ABOVE_MB = 600; // trim when RSS climbs past this. Tuned for byte-light's ~300MB working set (lowered from 1024 which was reference implementation's headroom — the leak plateaued at ~980MB, just under the old floor, and never tripped). Verified 2026-07-06 from mem-trace: a clean trim drops RSS 1028MB->317MB.
+const TRIM_ABOVE_MB = 600; // trim when RSS climbs past this. Tuned for Virelle's ~300MB working set (lowered from 1024 which was reference implementation's headroom — the leak plateaued at ~980MB, just under the old floor, and never tripped). Verified 2026-07-06 from mem-trace: a clean trim drops RSS 1028MB->317MB.
 
 // Burst tripwire: when RSS jumps this much between two samples, snapshot what
 // the process was doing (recent activity + embed counters) to a separate file.

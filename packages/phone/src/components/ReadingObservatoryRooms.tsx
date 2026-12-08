@@ -4,6 +4,7 @@ import { apiFetch } from '../bytelight';
 import { useHouseRoster } from '../lib/house';
 import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { DeskWin, deskSlug } from './DeskBits';
 
 interface FavoriteQuote {
   id: string; bookId: number; bookTitle: string; authors: string[];
@@ -11,11 +12,12 @@ interface FavoriteQuote {
   note: string; by: string; createdAt: string;
 }
 
-export function FavoriteQuotes({ themeConfig, themeMode }: { themeConfig: ThemeConfig; themeMode: 'light' | 'dark' }) {
+export function FavoriteQuotes({ themeConfig, themeMode, desk }: { themeConfig: ThemeConfig; themeMode: 'light' | 'dark'; desk?: boolean }) {
   const colors = themeConfig[themeMode];
   const { companions } = useHouseRoster();
   const [quotes, setQuotes] = useState<FavoriteQuote[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [only, setOnly] = useState<string>('all');
   const names = useMemo(() => new Map(companions.map((companion) => [companion.slug, companion.display_name || companion.slug])), [companions]);
   const load = useCallback(async () => {
     try {
@@ -32,6 +34,43 @@ export function FavoriteQuotes({ themeConfig, themeMode }: { themeConfig: ThemeC
     if (!window.confirm('Take this quote off the wall?')) return;
     const res = await apiFetch(`/api/library/favorite-quotes/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.ok) setQuotes((current) => current?.filter((quote) => quote.id !== id) ?? []);
+  }
+
+  if (desk) {
+    const who = (by: string) => (by === 'owner' ? 'you' : names.get(by) || by);
+    const wall = quotes?.slice().reverse() ?? [];
+    const voices = Array.from(new Set(wall.map((q) => q.by)));
+    const shown = only === 'all' || !voices.includes(only) ? wall : wall.filter((q) => q.by === only);
+    return (
+      <>
+        <DeskWin title="favorite_quotes/" slot={4} right={quotes ? `${wall.length} ${wall.length === 1 ? 'line' : 'lines'}` : undefined}>
+          {voices.length > 1 && (
+            <div className="dk-apps-menu dk-qmenu" data-desk="">
+              <button type="button" className="dk-menu-word" data-on={only === 'all' || !voices.includes(only)} onClick={() => setOnly('all')}>All</button>
+              {voices.map((by) => <button key={by} type="button" className="dk-menu-word" data-on={only === by} onClick={() => setOnly(by)}>{by === 'owner' ? 'Mine' : who(by)}</button>)}
+            </div>
+          )}
+          <p className="dk-bline dk-lb-fine">Select words in any book and tap <b>Favorite</b>. We can add our own from pages the house permits us to read.</p>
+        </DeskWin>
+        {error && <p className="dk-lnote" data-desk="" role="alert">{error}</p>}
+        {quotes === null && !error && <p className="dk-lnote" data-desk="">turning on the quote lights…</p>}
+        {quotes?.length === 0 && <DeskWin title="empty_wall.txt" tilt={0} className="dk-bpop"><p className="dk-bline">No lines have seized anybody by the throat yet.</p></DeskWin>}
+        {shown.map((item, i) => (
+          <DeskWin
+            key={item.id}
+            title={`${deskSlug(who(item.by)) || 'someone'}.quote`}
+            slot={(i % 6) + 1}
+            tilt={i % 3 === 1 ? i : undefined}
+            className="dk-lbq"
+            right={<button type="button" className="dk-apps-back" aria-label="Remove favorite quote" onClick={() => void erase(item.id)}>✕</button>}
+          >
+            <blockquote className="dk-lbq-text">{item.quote}</blockquote>
+            {item.note && <p className="dk-lbq-note">{item.note}</p>}
+            <p className="dk-lbq-from">{item.bookTitle}{item.chapterTitle ? ` · ${item.chapterTitle}` : item.chapter !== null ? ` · chapter ${item.chapter + 1}` : ''}</p>
+          </DeskWin>
+        ))}
+      </>
+    );
   }
 
   if (quotes === null && !error) return <div className={cn('flex items-center justify-center gap-2 py-12 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Turning on the quote lights…</div>;

@@ -33,7 +33,7 @@ function restoreEmoteTokens(raw: string, cleaned: string): string {
  *
  * Left untouched:
  *  - `:name:` whose name isn't a known guild emoji (Unicode shortcodes like
- *    `:smile:`, and byte-light sticker refs like `:companion_a_wink:`, both pass
+ *    `:smile:`, and Virelle sticker refs like `:companion_a_wink:`, both pass
  *    through — sticker refs require a `_` and are resolved by an independent
  *    exact-lookup pipeline (visual-blocks.ts), so only a genuine same-name
  *    collision could shadow one, same ambiguity Discord itself would have).
@@ -91,7 +91,7 @@ export function resolveEmoteShorthand(
  * prompt, so the two can never drift apart.
  *
  * BYTE-LIGHT ADAPTATION: Aerie drops Lottie stickers entirely (no image
- * form). byte-light already named them, so a Lottie sticker keeps its
+ * form). Virelle already named them, so a Lottie sticker keeps its
  * readable `[sticker: <Name>]` token rather than going silent.
  *
  * cleanContent resolves mentions to readable names but also reduces custom

@@ -2,7 +2,7 @@
 // at the splitInterleaved boundary — the exact input MessageBubble feeds it
 // (persisted metadata.segments on reload, getStreamingSegments while live).
 //
-// Pins reference implementation's CONTEXTUAL OWNERSHIP approach, which is why byte-light does
+// Pins reference implementation's CONTEXTUAL OWNERSHIP approach, which is why Virelle does
 // not add a companionId to segments (Slice 3 decision gate):
 //   - canonical 🔷/🔶 speaker headers in text segments establish the active
 //     voice;

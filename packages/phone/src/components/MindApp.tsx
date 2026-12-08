@@ -10,7 +10,8 @@ import {
   PROPOSAL_CAP, ROOMS, brainGet, brainPath, countLabel, countTensions, normSurface, normWeather,
   roomById, type RoomId, type Weather,
 } from '../lib/mind-console';
-import { cardClass, Colors, Empty, fetchFn, Label } from './mind/parts';
+import { cardClass, Colors, deskOn, Empty, fetchFn, Label } from './mind/parts';
+import { DeskWin, deskSlug } from './DeskBits';
 import { HealthRoom } from './mind/HealthRoom';
 import { EntitiesRoom } from './mind/EntitiesRoom';
 import { RecentRoom } from './mind/RecentRoom';
@@ -88,6 +89,21 @@ export function MindApp({ themeConfig, themeMode }: MindAppProps) {
   useEffect(() => { loadFront(); }, [loadFront]);
   useBackHandler(room !== null, () => setRoom(null));
 
+  const desk = deskOn();
+  if (room && desk) {
+    return (
+      <div ref={top} className="dk-mroom">
+        <section className="dk-win dk-bwin" style={{ ['--dk-bar' as string]: 'var(--dk-button)', ['--dk-on-bar' as string]: 'var(--dk-on-button)' }}>
+          <div className="dk-bar">
+            <button type="button" className="dk-apps-back" aria-label="Back to Mind" onClick={() => { setRoom(null); loadFront(); }}>◂</button>
+            <span className="dk-bar-title">{deskSlug(roomById(room).label) || 'room'}.txt</span>
+            <button type="button" className="dk-qbar-link" aria-label="Refresh this room" onClick={() => setVisit((v) => v + 1)}>↻ refresh</button>
+          </div>
+        </section>
+        <RoomView key={`${room}-${visit}`} room={room} colors={colors} />
+      </div>
+    );
+  }
   if (room) {
     const Icon = ICONS[room];
     return (
@@ -116,6 +132,36 @@ export function MindApp({ themeConfig, themeMode }: MindAppProps) {
     { room: 'tensions', label: 'Open tensions', count: front.tensions },
     { room: 'proposals', label: 'Waiting', count: front.proposals, capped: front.proposals === PROPOSAL_CAP },
   ];
+
+  if (desk) {
+    return (
+      <div ref={top} className="dk-mroom">
+        <DeskWin title="inner_weather.txt" right={<button type="button" className="dk-nx" aria-label="Refresh" onClick={loadFront}>{loadingFront ? '…' : '↻'}</button>} slot={1}>
+          {w ? (
+            <div className="dk-bline">
+              <b className="dk-mweather">{[w.sky, w.timeOfDay, w.energy].filter(Boolean).join(' · ') || 'quiet'}</b>
+              {w.moods.length > 0 && <small>{w.moods.join(', ')}</small>}
+              <small>{w.activeThreads} threads open · {w.highPriority} marked important</small>
+              {w.pressing.slice(0, 3).map((p, i) => <span key={i} className="dk-mpress"><i>on their mind</i> {p.content}</span>)}
+            </div>
+          ) : <p className="dk-bline dk-bquiet">{loadingFront ? 'reading the weather…' : front.weatherError ?? "the weather didn't come back."}</p>}
+        </DeskWin>
+        <div className="dk-tiles">
+          {pressing.map((p) => <button key={p.room} type="button" className="dk-tile dk-mtile" onClick={() => setRoom(p.room)}><b>{countLabel(p.count, p.capped)}</b><span>{p.label.toLowerCase()}</span></button>)}
+        </div>
+        <DeskWin title="rooms/" right={`${ROOMS.length} rooms`} slot={3}>
+          <div className="dk-micons">
+            {ROOMS.map((r, i) => { const Icon = ICONS[r.id]; return (
+              <button key={r.id} type="button" className="dk-sico dk-mico" onClick={() => setRoom(r.id)} title={r.hint}>
+                <i style={{ background: `var(--dk-bar-${(i % 6) + 1})`, color: `var(--dk-on-bar-${(i % 6) + 1})` }} aria-hidden><Icon size={20} strokeWidth={2.25} /></i>
+                <span>{r.label.toLowerCase()}</span>
+              </button>
+            ); })}
+          </div>
+        </DeskWin>
+      </div>
+    );
+  }
 
   return (
     <div ref={top} className="space-y-3">

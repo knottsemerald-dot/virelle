@@ -58,7 +58,7 @@ export interface BytelightConfig {
      *            Used for testing the api-router code path on Claude; production
      *            should stay on 'sdk' or 'auto'.
      *
-     * Default 'sdk' is load-bearing: byte-light's current behavior is identical to
+     * Default 'sdk' is load-bearing: Virelle's current behavior is identical to
      * post-Step-2 Claude-only routing. Flipping to 'auto' is the explicit opt-in.
      */
     routing: 'sdk' | 'auto' | 'api';

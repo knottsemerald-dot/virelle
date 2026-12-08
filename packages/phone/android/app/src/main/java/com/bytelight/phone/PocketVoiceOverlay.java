@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The floating half of Voice Mode: a small draggable dock that survives Bytelight
+ * The floating half of Voice Mode: a small draggable dock that survives Virelle
  * being backgrounded, because it is a window this app owns rather than a
  * surface Android agrees to lend.
  *
@@ -41,7 +41,7 @@ import java.util.List;
  * ours.
  *
  * It deliberately wears the same face as the dock the call minimizes to inside
- * Bytelight — overlapping companion avatars and the level bars — because it is that
+ * Virelle — overlapping companion avatars and the level bars — because it is that
  * dock carried outside the app, not a second object with its own identity.
  *
  * Deliberately additive: with the permission ungranted, every call here is a
@@ -356,7 +356,7 @@ final class PocketVoiceOverlay {
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             context.startActivity(open);
         } catch (RuntimeException error) {
-            Log.e(TAG, "Could not open Bytelight from the overlay dock", error);
+            Log.e(TAG, "Could not open Virelle from the overlay dock", error);
         }
     }
 

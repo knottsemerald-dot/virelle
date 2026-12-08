@@ -18,7 +18,7 @@ import {
 const base = { themeMode: 'dark' as const, accent: 'oklch(0.7 0.15 50)', houseFont: '"Geist", sans-serif' };
 
 test('the Artifacts app builds its document from the shared template, with nothing of the widget in it', () => {
-  // byte-light adaptation: byte-light's ArtifactsApp still keeps its own copy
+  // Virelle adaptation: Virelle's ArtifactsApp still keeps its own copy
   // of this document and was not rewired onto the shared template with the
   // Story Shelf port, so only the artifact's sandbox is checked there.
   const artifacts = readFileSync(new URL('../components/ArtifactsApp.tsx', import.meta.url), 'utf8');

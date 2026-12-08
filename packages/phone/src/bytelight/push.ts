@@ -104,7 +104,7 @@ export async function registerPhoneWorker(): Promise<ServiceWorkerRegistration |
   try {
     return await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
   } catch (err) {
-    console.warn('[Bytelight] Service worker registration failed:', err);
+    console.warn('[Virelle] Service worker registration failed:', err);
     return null;
   }
 }

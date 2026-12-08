@@ -3,6 +3,13 @@ import type { AppSettings } from '../types';
 import type { ThemeColors } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { Toggle } from './Toggle';
+import { DeskWin, deskLookOn } from './DeskBits';
+
+/** The house's usual toggle, or the chunky ON / OFF switch in the Desktop look. Same props either way. */
+function PanelSwitch({ desk, ...p }: React.ComponentProps<typeof Toggle> & { desk: boolean }) {
+  if (!desk) return <Toggle {...p} />;
+  return <button type="button" role="switch" aria-checked={p.on} aria-label={p.ariaLabel} disabled={p.disabled} className="dk-switch" data-on={p.on} onClick={p.onClick}><b data-side="on">ON</b><b data-side="off">OFF</b></button>;
+}
 import {
   isWebPushEnabled, readWebPushDeviceState, sendTestPush, setupWebPush,
   subscribeWebPush, unsubscribeWebPush, setWebPushDevicePreferences, type WebPushDeviceState,
@@ -74,11 +81,14 @@ export function PushNotificationsPanel({ colors }: PushNotificationsPanelProps) 
   const ready = !!device?.server.webPush.configured && !!device?.server.webPush.publicKey;
   const cannotEnable = !device?.supported || !ready || device.permission === 'denied'
     || device.keyMismatch || (device.ios && !device.installed);
-  const buttonClass = cn('rounded-lg border px-3 py-2 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed', colors.panelBorder, colors.textMain);
+  const desk = deskLookOn();
+  const buttonClass = desk ? 'dk-jbtn' : cn('rounded-lg border px-3 py-2 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed', colors.panelBorder, colors.textMain);
 
-  return (
-    <section className={cn('space-y-4 p-4 rounded-2xl border backdrop-blur-md', colors.panelBg, colors.panelBorder)} aria-label="Notifications">
-      <h3 className={cn('micro-label', colors.accentText)}>Notifications</h3>
+  const Frame = ({ children }: { children: React.ReactNode }) => desk
+    ? <DeskWin title="notifications.cfg" slot={1} right={!device ? 'checking…' : enabled ? 'on' : 'off'}><div className="dk-dt-body" aria-label="Notifications">{children}</div></DeskWin>
+    : <section className={cn('space-y-4 p-4 rounded-2xl border backdrop-blur-md', colors.panelBg, colors.panelBorder)} aria-label="Notifications">{children}</section>;
+  return Frame({ children: (<>
+      {!desk && <h3 className={cn('micro-label', colors.accentText)}>Notifications</h3>}
       <div className="flex items-center justify-between gap-4">
         <div>
           <span className={cn('block text-sm font-medium', colors.textMain)}>Push notifications on this device</span>
@@ -86,7 +96,7 @@ export function PushNotificationsPanel({ colors }: PushNotificationsPanelProps) 
             {!device ? error ? 'Status unavailable. Check the error below, then try again.' : 'Checking server and device…' : enabled ? 'This device is registered and notifications are allowed.' : 'Enable alerts for messages while you are away.'}
           </span>
         </div>
-        <Toggle on={enabled} disabled={!!busy || !device || (!enabled && cannotEnable)} colors={colors}
+        <PanelSwitch desk={desk} on={enabled} disabled={!!busy || !device || (!enabled && cannotEnable)} colors={colors}
           ariaLabel="Toggle push notifications on this device"
           onClick={() => {
             if (enabled) void act('Disabling…', unsubscribeWebPush);
@@ -117,7 +127,7 @@ export function PushNotificationsPanel({ colors }: PushNotificationsPanelProps) 
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-4">
             <span className={cn('text-xs font-medium', colors.textMain)}>Notify this device even when another app window is open</span>
-            <Toggle on={device.notifyWhileConnected} disabled={!!busy || (!device.notifyWhileConnected && !enabled)} colors={colors}
+            <PanelSwitch desk={desk} on={device.notifyWhileConnected} disabled={!!busy || (!device.notifyWhileConnected && !enabled)} colors={colors}
               ariaLabel="Notify this device even when another app window is open"
               onClick={() => void act('Saving device preference…', () => setWebPushDevicePreferences(device.endpoint!, !device.notifyWhileConnected))} />
           </div>
@@ -134,7 +144,7 @@ export function PushNotificationsPanel({ colors }: PushNotificationsPanelProps) 
             Contact URI for web push
             <input type="text" value={contact} onChange={e => setContact(e.target.value)} disabled={!!busy}
               placeholder="https://your-app.example or mailto:you@example.com"
-              className={cn('mt-1 block w-full rounded-lg border bg-transparent p-2 text-xs', colors.panelBorder, colors.textMain)} />
+              className={desk ? 'dk-lfield' : cn('mt-1 block w-full rounded-lg border bg-transparent p-2 text-xs', colors.panelBorder, colors.textMain)} />
           </label>
           <p className={cn('text-xs leading-relaxed', colors.textMuted)}>Your app’s HTTPS address can be used here. Setup creates encrypted server keys only when no setup exists, preserves existing keypairs, and never sends a notification.</p>
           {device.server.webPush.setupState === 'partial' && <p className={cn('text-xs', colors.textMuted)}>The saved setup is incomplete. Restore its matching keypair in Secrets; setup will not rotate or replace it.</p>}
@@ -154,8 +164,7 @@ export function PushNotificationsPanel({ colors }: PushNotificationsPanelProps) 
       {notice && <p role="status" className={cn('text-xs', colors.textMain)}>{notice}</p>}
       {error && <p role="alert" className={cn('text-xs', colors.textMain)}>{error}</p>}
       <p className={cn('text-xs leading-relaxed', colors.textMuted)}>By default, message alerts wait until all app windows are disconnected. The per-device option above can override that for this browser. Device Focus and notification settings also control how alerts appear.</p>
-    </section>
-  );
+  </>) });
 }
 
 export default PushNotificationsPanel;

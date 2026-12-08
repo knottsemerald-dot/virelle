@@ -6,7 +6,7 @@
 // four-drawer identity design is Annie's.
 //
 // Adaptations vs. the source fork:
-//   (a) Wrapped in byte-light's createXRoutes(): Router factory convention
+//   (a) Wrapped in Virelle's createXRoutes(): Router factory convention
 //       (the source exported a bare `default router`; here it mirrors
 //       memory-routes.ts / mind-routes.ts so it mounts the same way). Auth is
 //       provided by the authMiddleware boundary in api.ts — the router itself
@@ -14,7 +14,7 @@
 //   (b) Every successful write broadcasts `self_knowledge` over the WS registry
 //       so an open Self-Knowledge panel re-fetches. Same idiom as memory-routes.
 //   (c) the operator reviewing from her window is the operator acting directly, so
-//       receipts are attributed to 'user' (byte-light has no getOwnerSlug()).
+//       receipts are attributed to 'user' (Virelle has no getOwnerSlug()).
 //   (d) A /self-knowledge/search endpoint exposes the semantic index for MANUAL
 //       search. Auto-retrieval into companion prompts is intentionally NOT
 //       wired (the operator's ruling — see the slice report for the future wiring point).

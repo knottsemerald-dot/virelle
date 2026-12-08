@@ -3,12 +3,12 @@
 // through. The shapes asserted here are the contract the phone's Field Notes
 // page is built against.
 //
-// byte-light adaptations: the loopback door is createInternalRoutes() (Aerie
+// Virelle adaptations: the loopback door is createInternalRoutes() (Aerie
 // has a separate internal-server), companions are plain registry rows, and
 // config boots on defaults + TZ. Aerie's third test (the phone's door behind
 // the login) is not carried: it depends on Aerie's session cookie and
 // createWebSession shape; the phone door is the same authMiddleware every
-// other byte-light router sits behind.
+// other Virelle router sits behind.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';

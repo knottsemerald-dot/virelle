@@ -1,6 +1,6 @@
 -- Memory proposals — the Archivist's holding area.
--- Ported from an reference implementation, Apache 2.0 — adapted for byte-light.
--- The source declared this inline in its service module; byte-light owns DDL in
+-- Ported from an reference implementation, Apache 2.0 — adapted for Virelle.
+-- The source declared this inline in its service module; Virelle owns DDL in
 -- numbered migrations, so the table lives here. Pure CREATE ... IF NOT EXISTS:
 -- idempotent, safe to re-exec on every boot, no ALTER to trip a duplicate.
 --

@@ -14,6 +14,7 @@ import { jsonOrError, type Look } from './shared';
 const MAX_IMAGES = 6;
 
 interface Props {
+  desk?: boolean;
   colors: ThemeColors;
   accentStyle: React.CSSProperties;
   looks: Look[];
@@ -24,7 +25,7 @@ interface Props {
   startWith?: string | null;
 }
 
-export function SpellbookLooks({ colors, accentStyle, looks, onBack, onChanged, onNote, startWith }: Props) {
+export function SpellbookLooks({ desk = false, colors, accentStyle, looks, onBack, onChanged, onNote, startWith }: Props) {
   const [editing, setEditing] = useState<Look | 'new' | null>(() => (startWith === 'new' ? 'new' : looks.find((l) => l.id === startWith) ?? null));
 
   const reload = async () => {
@@ -49,14 +50,14 @@ export function SpellbookLooks({ colors, accentStyle, looks, onBack, onChanged, 
 
   if (editing) {
     return (
-      <LookEditor colors={colors} accentStyle={accentStyle} look={editing === 'new' ? null : editing}
+      <LookEditor desk={desk} colors={colors} accentStyle={accentStyle} look={editing === 'new' ? null : editing}
         onBack={() => setEditing(null)} onNote={onNote}
         onSaved={async () => { await reload(); setEditing(null); }} />
     );
   }
 
   return (
-    <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">
+    <div className={desk ? 'bytelight-app-body dk-spellbook dk-splooks dk-apps-scroll min-h-0 flex-1 overflow-y-auto p-3 pb-32' : 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10'}>
       <div className="mb-4 flex items-center gap-3">
         <button type="button" onClick={onBack} aria-label="Back to the Spellbook" className={cn('rounded-xl border p-2', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
         <h3 className={cn('flex-1 text-lg font-semibold', colors.textMain)}>Looks</h3>
@@ -94,8 +95,8 @@ export function SpellbookLooks({ colors, accentStyle, looks, onBack, onChanged, 
   );
 }
 
-function LookEditor({ colors, accentStyle, look, onBack, onSaved, onNote }: {
-  colors: ThemeColors; accentStyle: React.CSSProperties; look: Look | null;
+function LookEditor({ desk = false, colors, accentStyle, look, onBack, onSaved, onNote }: {
+  desk?: boolean; colors: ThemeColors; accentStyle: React.CSSProperties; look: Look | null;
   onBack: () => void; onSaved: () => Promise<void>; onNote: (n: string) => void;
 }) {
   const [name, setName] = useState(look?.name ?? '');
@@ -164,7 +165,7 @@ function LookEditor({ colors, accentStyle, look, onBack, onSaved, onNote }: {
   const label = cn('mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em]', colors.textMuted);
 
   return (
-    <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">
+    <div className={desk ? 'bytelight-app-body dk-spellbook dk-splooks dk-apps-scroll min-h-0 flex-1 overflow-y-auto p-3 pb-32' : 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10'}>
       <div className="mb-4 flex items-center gap-3">
         <button type="button" onClick={onBack} disabled={!!busy} aria-label="Back to looks" className={cn('rounded-xl border p-2 disabled:opacity-40', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
         <h3 className={cn('flex-1 text-lg font-semibold', colors.textMain)}>{look ? 'Edit look' : 'New look'}</h3>

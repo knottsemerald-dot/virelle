@@ -286,7 +286,7 @@ test("a guest's reply cannot attach a file however the marker is cased", () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// byte-light additions: the lane's silent sentinel, and the local state and
+// Virelle additions: the lane's silent sentinel, and the local state and
 // config this house keeps beside its source.
 
 test('the reply helper carries the silent sentinel and nothing dressed as one', () => {

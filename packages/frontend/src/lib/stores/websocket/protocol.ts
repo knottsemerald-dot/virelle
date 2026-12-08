@@ -148,7 +148,7 @@ export function handleMessage(event: MessageEvent) {
         // Local notification for companion messages (timers, system-injected)
         if (msg.message.role === 'companion') {
           const preview = msg.message.content.substring(0, 120).replace(/\n/g, ' ');
-          showLocalNotification('Bytelight', preview);
+          showLocalNotification('Virelle', preview);
         }
         break;
 
@@ -238,7 +238,7 @@ export function handleMessage(event: MessageEvent) {
         // Local notification for streamed companion messages (unchanged — fires regardless of thread)
         if (msg.final?.role === 'companion') {
           const preview = msg.final.content.substring(0, 120).replace(/\n/g, ' ');
-          showLocalNotification('Bytelight', preview);
+          showLocalNotification('Virelle', preview);
         }
         // Clean up streaming offsets and thinking events (unchanged)
         if (store.streamingMessageId) {

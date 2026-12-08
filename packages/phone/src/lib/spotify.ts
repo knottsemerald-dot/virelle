@@ -349,7 +349,7 @@ export async function pressAndLook(
   const wait = hooks.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let result = await sendPress(fetcher, press);
   // Nowhere to play: in the installed app, wake Spotify on their phone and send
-  // the press once more (Aerie's spotify-wake.ts; byte-light passes no wake, so
+  // the press once more (Aerie's spotify-wake.ts; Virelle passes no wake, so
   // this never runs there). Only once, and only when the
   // wake says Spotify is running now.
   if (result.ok === false && result.trouble.kind === 'problem' && result.trouble.device && hooks.wake && await hooks.wake()) {

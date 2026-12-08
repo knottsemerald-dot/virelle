@@ -3,7 +3,7 @@ import { getDb } from './init.js';
 
 // ---------------------------------------------------------------------------
 // Starred messages (favorites)
-// Apache 2.0 — adapted for byte-light (attribution in NOTICE)
+// Apache 2.0 — adapted for Virelle (attribution in NOTICE)
 // (generic multi-actor). `starred_by` is an arbitrary actor slug: 'user' (human
 // default), 'companion-a', 'companion-b', 'companion-c', or any future companion — no cage.
 // ---------------------------------------------------------------------------

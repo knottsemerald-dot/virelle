@@ -13,7 +13,41 @@ import {
   getInstalledRuntimeVersion,
 } from '../services/runtime-health.js';
 
+import { getConfig, setConfig } from '../services/db.js';
+import { restartState } from '../services/house-restart.js';
+
 const router = Router();
+const restartStore = { get: getConfig, set: setConfig };
+let restartScheduled = false;
+
+/** Whether a restart is waiting, and what is queued behind it. */
+router.get('/house/restart', (_req: Request, res: Response) => {
+  res.json({ ...restartState(restartStore), restarting: restartScheduled });
+});
+
+/**
+ * Her one tap. Same gate as the SDK update: only a house with a password,
+ * so nobody can press it from the open internet. The answer goes out first,
+ * then pm2 restarts the process; the phone waits and reconnects.
+ */
+router.post('/house/restart', (_req: Request, res: Response) => {
+  if (!getBytelightConfig().auth.password) {
+    res.status(403).json({ error: 'The house needs a password before it can be restarted from the app.' });
+    return;
+  }
+  if (restartScheduled) { res.status(409).json({ error: 'Already restarting.' }); return; }
+  restartScheduled = true;
+  console.log('[house] restart requested from the app');
+  res.status(202).json({ restarting: true });
+  setTimeout(() => {
+    try {
+      const child = spawn('pm2', ['restart', 'bytelight'], { detached: true, stdio: 'ignore' });
+      child.on('error', () => process.kill(process.pid, 'SIGTERM'));
+      child.unref();
+    } catch { process.kill(process.pid, 'SIGTERM'); }
+  }, 1200);
+});
+
 const UPDATE_TIMEOUT_MS = 5 * 60_000;
 const TAIL_BYTES = 2000;
 

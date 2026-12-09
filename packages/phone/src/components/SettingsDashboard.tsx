@@ -45,6 +45,7 @@ function SettingsShell({ desk, onClose, themeConfig, themeMode, children }: { de
   );
 }
 import { ClosetCard } from "./ClosetCard";
+import { HouseRestartCard } from "./HouseRestartCard";
 import { DesktopLookCard, DeskColorsCard, DeskWindowsCard, DeskChatCard } from "./DesktopLookCard";
 import { DeskDeskCard } from "./DeskDeskCard";
 import { DeskIconsCard } from "./DeskIconsCard";
@@ -694,6 +695,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
             <p className="min-w-0 flex-1 text-xs text-amber-400">{syncError}</p>
             <button type="button" disabled={settingsSaving} onClick={() => void onRetrySync()} className={cn('rounded-lg border px-3 py-2 text-xs disabled:opacity-40', colors.panelBorder, colors.textMain)}>{settingsSaving ? 'Saving…' : 'Retry sync'}</button>
           </div>}
+          <HouseRestartCard />
           {activeTab === "appearance" && (
             <>
               <div className={deskOn ? "hidden" : "flex justify-end"} data-theme-editor="">

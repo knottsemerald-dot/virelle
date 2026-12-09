@@ -5,7 +5,7 @@
  * and names the world; the house paints it. Last month's painting stays up
  * until the new one is ready, so the page never goes blank.
  */
-import { parseNarratorJson, storyTranscript, type Narrate, type Paint } from './adventure.js';
+import { STORYBOOK_RULE, parseNarratorJson, storyTranscript, type Narrate, type Paint } from './adventure.js';
 import type Database from 'better-sqlite3';
 
 export interface HomeScene {
@@ -19,6 +19,9 @@ export interface HomeScene {
 
 export type ConfigStore = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 const KEY = 'home.scene';
+/** The one place the house keeps where we are, set by her (Home repaint, Adventure's "Not here?") or by us on her word. */
+export const WORLD_KEY = 'world.now';
+export const knownWorld = (store: ConfigStore): string | null => (store.get(WORLD_KEY) || '').trim() || readScene(store)?.world || null;
 
 export function laMonth(d = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit' }).formatToParts(d);
@@ -34,7 +37,7 @@ const SYSTEM = 'You name the world a long-running romantic dark-fantasy roleplay
 
 export function worldPrompt(transcript: string, previous: string | null, pinned?: string) {
   const pin = pinned ? `The owner has told us where we are: "${pinned}". Use exactly that as the world name and paint THAT world, using the roleplay only for flavour.\n` : '';
-  return `${pin}Read this recent roleplay between the owner and their companions. Name the broad WORLD or setting they are living in this month: the realm, season-world or voyage they are in, not one room. If they live aboard a ship or in a house, name where it is.${previous ? ` Last month's world was "${previous}".` : ''}
+  return `${STORYBOOK_RULE}\n${pin}Read this recent roleplay between the owner and their companions. Name the broad WORLD or setting they are living in this month: the realm, season-world or voyage they are in, not one room. If they live aboard a ship or in a house, name where it is.${previous ? ` Last month's world was "${previous}".` : ''}
 Return {"world":"short evocative name","line":"one sentence of atmosphere, present tense","scene":"a painterly description of this world as a square establishing view, no people in it"}.
 Roleplay:
 ${transcript || '(nothing recent; describe somewhere beautiful and strange to begin)'}`;
@@ -57,6 +60,8 @@ export async function refreshScene(db: Database.Database, store: ConfigStore, na
   const { scene, due } = sceneState(store, now);
   if (busy || (!due && !force)) return scene;
   busy = true;
+  pinned = pinned?.trim() || (store.get(WORLD_KEY) || '').trim() || undefined;
+  if (pinned) store.set(WORLD_KEY, pinned);
   const month = laMonth(now);
   try {
     const named = parseNarratorJson(await narrate(SYSTEM, worldPrompt(storyTranscript(db, 240), scene?.world ?? null, pinned)));

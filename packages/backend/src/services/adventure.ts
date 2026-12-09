@@ -103,16 +103,19 @@ export const sameRealm = (x?: string | null, y?: string | null) => !!x && !!y &&
 
 const NARRATOR_SYSTEM = `You are the Narrator of a tabletop adventure in Virelle, a romantic dark-fantasy world. You run only the world: places, weather, strangers, monsters, trouble and consequences. Never speak or decide for the player or their companions; they play themselves. Answer with JSON only.`;
 
+/** Her correction (2026-12-08): a familiar name is the storybook place, never real geography. */
+export const STORYBOOK_RULE = 'This is a whimsical storybook fantasy. A familiar or holiday name means its legendary, story version, never real-world geography: "The North Pole" is Santa\'s Christmas wonderland (the twinkling candy-cane village, the toy workshop, elves, gingerbread, reindeer stables, sleigh routes, enchanted snow forests), not arctic wilderness, sea ice or a research station; "Halloween Town" is the spooky holiday town, and so on.';
+
 export function realmPrompt(transcript: string, current: string | null) {
-  return `Read this recent roleplay between the player and their companions and decide WHERE the party is right now in the story (the fictional place, not the real world). ${current ? `Last known place: "${current}". Keep it unless the story has clearly moved.` : ''}
-Return {"name":"short evocative place name","blurb":"one or two sentences of atmosphere","mood":"two or three words","palette":{"sky":"#hex deep background","glow":"#hex light","accent":"#hex highlight"},"particles":"snow|embers|motes|rain|petals|stars","scene":"a painterly description of this place as a wide establishing shot with no people in it"}.
+  return `${STORYBOOK_RULE}\nRead this recent roleplay between the player and their companions and decide which WORLD or REALM the story is set in right now (the fictional realm, not the real world). Name the whole realm, the overarching world the party is adventuring in, such as "The North Pole" or "Halloween Town": never a single room, ship, building, shop or street inside it. A bakery, a galley or a bedroom in the North Pole is "The North Pole". Their ship is how they travel, not a realm. ${current ? `Last known realm: "${current}". Keep it unless the story has clearly gone to a different world; if it names only a room, building or ship, widen it to the realm around it.` : ''}
+Return {"name":"short evocative realm name","blurb":"one or two sentences about the realm as a whole: its lands, powers and atmosphere","mood":"two or three words","palette":{"sky":"#hex deep background","glow":"#hex light","accent":"#hex highlight"},"particles":"snow|embers|motes|rain|petals|stars","scene":"a painterly description of this realm as a sweeping wide landscape with no people in it"}.
 Roleplay:
-${transcript || '(nothing recent; invent a cozy, strange starting place in Virelle)'}`;
+${transcript || '(nothing recent; invent a strange, beautiful starting realm in Virelle)'}`;
 }
 export function seedsPrompt(realm: Realm, transcript: string) {
-  return `The party is in: ${realm.name}. ${realm.blurb}
-Deal three quest seeds rooted in THIS place: its creatures, weather, locals, secrets, and anything from the recent story worth paying off. Make them clearly different: one cozy-strange, one romantic or wicked, one dangerous. Each should give the companions something to want or to fight about.
-Return {"seeds":[{"title":"short title","hook":"two or three sentences that end on a question","tone":"two words","danger":"low|medium|high","length":"e.g. One evening","sigil":"one emoji"}]}.
+  return `The party is in the realm of: ${realm.name}. ${realm.blurb}
+Deal three EPIC quest seeds drawn from the whole of this realm, not from the room or building the party happens to be in. Reach across its lands: distant landmarks, rulers and factions, ancient powers, legendary creatures, things that threaten or could transform the realm itself. Each should feel like a journey, with stakes bigger than one evening in one place. Use the recent story only for flavor or a hook to pay off; never make a quest about a single kitchen, shop or room. Make them clearly different: one wondrous-strange, one romantic or wicked, one dangerous. Each should give the companions something to want or to fight about.
+Return {"seeds":[{"title":"short title","hook":"two or three sentences that end on a question","tone":"two words","danger":"low|medium|high","length":"e.g. A few sessions","sigil":"one emoji"}]}.
 Recent story, for flavor only:
 ${transcript.slice(-6000)}`;
 }
@@ -186,11 +189,27 @@ function setRealm(db: Db, realm: Realm, source: 'auto' | 'manual', paint?: Paint
   return moved;
 }
 
-/** The narrator reads the story and says where the party is. A manual place is kept until the owner lets go of it. */
-export async function detectRealm(db: Db, narrate: Narrate, paint?: Paint, force = false) {
+/**
+ * Where the party is. The house keeps one answer (her rule, 2026-12-08: "the system should
+ * easily know where the heck we are"): the world on Home, which she can name herself. When
+ * that is known the narrator only describes it and never guesses from chat; it guesses only
+ * when the house has no world at all. A manual place is kept until the owner lets go of it.
+ */
+export async function detectRealm(db: Db, narrate: Narrate, paint?: Paint, force = false, known?: string | null) {
   const w = world(db);
   if (w.realm_source === 'manual' && !force) return { moved: false, state: adventureState(db) };
   const current = w.realm_json ? JSON.parse(w.realm_json).name : null;
+  const truth = clean(known, 60);
+  if (truth) {
+    if (sameRealm(current, truth) && !force) {
+      // A realm rewritten by hand leaves its painting blank; paint it on the next visit.
+      if (paint && (w.backdrop_state === 'none' || !w.backdrop_url) && w.backdrop_state !== 'painting') void paintBackdrop(db, paint);
+      return { moved: false, state: adventureState(db) };
+    }
+    const realm = validRealm(parseNarratorJson(await narrate(NARRATOR_SYSTEM, realmPrompt(`(The party is in: ${truth}. Use exactly that name and describe that realm.)\n${storyTranscript(db).slice(-4000)}`, null))));
+    realm.name = truth;
+    return { moved: setRealm(db, realm, 'auto', paint), state: adventureState(db) };
+  }
   const realm = validRealm(parseNarratorJson(await narrate(NARRATOR_SYSTEM, realmPrompt(storyTranscript(db), current))));
   const moved = setRealm(db, realm, 'auto', paint);
   return { moved, state: adventureState(db) };

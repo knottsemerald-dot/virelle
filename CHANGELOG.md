@@ -6,6 +6,15 @@ Virelle is a fork of [Resonant](https://github.com/codependentai/resonant), the 
 
 ---
 
+## 2026-12-09 — Adventure you can play, and a restart button
+
+- **Adventure, the table.** A chosen quest folds into a bar and the story opens in `adventure.log`. You act or speak in `your_move.txt`, or pick an ability from your sheet. The narrator answers for the world on newsprint, and when something is risky it ends on a roll call. The **dice tray** rolls a real d20 on the server, adds your stat plus 2 trained or 4 expert, and stamps the result (catastrophe, missed, at a cost, clean, strong, legendary) into the log; the narrator must tell that exact result. Your companions answer in their own strips, in their own voices, or stay quiet. Health and conditions move on the hero tiles, once-per-fight abilities grey out when spent, a painting is taped in on big moments only, and `quest_complete.sav` closes the quest with XP and any keepsake. On the Claude lane the companions' lines are written by your warm conversation, never by the narrator. Migration `059_adventure_play.sql`.
+- **Quests from the whole realm.** Where the party is means the realm, never one room inside it, and the three seeds reach across its lands, rulers and old powers, each one a journey.
+- **One answer to "where are we".** A house setting, `world.now`, is read by Adventure and Home alike; when it is set, nobody guesses from chat. Naming a place in Adventure's *Not here?* sets it.
+- **Storybook names.** A familiar name means its storybook version: the North Pole is the Christmas wonderland, not sea ice.
+- **`restart.exe`.** At the top of Settings and in the Engine Room: says when newer work is waiting to load, lists what is queued in plain words, and restarts the house with one confirmed tap. It only answers to a signed-in owner and refuses when no house password is set.
+- **Fixes.** Choosing a quest returns the table at once, so the opening scene starts without a reload; nothing in the log or quest column can be squashed to nothing; the dice tray sits above the taskbar; the waiting line says when it is your companions answering.
+
 ## 2026-12-08 — the Desktop look, Adventure, and the name Virelle
 
 **Before you update: the history was rewritten.** On 2026-12-08 this repository's history was cleaned and force-pushed; every file at the old tip is unchanged. A copy cloned before then will refuse a normal pull. Keep any local changes somewhere safe, then run `git fetch origin && git reset --hard origin/main`.

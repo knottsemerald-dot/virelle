@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
-import { abandonQuest, adventureState, beginQuest, detectRealm, drawSeeds, freshParty, nameRealm, parseNarratorJson, releaseRealm, sameRealm, validSeeds } from './adventure.js';
+import { abandonQuest, adventureState, beginQuest, detectRealm, drawSeeds, freshParty, nameRealm, parseNarratorJson, realmPrompt, releaseRealm, sameRealm, seedsPrompt, validSeeds } from './adventure.js';
 
 function db() {
   const d = new Database(':memory:');
@@ -78,5 +78,40 @@ describe('adventure', () => {
     assert.throws(() => validSeeds({ seeds: [{ title: 'x', hook: 'y' }] }), /bad hand/);
     assert.equal(parseNarratorJson('Sure! {"a":1} hope that helps').a, 1);
     assert.ok(sameRealm('Lantern Harbor!', 'lantern harbor'));
+  });
+  it('asks for the whole realm and epic, realm-wide seeds, never one room', () => {
+    const r = realmPrompt('they bake in the galley', 'The Hearthship Galley');
+    assert.match(r, /whole realm/); assert.match(r, /widen it to the realm/);
+    const s = seedsPrompt({ name: 'The North Pole', blurb: 'Snow.', mood: 'x', palette: { sky: '#000', glow: '#fff', accent: '#f00' }, particles: 'snow', scene: 'x' }, '');
+    assert.match(s, /EPIC/); assert.match(s, /whole of this realm/); assert.match(s, /never make a quest about a single kitchen/);
+  });
+  it('reads a familiar name as the storybook place, never real geography (2026-12-08)', async () => {
+    const r = realmPrompt('', null);
+    assert.match(r, /Christmas wonderland/); assert.match(r, /never real-world geography/); assert.match(r, /not arctic wilderness/);
+    const { worldPrompt } = await import('./home-scene.js');
+    assert.match(worldPrompt('', null, 'The North Pole'), /Christmas wonderland/);
+  });
+  it('repaints a known realm whose painting was cleared, without re-asking the narrator', async () => {
+    const d = db();
+    await detectRealm(d, async () => realmJson('The North Pole'), undefined, false, 'The North Pole');
+    d.prepare("UPDATE adventure_world SET backdrop_url = NULL, backdrop_state = 'none' WHERE id = 1").run();
+    let asked = false; let painted = '';
+    const out = await detectRealm(d, async () => { asked = true; return realmJson('x'); }, async (p) => { painted = p; return '/pic.png'; }, false, 'The North Pole');
+    await new Promise(r => setTimeout(r, 10));
+    assert.equal(out.moved, false); assert.equal(asked, false); assert.ok(painted);
+    assert.equal(adventureState(d).backdrop.url, '/pic.png');
+  });
+  it('takes the house world as truth and never guesses a different one from chat', async () => {
+    const d = db();
+    await detectRealm(d, async () => realmJson('Virelle'));
+    assert.equal(adventureState(d).realm?.name, 'Virelle');
+    let asked = '';
+    const out = await detectRealm(d, async (_s, p) => { asked = p; return realmJson('A Gothic Kingdom'); }, undefined, false, 'The North Pole');
+    assert.equal(out.moved, true);
+    assert.equal(adventureState(d).realm?.name, 'The North Pole');
+    assert.match(asked, /The party is in: The North Pole/);
+    let called = false;
+    const same = await detectRealm(d, async () => { called = true; return realmJson('Elsewhere'); }, undefined, false, 'the north pole');
+    assert.equal(same.moved, false); assert.equal(called, false);
   });
 });

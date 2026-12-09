@@ -11,12 +11,13 @@ import { DeskWin, DeskKV, deskSlug } from './DeskBits';
 import { Strip } from './IntegrationsDeskBits';
 import { Ask } from './AllowanceDesk';
 import { AdventureGate } from './questing/AdventureGate';
+import { FinishedCard, PlayTable, type Finished, type Play } from './AdventurePlay';
 
 type Ability = { id: string; name: string; roll: string; effect: string; limitLabel: string; limit: string; needs?: string };
-export type AdvSheet = { slug: string; name: string; className: string; emoji: string; level: number; xp: number; hp: number; maxHp: number; guard: number; fortitude: number; resolve: number; stats: Record<string, number>; expert: string[]; trained: string[]; resource?: { name: string; value: number; max: number }; abilities: Ability[]; equipment: string[] };
+export type AdvSheet = { wounds?: string[]; slug: string; name: string; className: string; emoji: string; level: number; xp: number; hp: number; maxHp: number; guard: number; fortitude: number; resolve: number; stats: Record<string, number>; expert: string[]; trained: string[]; resource?: { name: string; value: number; max: number }; abilities: Ability[]; equipment: string[] };
 type Realm = { name: string; blurb: string; mood: string; palette: { sky: string; glow: string; accent: string }; particles: string };
 type Seed = { title: string; hook: string; tone: string; danger: 'low' | 'medium' | 'high'; length: string; sigil: string };
-export type AdvState = { realm: Realm | null; realmSource: 'auto' | 'manual'; backdrop: { url: string | null; state: string }; seeds: Seed[]; party: AdvSheet[]; quest: { realm: string; seed: Seed; startedAt: string } | null; narratorBusy?: string | null };
+export type AdvState = { realm: Realm | null; realmSource: 'auto' | 'manual'; backdrop: { url: string | null; state: string }; seeds: Seed[]; party: AdvSheet[]; quest: { realm: string; seed: Seed; startedAt: string } | null; narratorBusy?: string | null; play?: Play | null; finished?: Finished | null; lastError?: string | null };
 
 async function adv(path = '', init?: RequestInit): Promise<any> {
   const res = await apiFetch(`/api/questing/adventure${path}`, { headers: { 'Content-Type': 'application/json' }, ...init });
@@ -85,10 +86,17 @@ export interface AdventureWorldProps {
   onUnpin: () => void;
   /** Open on this hero's sheet (the checks use it). */
   startSheet?: string;
+  /** The table (stage two). */
+  onMove?: (kind: 'move' | 'say', text: string, abilityId?: string) => void;
+  onRoll?: () => void;
+  onSeen?: () => void;
 }
 
 /** The whole room, drawn from what it is handed. */
-export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, onAbandon, onRename, onUnpin, startSheet }: AdventureWorldProps) {
+export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, onAbandon, onRename, onUnpin, startSheet, onMove, onRoll, onSeen }: AdventureWorldProps) {
+  const [questOpen, setQuestOpen] = useState(false);
+  const playing = !!state?.quest && !!state.play && state.play.log.length > 0;
+  const names: Record<string, string> = Object.fromEntries((state?.party ?? []).map((p) => [p.slug, p.name]));
   const deskShell = useContext(DeskShellContext);
   const [sheet, setSheet] = useState<string | null>(startSheet ?? null);
   const [asking, setAsking] = useState(false);
@@ -129,15 +137,22 @@ export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, 
         {error && <DeskWin title="uh_oh.txt" tilt={0} className="dk-bpop"><p className="dk-ig-note" data-bad="" role="alert">{error}</p></DeskWin>}
 
         {state?.quest ? (
-          <DeskWin title="quest.sav" slot={3} tilt={2} className="dk-adv-save" right="underway">
-            <article className="dk-adv-card" data-k="0" data-flat="">
-              <div className="dk-adv-hd"><span>{state.quest.seed.tone}</span></div>
-              <h3>{state.quest.seed.title}</h3>
-              <p>{state.quest.seed.hook}</p>
-            </article>
-            <p className="dk-ig-note">The table is set. The narrator, the dice and your abilities arrive in the next part of the build.</p>
-            <div className="dk-ltools"><button type="button" className="dk-jbtn" disabled={!!busy} onClick={() => setAsking(true)}>abandon quest</button><span /></div>
-          </DeskWin>
+          <>
+            <DeskWin title={playing && !questOpen ? `quest.sav · ${state.quest.seed.title}` : 'quest.sav'} slot={3} tilt={playing ? undefined : 2} className="dk-adv-save"
+              right={playing ? <button type="button" className="dk-apps-back" aria-expanded={questOpen} aria-label={questOpen ? 'Fold the quest' : 'Show the quest'} onClick={() => setQuestOpen(!questOpen)}>{questOpen ? '▴' : '▾'}</button> : 'underway'}>
+              {(!playing || questOpen) && <>
+                <article className="dk-adv-card" data-k="0" data-flat="">
+                  <div className="dk-adv-hd"><span>{state.quest.seed.tone}</span></div>
+                  <h3>{state.quest.seed.title}</h3>
+                  <p>{state.quest.seed.hook}</p>
+                </article>
+                <div className="dk-ltools"><button type="button" className="dk-jbtn" disabled={!!busy} onClick={() => setAsking(true)}>abandon quest</button><span /></div>
+              </>}
+            </DeskWin>
+            {state.play && onMove && onRoll && <PlayTable play={state.play} me={state.party[0]} names={names} busy={busy} onMove={onMove} onRoll={onRoll} />}
+          </>
+        ) : state?.finished && onSeen ? (
+          <FinishedCard f={state.finished} onNext={onSeen} />
         ) : state && state.seeds.length > 0 ? (
           <>
             <section className="dk-adv-deal" aria-label="Three paths">
@@ -169,6 +184,7 @@ export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, 
                 <small>{s.className}</small>
                 <Health s={s} />
                 <em>{s.hp}/{s.maxHp} · lv {s.level}</em>
+                {(s.wounds?.length ?? 0) > 0 && <span className="dk-adv-tags">{s.wounds!.map((w) => <i key={w}>{w}</i>)}</span>}
               </button>
             ))}
           </nav>
@@ -220,6 +236,21 @@ function AdventureRoom({ onClose }: { onClose: () => void }) {
     return () => { live = false; };
   }, [run]);
 
+  // A table turn runs in the house's background; watch it until the narrator is done.
+  const narrating = state?.narratorBusy ?? null;
+  useEffect(() => {
+    if (!narrating) return;
+    const t = setInterval(() => { adv().then((s: AdvState) => { setState(s); if (!s.narratorBusy && s.lastError) setError(s.lastError); }).catch(() => {}); }, 3000);
+    return () => clearInterval(t);
+  }, [narrating]);
+  const opened = React.useRef<string | null>(null);
+  useEffect(() => {
+    const q = state?.quest as any;
+    if (!state || !q || state.play?.log.length || state.narratorBusy || busy || opened.current === q.startedAt) return;
+    opened.current = q.startedAt;
+    void run('', () => adv('/play/open', post()));
+  }, [state, busy, run]);
+
   useEffect(() => {
     if (state?.backdrop.state !== 'painting') return;
     const t = setInterval(() => { adv().then(setState).catch(() => {}); }, 12000);
@@ -228,12 +259,16 @@ function AdventureRoom({ onClose }: { onClose: () => void }) {
 
   return (
     <AdventureWorld
-      state={state} busy={busy} error={error} onLeave={onClose}
+      state={state} error={error} onLeave={onClose}
       onDeal={() => void run('The narrator is dealing the cards…', () => adv('/seeds', post()))}
       onChoose={(i) => void run('Opening the way…', () => adv('/quest', post({ seed: i })))}
       onAbandon={() => void run('Closing the book…', () => adv('/quest', { method: 'DELETE' }))}
       onRename={(name) => void run('Mapping a new place…', () => adv('/realm', { method: 'PUT', body: JSON.stringify({ name }) }))}
       onUnpin={() => void run('Letting the story decide…', () => adv('/realm/pin', { method: 'DELETE' }))}
+      busy={busy || (narrating ? (narrating.startsWith('Your companions') ? `${narrating}…` : `The narrator is ${narrating}…`) : null)}
+      onMove={(kind, text, abilityId) => void run('', () => adv('/play/move', post({ kind, text, abilityId })))}
+      onRoll={() => void run('', () => adv('/play/roll', post()))}
+      onSeen={() => void run('The narrator is dealing the cards…', async () => { const s = await adv('/play/seen', post()); return s.seeds?.length ? s : adv('/seeds', post()); })}
     />
   );
 }

@@ -8,6 +8,7 @@ import { OrchestratorApp } from './OrchestratorApp';
 import { PreferencesApp } from './PreferencesApp';
 import { RuntimeHealthCard } from './RuntimeHealthCard';
 import { CodexEngineCard } from './CodexEngineCard';
+import { HouseRestartCard } from './HouseRestartCard';
 import { IdentityApp } from './IdentityApp';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -45,6 +46,7 @@ export function AgentApp({ onClose, themeConfig, themeMode, onOpenIntegrations }
       {/* Both engines: Claude (CLI lane / SDK) and Codex (which login it stands on). */}
       {tab === 'runtime' && (
         <>
+          <HouseRestartCard />
           <RuntimeHealthCard themeConfig={themeConfig} themeMode={themeMode} />
           <CodexEngineCard themeConfig={themeConfig} themeMode={themeMode} onOpenProviders={onOpenIntegrations} />
         </>

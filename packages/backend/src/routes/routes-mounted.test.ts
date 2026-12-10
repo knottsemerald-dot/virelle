@@ -115,7 +115,20 @@ test('every route module imported by api.ts is used in its body', () => {
 // browser extension with no cookie session. Its door carries its own gate:
 // every route but the one-time pairing claim requires the Ear's bearer token,
 // checked by the next test.
-test('only public routes (and the bearer-gated Ear) mount before the auth boundary', () => {
+// Everything mounted above `router.use(authMiddleware)` answers without a
+// session, so each one has to carry its own lock. This list is deliberate:
+// adding a door here means adding its gate check below (Deep Work, 2026-12-09:
+// the old list had gone stale for days while three self-gated doors were added,
+// so the guard failed every run and stopped guarding anything).
+const PRE_AUTH_DOORS = [
+  'createPublicRoutes()',
+  'googleDriveCallbackRouter',
+  "'/theater-ear', createEarRoutes()",
+  "'/book-bridge', createBookBridgeDeviceRoutes()",
+  "'/pigeon-post/door', createPigeonDoorRoutes()",
+];
+
+test('only the known self-gated doors mount before the auth boundary', () => {
   const api = readFileSync(join(ROUTES_DIR, 'api.ts'), 'utf8');
 
   const boundary = api.indexOf('router.use(authMiddleware)');
@@ -126,10 +139,49 @@ test('only public routes (and the bearer-gated Ear) mount before the auth bounda
 
   assert.deepEqual(
     mounts,
-    ['createPublicRoutes()', "'/theater-ear', createEarRoutes()"],
-    `Mounted above the auth boundary: ${mounts.join(' · ')}. Only the public router `
-      + '(and the bearer-gated Ear) may sit above authMiddleware; anything else there answers without a session.',
+    PRE_AUTH_DOORS,
+    `Mounted above the auth boundary: ${mounts.join(' · ')}. Only the public router and the doors with their own `
+      + 'lock (Drive callback state, Ear, Book Bridge and pigeon bearer tokens) may sit above authMiddleware; '
+      + 'a new one needs its gate test in this file.',
   );
+});
+
+/** Routes declared on `name` in `src`, with whatever follows the path on that line. */
+function routesOf(src: string, name = 'router') {
+  const re = new RegExp(`${name}\\.(get|post|put|patch|delete|all)\\(\\s*'([^']+)'\\s*,([^\\n]*)`, 'g');
+  return [...src.matchAll(re)].map(m => ({ method: m[1], path: m[2], rest: m[3], at: m.index ?? 0 }));
+}
+
+test('the BOOX door answers only the pairing claim before its bearer check', () => {
+  const src = readFileSync(join(ROUTES_DIR, 'book-bridge-device.ts'), 'utf8');
+  const gate = src.indexOf('router.use(bearer)');
+  assert.ok(gate >= 0, 'book-bridge-device.ts no longer puts router.use(bearer) in front of its routes');
+  const routes = routesOf(src);
+  assert.ok(routes.length >= 4, 'the BOOX door has its routes');
+  const open = routes.filter(r => r.at < gate).map(r => `${r.method} ${r.path}`);
+  assert.deepEqual(open, ['post /claim'], `BOOX routes answering without the token: ${open.join(', ')}`);
+  assert.match(src, /bookBridgeTokenValid\(token\)/, 'the bearer check still validates the token');
+});
+
+test('the pigeon door delivers and returns only for a paired loft', () => {
+  const src = readFileSync(join(ROUTES_DIR, 'pigeon-post.ts'), 'utf8');
+  const start = src.indexOf('export function createPigeonDoorRoutes');
+  const end = src.indexOf('\nexport function', start + 1);
+  assert.ok(start >= 0, 'createPigeonDoorRoutes is where the door is built');
+  const door = src.slice(start, end < 0 ? undefined : end);
+  const routes = routesOf(door);
+  assert.ok(routes.length >= 3, 'the pigeon door has its routes');
+  const open = routes.filter(r => !/\bpaired\b/.test(r.rest)).map(r => `${r.method} ${r.path}`);
+  assert.deepEqual(open, ['post /pair'], `pigeon door routes answering without a paired loft: ${open.join(', ')}`);
+  assert.match(door, /\/pair', pairLimit/, 'guessing invite secrets at /pair stays rate limited');
+});
+
+test('the Google Drive callback is the only route on its pre-auth router, and it checks the sign-in state', () => {
+  const src = readFileSync(join(ROUTES_DIR, 'google-drive.ts'), 'utf8');
+  const routes = routesOf(src, 'googleDriveCallbackRouter');
+  assert.deepEqual(routes.map(r => `${r.method} ${r.path}`), ['get /auth/google-drive/callback']);
+  assert.doesNotMatch(src, /googleDriveCallbackRouter\.use\(/, 'nothing else rides on the callback router');
+  assert.match(src, /finishGoogleDriveLogin\(state, code\)/, 'the callback hands its state to the login check');
 });
 
 test("the Ear's door gates every route but the pairing claim behind its bearer token", () => {

@@ -91,6 +91,22 @@ export interface WarmDraftVoice { busy(): boolean; ask(prompt: string): Promise<
 let warmVoice: WarmDraftVoice | null = null;
 export function setWarmDraftVoice(next: WarmDraftVoice | null): void { warmVoice = next; }
 const midConversation = () => new BattleError('Your companion is in the middle of answering in chat. Try again when that reply has landed.', 409);
+// How long a game waits for a chat reply to land before giving up. Long enough
+// for most replies, short enough to leave the draft itself most of the caller's
+// two minutes. There is deliberately no other fallback: never a substitute
+// model in their voices (her rule), so the only graceful move is to wait a bit.
+let warmPatienceMs = 45_000;
+export function setWarmDraftPatience(ms: number): void { warmPatienceMs = Math.max(0, ms); }
+/** Wait for the warm conversation to finish what it is saying. True once it is free. */
+async function waitUntilFree(voice: WarmDraftVoice, signal: AbortSignal): Promise<boolean> {
+  const until = Date.now() + warmPatienceMs;
+  while (voice.busy()) {
+    if (signal.aborted) throw timedOut();
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(400, Math.max(1, until - Date.now()))));
+  }
+  return true;
+}
 
 export function warmDraftPrompt(companion: string, prompt: string): string {
   return `[Questing] A game in the house needs ${companion} to write something, and it has been handed to you because it should really be you. This is not a chat message from her and she will not read this turn as conversation: the game reads your answer by machine.
@@ -109,8 +125,11 @@ export function cleanWarmDraft(raw: string): string {
 
 async function runWarmDraft(voice: WarmDraftVoice, source: NativeBossSource, prompt: string, signal: AbortSignal): Promise<string> {
   if (signal.aborted) throw timedOut();
-  // Mid-conversation the question would wait in line behind the reply; say so now instead of timing out later.
-  if (voice.busy()) throw midConversation();
+  // Mid-conversation, wait a little for the reply to land, then ask. Only if
+  // it is still going after that does the game hear "try again".
+  if (!(await waitUntilFree(voice, signal))) throw midConversation();
+  // The caller may have given up during that wait, before the listener below exists.
+  if (signal.aborted) throw timedOut();
   let abort: (() => void) | undefined;
   const gaveUp = new Promise<never>((_resolve, reject) => { abort = () => reject(timedOut()); signal.addEventListener('abort', abort, { once: true }); });
   try {

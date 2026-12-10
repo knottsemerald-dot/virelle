@@ -6,9 +6,13 @@ const app = fs.readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const drawer = fs.readFileSync(new URL('../components/ThreadSwitcher.tsx', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
 
-test('the phone root anchors to every viewport edge instead of trusting iOS dvh', () => {
-  assert.match(app, /bytelight-root fixed inset-0 flex flex-col/);
-  assert.doesNotMatch(app, /bytelight-root fixed[^"']*h-\[100dvh\]/);
+// 2026-12-09: this used to pin `fixed inset-0` and forbid 100dvh. On her installed
+// iPhone app inset-0 stopped short and left a bare strip at the bottom; the dvh
+// root fixed it and she confirmed it by eye. If the strip or a keyboard gap ever
+// comes back, this is the line to revisit (see root-edges-contract.test.ts).
+test('the phone root starts at the top and is as tall as the visible screen', () => {
+  assert.match(app, /bytelight-root fixed inset-x-0 top-0 h-\[100dvh\] flex flex-col/);
+  assert.doesNotMatch(app, /bytelight-root fixed inset-0/);
 });
 
 test('the phone thread drawer owns the full visible viewport', () => {

@@ -3,7 +3,8 @@
 // first, tap to open the message in its thread, unstar in place. Styled as
 // the phone's search panel.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, X, Image as ImageIcon, Mic, Paperclip } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { format } from 'date-fns';
 import { cn } from '../lib/utils';
 import type { ThemeConfig } from '../lib/theme';
@@ -17,10 +18,11 @@ interface StarredSheetProps {
   themeMode: 'light' | 'dark';
 }
 
-function snippet(content: string, contentType: string): string {
-  if (contentType === 'image') return '🖼 image';
-  if (contentType === 'audio') return '🎤 voice';
-  if (contentType === 'file') return '📎 file';
+function snippet(content: string, contentType: string): ReactNode {
+  const kind = (Icon: typeof Mic, word: string) => <span className="inline-flex items-center gap-1"><Icon size={12} aria-hidden />{word}</span>;
+  if (contentType === 'image') return kind(ImageIcon, 'image');
+  if (contentType === 'audio') return kind(Mic, 'voice');
+  if (contentType === 'file') return kind(Paperclip, 'file');
   const trimmed = content.replace(/\s+/g, ' ').trim();
   return trimmed.length > 140 ? `${trimmed.slice(0, 140)}…` : trimmed;
 }

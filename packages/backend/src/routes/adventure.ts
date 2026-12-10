@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { getDb, getConfig, setConfig } from '../services/db.js';
+import { getDb, getConfig, setConfig, deleteConfig } from '../services/db.js';
+import { DEFAULT_GM_CRAFT, GM_CRAFT_KEY, GM_CRAFT_MAX, gmCraft, readNotebook, strikeNote, withCraft } from '../services/adventure-gm.js';
 import { WORLD_KEY, knownWorld, refreshScene } from '../services/home-scene.js';
 import { runHelperPrompt } from '../services/memory-extraction.js';
 import { generateImage } from '../services/image-gen.js';
@@ -11,9 +12,12 @@ import { runNativeDraft } from '../services/boss-companion.js';
 import { resolveModelForTurn } from '../services/agent/model-resolution.js';
 
 const router = Router();
-const narrate = (system: string, prompt: string) => runHelperPrompt(NARRATOR_ENGINE, system, prompt);
-const paint = async (prompt: string) => {
-  const image = await generateImage({ backend: 'codex', size: 'portrait', prompt } as any);
+// His craft (editable in the room) goes in front of every narrator call.
+const narrate = (system: string, prompt: string) => runHelperPrompt(NARRATOR_ENGINE, withCraft(system, gmCraft(getConfig)), prompt);
+/** Home's painting borrows the same engine but isn't a game: no GM craft there. */
+const narratePlain = (system: string, prompt: string) => runHelperPrompt(NARRATOR_ENGINE, system, prompt);
+const paint = async (prompt: string, subjects?: string[]) => {
+  const image = await generateImage({ backend: 'codex', size: 'portrait', prompt, ...(subjects?.length ? { subjects } : {}) } as any);
   return `/api/studio/gallery/${encodeURIComponent(image.filename)}`;
 };
 const store = { get: getConfig, set: setConfig };
@@ -71,7 +75,7 @@ router.put('/realm', handle('mapping a new place', async (req, res) => {
   if (name && name.toLowerCase() !== (getConfig(WORLD_KEY) || '').toLowerCase()) {
     setConfig(WORLD_KEY, name);
     const homePaint = async (prompt: string) => { const image = await generateImage({ backend: 'codex', size: 'square', prompt } as any); return `/api/studio/gallery/${encodeURIComponent(image.filename)}`; };
-    void refreshScene(getDb(), store, narrate, homePaint, true, new Date(), name).catch(() => {});
+    void refreshScene(getDb(), store, narratePlain, homePaint, true, new Date(), name).catch(() => {});
   }
   res.json(state);
 }));
@@ -88,4 +92,19 @@ router.post('/play/move', (req, res) => {
 });
 router.post('/play/roll', (req, res) => background('reading the die', () => makeRoll(getDb(), narrate, voices, paint))(req, res));
 router.post('/play/seen', handle(null, (_req, res) => res.json(seenEnding(getDb()))));
+// The narrator's page in the room: his craft (hers to edit) and his notebook (hers to strike).
+const gmPage = () => {
+  const mine = (getConfig(GM_CRAFT_KEY) || '').trim();
+  return { craft: mine || DEFAULT_GM_CRAFT, edited: !!mine, notebook: readNotebook(getDb()) };
+};
+router.get('/narrator', handle(null, (_req, res) => res.json(gmPage())));
+router.put('/narrator/craft', handle(null, (req, res) => {
+  const text = typeof req.body?.craft === 'string' ? req.body.craft.trim() : '';
+  if (!text) throw new AdventureError('His rules can’t be empty. Use “put back the draft” instead.');
+  if (text.length > GM_CRAFT_MAX) throw new AdventureError(`That’s too long for him to carry (${text.length} of ${GM_CRAFT_MAX} letters).`);
+  if (text === DEFAULT_GM_CRAFT.trim()) deleteConfig(GM_CRAFT_KEY); else setConfig(GM_CRAFT_KEY, text);
+  res.json(gmPage());
+}));
+router.delete('/narrator/craft', handle(null, (_req, res) => { deleteConfig(GM_CRAFT_KEY); res.json(gmPage()); }));
+router.delete('/narrator/notebook/:name', handle(null, (req, res) => { strikeNote(getDb(), String(req.params.name || '')); res.json(gmPage()); }));
 export default router;

@@ -23,6 +23,13 @@ if (!(window as typeof window & {Capacitor?: {isNativePlatform?: () => boolean}}
   void registerPhoneWorker();
 }
 
+// The Desktop look is permanent (2026-12-06), and ~45 components read it
+// straight off <html class="dk-on"> while rendering. App only added the class in an
+// effect AFTER the first render, so a screen drawn in that first pass wore the old
+// UI until something re-rendered it: the house sometimes "reverted" on open
+// (her report, 2026-12-10). Dress the page before React draws anything.
+document.documentElement.classList.add('dk-on');
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {pairingPage ? pairingView : <BytelightProvider>

@@ -194,7 +194,11 @@ export type InterleavedRow<T> = InterleavedTextRow | InterleavedChipRow<T>;
  * remoteCompanionId.
  */
 export function wholeSpeakerFor(companionId: string | null | undefined, roster: readonly LabelCompanion[] = []): SpeakerId | null {
-  return companionId && companionId !== 'companion-a-b' && [...roster, ...COMPANIONS].some(c => c.slug === companionId) ? companionId : null;
+  // 'fallback' is the narration bubble's own id, never a companion's, even if a
+  // roster entry happens to carry that slug: a whole message stamped with it
+  // still splits by its headers instead of drawing as one person.
+  if (!companionId || companionId === 'companion-a-b' || companionId === 'fallback') return null;
+  return [...roster, ...COMPANIONS].some(c => c.slug === companionId) ? companionId : null;
 }
 
 /**

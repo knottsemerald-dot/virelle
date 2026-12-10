@@ -65,4 +65,13 @@ describe('evaluateLimitWarnings', () => {
     const { state } = evaluateLimitWarnings([win(85)], first.state, 80);
     assert.equal(Object.keys(state).length, 1);
   });
+  test('millisecond jitter in resetsAt is the same window, not a new one', () => {
+    const base = Date.parse(FUTURE);
+    const a = new Date(base - 200).toISOString();
+    const b = new Date(base + 150).toISOString();
+    const first = evaluateLimitWarnings([win(85, { resetsAt: a })], {}, 80);
+    assert.equal(first.warnings.length, 1);
+    const second = evaluateLimitWarnings([win(85, { resetsAt: b })], first.state, 80);
+    assert.equal(second.warnings.length, 0);
+  });
 });

@@ -1,4 +1,5 @@
 import { buildRerollCounts } from './lib/reroll-counts';
+import { ColorWheelHost } from './components/ColorWheel';
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { isBackSwipe } from './lib/edge-swipe';
 import { runBackHandler } from './lib/back-stack';
@@ -18,10 +19,15 @@ import { dealDesktop, desktopExtraAttrs, desktopVars, desktopDots, desktopFill, 
 import './components/DesktopSkin.css';
 import { DeskShellContext, DeskTaskbar, DeskThreadTabs } from './components/DeskChrome';
 import { installClickSounds } from './lib/house-sounds';
+import { installHouseEmoji } from './lib/house-emoji';
 import { reconcileThemeSnapshot, themeFirstPaintCache } from './lib/theme-state';
 import { cn, haptic } from './lib/utils';
-import { SettingsDashboard } from './components/SettingsDashboard';
-import { ContactInfo } from './components/ContactInfo';
+// Settings, the contact page and voice mode are heavy and rarely the first thing
+// opened, so they arrive when asked for instead of riding in with Home (2026-12-09).
+const LazySettingsDashboard = lazy(() => import('./components/SettingsDashboard').then(m => ({default: m.SettingsDashboard})));
+function SettingsDashboard(props: React.ComponentProps<typeof LazySettingsDashboard>) { return <Suspense fallback={null}><LazySettingsDashboard {...props} /></Suspense>; }
+const LazyContactInfo = lazy(() => import('./components/ContactInfo').then(m => ({default: m.ContactInfo})));
+function ContactInfo(props: React.ComponentProps<typeof LazyContactInfo>) { return <Suspense fallback={null}><LazyContactInfo {...props} /></Suspense>; }
 import { HomeScreen } from './components/HomeScreen';
 const LazyNotesApp = lazy(() => import('./components/NotesApp').then(m => ({default: m.NotesApp})));
 function NotesApp(props: React.ComponentProps<typeof LazyNotesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyNotesApp {...props} /></Suspense>; }
@@ -97,7 +103,14 @@ const LazyFilesApp = lazy(() => import('./components/FilesApp').then(m => ({defa
 function FilesApp(props: React.ComponentProps<typeof LazyFilesApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyFilesApp {...props} /></Suspense>; }
 const LazyInboxApp = lazy(() => import('./components/InboxApp').then(m => ({default: m.InboxApp})));
 function InboxApp(props: React.ComponentProps<typeof LazyInboxApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyInboxApp {...props} /></Suspense>; }
-import { VoiceModeOverlay } from './components/VoiceModeOverlay';
+const LazyVoiceModeOverlay = lazy(() => import('./components/VoiceModeOverlay').then(m => ({default: m.VoiceModeOverlay})));
+// Mounted from the first call onward, so a minimized or closing call keeps its state.
+function VoiceModeOverlay(props: React.ComponentProps<typeof LazyVoiceModeOverlay>) {
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => { if (props.open) setWanted(true); }, [props.open]);
+  if (!wanted && !props.open) return null;
+  return <Suspense fallback={null}><LazyVoiceModeOverlay {...props} /></Suspense>;
+}
 import { StudioJobTray } from './components/StudioJobTray';
 import { APPS, DOCK_APPS, migrateAppIds, type AppDef } from './lib/apps';
 import { lockCardsOf } from './lib/lock-cards';
@@ -483,7 +496,7 @@ export default function App() {
   const [previewThemeRaw, setPreviewTheme] = useState<AppTheme | undefined>();
   // The Desktop look renders the whole house from her palette. Render-only:
   // storedTheme (what is saved and synced) is never replaced by it.
-  // The look is permanent (her call, 2026-12-06): every theme that arrives wears it.
+  // The look is permanent (2026-12-06): every theme that arrives wears it.
   const storedTheme = useMemo(() => permanentDesktop(storedThemeRaw), [storedThemeRaw]);
   const previewTheme = useMemo(() => previewThemeRaw && permanentDesktop(previewThemeRaw), [previewThemeRaw]);
   const baseTheme = previewTheme ?? storedTheme;
@@ -514,6 +527,7 @@ export default function App() {
   useEffect(() => { if (!showSettings) setPreviewTheme(undefined); }, [showSettings]);
   // A small click on every button press (her ask). One listener for the whole house.
   useEffect(() => installClickSounds(), []);
+  useEffect(() => installHouseEmoji(), []);
   // Read only while the lock screen is up and its message card can show.
   const lockUnread = useLockUnread(lockThreads, false);
 
@@ -2196,12 +2210,12 @@ export default function App() {
     <NookPlayerProvider onOpenNook={openNookFromBar}>
     <div
       className={cn(
-        // iOS installed-web-app mode can resolve fixed bottom:0 against a
-        // shorter layout viewport, leaving a body-colour shelf below the app.
-        // Dynamic viewport height follows the actual visible screen and the
-        // keyboard; unlike the old 100svh attempt, it does not retain the
-        // keyboard-up height after the keyboard closes.
-        "bytelight-root fixed inset-0 flex flex-col overflow-hidden transition-colors duration-500",
+        // Installed iOS can resolve fixed bottom:0 against a layout viewport
+        // shorter than the screen, leaving a strip of page colour under the
+        // app (she saw it, 2026-12-09). Pinned to the top and sized with the
+        // dynamic viewport height, the root follows the visible screen. Not
+        // 100svh: that kept the keyboard-up height after the keyboard closed.
+        "bytelight-root fixed inset-x-0 top-0 h-[100dvh] flex flex-col overflow-hidden transition-colors duration-500",
         colors.pageBg,
         colors.textMain,
         activeFontFamily
@@ -2209,6 +2223,8 @@ export default function App() {
       data-theme-mode={theme.mode}
     >
       {customThemeStyles && <style>{customThemeStyles}</style>}
+      {/* color.wheel: the house's own color picker replaces the phone's grid in the Desktop look. */}
+      <ColorWheelHost />
       {/* Global Wallpaper Layer */}
       {authenticated && <AppearanceRuntime glass={theme.glass} appearance={theme.appearance} section={showSettings ? 'settings' : osState} legacyMotion={theme.fx?.motion} />}
       {authenticated && <ThemedAppBackground theme={theme} />}
@@ -2700,7 +2716,7 @@ export default function App() {
         
         {!isSearching && (
           <div className="bytelight-chat-meta w-full flex flex-col gap-1 pb-2 sm:pb-4 px-3">
-            {/* Statuses live on Home now (her call, 2026-12-06). */}
+            {/* Statuses live on Home now (2026-12-06). */}
             <div className="flex w-full min-w-0 items-center justify-end gap-2">
               <div className="shrink-0 max-w-[45%]">
                 <ModelPill themeConfig={activeTheme} themeMode={theme.mode} />
@@ -2897,7 +2913,26 @@ export default function App() {
           />
         )}
         {/* Slice 7: leaving Settings with changes that aren't applied. */}
-        {showSettings && pendingClose && (
+        {/* In the Desktop look the question is a window like every other (2026-12-09). */}
+        {showSettings && pendingClose && storedTheme.desktopLook?.on && (
+          <div className="fixed inset-0 z-[200]">
+            <div className="dk-gover dk-mover dk-lb-over" data-desk="" onClick={() => setPendingClose(null)}>
+              <section className="dk-win dk-bwin dk-lb-sheet" role="alertdialog" aria-modal="true" aria-labelledby="unapplied-title-desk" onClick={(e) => e.stopPropagation()} style={{ ['--dk-bar' as string]: 'var(--dk-highlight)', ['--dk-on-bar' as string]: 'var(--dk-on-highlight,var(--dk-ink))' }}>
+                <div className="dk-bar"><span className="dk-bar-title">unsaved.txt</span>
+                  <button type="button" className="dk-apps-back" aria-label="Keep editing" onClick={() => setPendingClose(null)}>✕</button></div>
+                <p className="dk-bline"><b id="unapplied-title-desk">You have unsaved changes</b><small>Apply keeps them. Discard puts everything back the way it was when you opened Settings.</small></p>
+                <div className="dk-ltools dk-ltools-top">
+                  <button type="button" className="dk-jbtn" onClick={() => setPendingClose(null)}>keep editing</button>
+                  <span className="dk-lrow">
+                    <button type="button" className="dk-jbtn" onClick={() => finishSettings('discard', pendingClose.then)}>discard</button>
+                    <button type="button" className="dk-lbig" onClick={() => finishSettings('apply', pendingClose.then)}>APPLY ▸</button>
+                  </span>
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+        {showSettings && pendingClose && !storedTheme.desktopLook?.on && (
           <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/50 p-4 sm:items-center" style={{ paddingBottom: 'calc(var(--sab, 0px) + 1rem)' }}>
             <div role="alertdialog" aria-modal="true" aria-labelledby="unapplied-title" className={cn('bytelight-theme-panel w-full max-w-sm space-y-4 rounded-2xl border p-5', colors.panelBorder)}>
               <div className="space-y-1">

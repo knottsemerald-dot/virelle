@@ -11,6 +11,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../bytelight';
 import type { ThemeColors } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { deskLookOn } from './DeskBits';
 
 interface PackedHook {
   label: string;
@@ -58,6 +59,41 @@ export function RoomPacking({ threadId, colors }: { threadId: string; colors: Th
   }
 
   const leftHome = hooks?.filter((h) => !h.packing).length ?? 0;
+
+  // Desktop look (2026-12-09): an open suitcase of luggage
+  // tags, and a shelf for what stays home. Same two choices, same saving.
+  if (deskLookOn()) {
+    const tag = (h: PackedHook) => (
+      <div key={h.label} className="dk-suit-tag" data-busy={busy === h.label || undefined} data-home={!h.packing || undefined}>
+        <span className="dk-suit-tx"><b>{h.name}</b><small>{busy === h.label ? 'Saving…' : h.note}</small></span>
+        <button type="button" className="dk-suit-btn" disabled={busy === h.label} aria-label={h.packing ? `Leave ${h.name} home for this room` : `Pack ${h.name} for this room`} onClick={(e) => { e.stopPropagation(); void set(h.label, !h.packing); }}>
+          {h.packing ? <>leave<br />home</> : <>pack<br />it</>}
+        </button>
+      </div>
+    );
+    const packed = hooks?.filter((h) => h.packing) ?? [];
+    const home = hooks?.filter((h) => !h.packing) ?? [];
+    return (
+      <div className="dk-suit" data-desk="" onClick={(e) => e.stopPropagation()}>
+        <div className="dk-suit-case">
+          <div className="dk-suit-lid"><i aria-hidden /><span>suitcase.cfg</span><i aria-hidden /></div>
+          <div className="dk-suit-in">
+            <p className="dk-suit-sum" role="status">{!hooks ? (error ? 'The suitcase would not open.' : 'Opening the suitcase…') : leftHome === 0 ? 'Packing everything the house sends.' : `${leftHome} ${leftHome === 1 ? 'thing' : 'things'} staying home.`}</p>
+            {packed.map(tag)}
+            {hooks && packed.length === 0 && <p className="dk-suit-empty">Nothing in the case. This room gets only the essentials.</p>}
+          </div>
+        </div>
+        {home.length > 0 && <div className="dk-suit-shelf"><span className="dk-suit-lab">staying home</span>{home.map(tag)}</div>}
+        {error && (
+          <section className="dk-win dk-suit-oops" role="alert">
+            <div className="dk-bar"><span className="dk-bar-title">uh_oh.txt</span><button type="button" className="dk-apps-back" aria-label="Close" onClick={(e) => { e.stopPropagation(); setError(null); }}>✕</button></div>
+            <p>{error}{hooks ? ' The tag is back where it was.' : ''}</p>
+          </section>
+        )}
+        <p className="dk-suit-fine">Just this room. Anything left alone follows the house, and a change holds from the next message. Who we are, the time and the room's own rules always come.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="px-2.5 pb-2 pt-1">

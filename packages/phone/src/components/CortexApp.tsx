@@ -5,6 +5,8 @@ import { ThemeConfig } from '../lib/theme';
 import { Paginator, usePaged } from './Paginator';
 import { cn } from '../lib/utils';
 import { CortexUrl } from './CortexUrl';
+import { CortexDesk } from './CortexDesk';
+import { deskOn } from './mind/parts';
 
 interface CortexAppProps {
   onClose: () => void;
@@ -86,6 +88,7 @@ export function CortexApp({ onClose, themeConfig, themeMode, embedded }: CortexA
   // The receipts fetch 200 at a time and every one of them rendered.
   const ledgerPage = usePaged(ledger);
   const [roundsRunning, setRoundsRunning] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
 
   // Dashboard state
   const [stats, setStats] = useState<BrainStats | null>(null);
@@ -186,10 +189,13 @@ export function CortexApp({ onClose, themeConfig, themeMode, embedded }: CortexA
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this memory?')) return;
+  const handleDelete = async (id: string, asked = false) => {
+    // The desk asks in its own small window before it calls this.
+    if (!asked && !confirm('Delete this memory?')) return;
     try {
-      await fetch(`/api/cortex/memory/${id}`, { method: 'DELETE', credentials: 'include' });
+      const res = await fetch(`/api/cortex/memory/${id}`, { method: 'DELETE', credentials: 'include' });
+      if (!res.ok) { setTrouble("That card wouldn't go. The catalog said no, so it's still in its drawer."); return; }
+      setTrouble(null);
       setMemories((prev) => prev.filter((m) => m.id !== id));
       if (searchResults) setSearchResults((prev) => prev?.filter((m) => m.id !== id) || null);
       fetchStats();
@@ -200,12 +206,16 @@ export function CortexApp({ onClose, themeConfig, themeMode, embedded }: CortexA
 
   const handleSaveEdit = async (id: string) => {
     try {
-      await fetch(`/api/cortex/memory/${id}`, {
+      const res = await fetch(`/api/cortex/memory/${id}`, {
         method: 'PATCH', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: editContent }),
       });
+      if (!res.ok) { setTrouble("The card didn't save. Your writing is still here, so try SAVE CARD again."); return; }
+      setTrouble(null);
       setMemories((prev) => prev.map((m) => (m.id === id ? { ...m, content: editContent } : m)));
+      // A card found by a slip or in an open drawer lives in the results list too.
+      setSearchResults((prev) => prev?.map((m) => (m.id === id ? { ...m, content: editContent } : m)) ?? null);
       setEditingId(null);
     } catch (err) {
       console.error('[Cortex] Edit failed:', err);
@@ -344,6 +354,61 @@ export function CortexApp({ onClose, themeConfig, themeMode, embedded }: CortexA
       </div>
     );
   };
+
+  const runRounds = async () => {
+    setRoundsRunning(true);
+    try { await fetch('/api/cortex/rounds', { method: 'POST', credentials: 'include' }); await fetchLedger(); }
+    finally { setRoundsRunning(false); }
+  };
+
+  if (deskOn()) {
+    return (
+      <CortexDesk
+        embedded={embedded}
+        onClose={onClose}
+        tab={tab}
+        onTab={setTab}
+        online={isOnline}
+        loaded={stats !== null}
+        kept={stats?.memoryCount ?? stats?.totalMemories ?? 0}
+        talks={stats?.conversations ?? stats?.totalConversations ?? 0}
+        concepts={activeConcepts}
+        principles={stats?.principles ?? []}
+        drawers={domains}
+        onRefresh={fetchStats}
+        onConcept={(c) => { setSearchQuery(c); setTab('vault'); }}
+        query={searchQuery}
+        onQuery={setSearchQuery}
+        drawer={searchDomain}
+        onDrawer={setSearchDomain}
+        onFind={() => { void handleSearch(); }}
+        onStartOver={() => { setSearchResults(null); setSearchTotal(null); setSearchQuery(''); setSearchDomain(''); }}
+        onOpenDrawer={(d) => { void handleDomainClick(d); }}
+        searching={isSearching}
+        loading={isLoading}
+        filtered={searchResults !== null}
+        total={displayTotal}
+        cards={vaultPage}
+        expanded={expandedIds}
+        onExpand={toggleExpand}
+        editingId={editingId}
+        editText={editContent}
+        onEditText={setEditContent}
+        onEdit={(m) => { setEditingId(m.id); setEditContent(m.content); }}
+        onEditCancel={() => setEditingId(null)}
+        onEditSave={(id) => { void handleSaveEdit(id); }}
+        onThrowOut={(id) => { void handleDelete(id, true); }}
+        receipts={ledgerPage}
+        receiptTotal={ledger.length}
+        walking={roundsRunning}
+        onWalk={() => { void runRounds(); }}
+        tools={CORTEX_TOOLS}
+        trouble={trouble}
+        onClearTrouble={() => setTrouble(null)}
+        wiring={<CortexUrl themeConfig={themeConfig} themeMode={themeMode} onSaved={fetchStats} />}
+      />
+    );
+  }
 
   return (
     <AppShell embedded={embedded} title="Cortex" icon={Brain} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>
@@ -557,11 +622,7 @@ export function CortexApp({ onClose, themeConfig, themeMode, embedded }: CortexA
             </div>
             <button
               disabled={roundsRunning}
-              onClick={async () => {
-                setRoundsRunning(true);
-                try { await fetch('/api/cortex/rounds', { method: 'POST', credentials: 'include' }); await fetchLedger(); }
-                finally { setRoundsRunning(false); }
-              }}
+              onClick={runRounds}
               className="px-3 py-2 rounded-lg text-xs font-medium disabled:opacity-50"
               style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}
             >{roundsRunning ? 'Walking…' : 'Run rounds'}</button>

@@ -6,6 +6,15 @@ Virelle is a fork of [Resonant](https://github.com/codependentai/resonant), the 
 
 ---
 
+## 2026-12-10 — The game master's notebook, house emoji, and color.wheel
+
+- **Adventure's game master.** The narrator now reads a set of rules before every turn, and you can read and edit them on his page (the **the gm** key in the room's top bar), or put back the default. He keeps a **campaign notebook** of people, places, things and open threads, writes up to four lines a turn, rereads it every turn, and can pay off an old thread when he deals new quests; strike any line from his page. When he asks for a painting and names your party, the painter gets their reference drawers, in the order they appear. Migration `060_adventure_notebook.sql`.
+- **House emoji.** Emoji everywhere in the house are drawn in [OpenMoji](https://openmoji.org)'s ink-outline-and-flat-color set (CC BY-SA 4.0, credited in Settings and in `packages/phone/public/fonts/CC-BY-SA-OpenMoji.txt`) instead of the phone's glossy ones. It only switches on after proving the font draws in color on that device, and it follows fonts you add later.
+- **color.wheel.** The house's own color picker replaces the phone's grid everywhere: a hue wheel, brightness, a hex field, and harmonies (complementary, triadic, analogous, split, square) that follow your pin.
+- **More rooms in the Desktop look.** Message tools and the reaction picker, profiles as lanyard ID badges, room packing as a suitcase with luggage tags, and Cortex as a card catalog.
+- **The desk fades out.** Grid, dots, stripes and checkers melt away over the bottom 15% of the desk. A picture you hang there is left whole.
+- **Fixes.** The Desktop look is on the page before the first screen draws, so the house no longer opens in the old look now and then. House sounds mix with music you're playing instead of stopping it. The usage warning no longer repeats every ten minutes. Each companion's own ElevenLabs voice ID is saved and used. The voice service says one calm line at startup instead of a warning per missing key. Narration is never drawn as a companion named "fallback". The PDF reader loads only when a PDF is attached.
+
 ## 2026-12-09 — Adventure you can play, and a restart button
 
 - **Adventure, the table.** A chosen quest folds into a bar and the story opens in `adventure.log`. You act or speak in `your_move.txt`, or pick an ability from your sheet. The narrator answers for the world on newsprint, and when something is risky it ends on a roll call. The **dice tray** rolls a real d20 on the server, adds your stat plus 2 trained or 4 expert, and stamps the result (catastrophe, missed, at a cost, clean, strong, legendary) into the log; the narrator must tell that exact result. Your companions answer in their own strips, in their own voices, or stay quiet. Health and conditions move on the hero tiles, once-per-fight abilities grey out when spent, a painting is taped in on big moments only, and `quest_complete.sav` closes the quest with XP and any keepsake. On the Claude lane the companions' lines are written by your warm conversation, never by the narrator. Migration `059_adventure_play.sql`.

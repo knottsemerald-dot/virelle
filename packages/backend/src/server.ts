@@ -314,7 +314,16 @@ if (phoneBuildPath) {
     res.redirect(302, '/' + queryOf(req.originalUrl));
   });
   app.use('/assets', compressedAssets(phoneBuildPath));
-  app.use(express.static(phoneBuildPath));
+  // Pictures, sounds and fonts keep for a week so the phone stops asking about
+  // each one on every load; the page itself, the service worker and the manifest
+  // are always re-checked. Changed art must ship under a new file name.
+  app.use(express.static(phoneBuildPath, {
+    setHeaders(res, filePath) {
+      if (/\.(png|jpe?g|webp|gif|svg|ico|mp3|wav|ogg|m4a|woff2?|ttf|otf)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+      }
+    },
+  }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) return next();
     res.sendFile(join(phoneBuildPath, 'index.html'));

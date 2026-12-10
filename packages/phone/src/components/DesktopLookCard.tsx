@@ -1,4 +1,4 @@
-// Settings card for the Desktop look (her design, 2026-12-06): turn it on,
+// Settings card for the Desktop look (2026-12-06): turn it on,
 // pick a palette of however many colors, and Shuffle deals the same colors to
 // different spots. Ink and paper are chosen once and never shuffle.
 import React, { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import type { AppTheme } from '../types';
 import type { ThemeColors } from '../lib/theme';
 import { cn, haptic } from '../lib/utils';
 import { Toggle } from './Toggle';
+import { PALETTE_ADD_EVENT } from './ColorWheel';
 import {
   DESKTOP_DEFAULT_PALETTE, DESKTOP_MAX_COLORS, DESKTOP_MIN_COLORS,
   chatBgId, chatBgFit, chatBgTile, chatBgSoften, winBgFit, winBgStrength, winBgTile, winBgCount, type DeskBgFit,
@@ -66,6 +67,19 @@ export function DesktopLookCard({ theme, onThemeChange, colors, desk }: { theme:
   const remove = (i: number) => set(withPalette(look, palette.filter((_, j) => j !== i)));
   const shuffle = () => { haptic(55); set({ ...look, palette, order: shuffleOrder(desktopOrder(look)) }); };
   const label = cn('text-[11px] font-bold uppercase tracking-wider', colors.textMuted);
+  // color.wheel's "+ add matches to palette": the matches join the palette, up to its limit.
+  const latest = useRef({ look, palette });
+  latest.current = { look, palette };
+  useEffect(() => {
+    const onAdd = (e: Event) => {
+      const colors = ((e as CustomEvent<{ colors?: string[] }>).detail?.colors ?? []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+      const { look: now, palette: pal } = latest.current;
+      const next = [...pal, ...colors.filter((c) => !pal.some((p) => p.toLowerCase() === c.toLowerCase()))].slice(0, DESKTOP_MAX_COLORS);
+      if (next.length > pal.length) onThemeChange({ desktopLook: withPalette(now, next) });
+    };
+    window.addEventListener(PALETTE_ADD_EVENT, onAdd);
+    return () => window.removeEventListener(PALETTE_ADD_EVENT, onAdd);
+  }, [onThemeChange]);
 
   // Desktop look, drawn in itself: rows with dashed rules, fat swatches, a big Shuffle.
   if (desk) {
@@ -73,7 +87,7 @@ export function DesktopLookCard({ theme, onThemeChange, colors, desk }: { theme:
     return (
       <div className="dk-cfg" data-desk="">
         <div className="dk-srow"><div><span>Your palette</span><small>{palette.length} colors. The house deals them to the title bars, buttons and grid. Shuffle deals them again.</small></div></div>
-        <div className="dk-spal dk-spal-first">
+        <div className="dk-spal dk-spal-first" data-palette-add="">
           {palette.map((c, i) => (
             <DeskSwatch key={i} value={c} label={`Palette color ${i + 1}`} onChange={(v) => setColor(i, v)} onRemove={palette.length > DESKTOP_MIN_COLORS ? () => remove(i) : undefined} />
           ))}

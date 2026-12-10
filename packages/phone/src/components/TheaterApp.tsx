@@ -25,7 +25,7 @@
 // mixed from the theme's own variables; the marquee is the house accent.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeft, Clapperboard, Ear, Loader2, Monitor, Pause, Play, RefreshCw, Search, Tv, Upload } from 'lucide-react';
+import { ChevronLeft, Clapperboard, Ear, Loader2, Monitor, Pause, Play, Popcorn, RefreshCw, Search, Tv, Upload } from 'lucide-react';
 import { motion } from 'motion/react';
 import { DeskShellContext, DeskTaskbar } from './DeskChrome';
 import { DeskWin, deskSlug } from './DeskBits';
@@ -393,9 +393,9 @@ function StartNight({ colors, onStarted }: { colors: ThemeColors; onStarted: (su
       <p className={cn('mt-4', LABEL, colors.textMuted)}>How the Theater hears it</p>
       <div className="mt-1 grid grid-cols-2 gap-2">
         {([
-          ['computer', '💻 On the computer', 'The Ear hears it, the clock follows'],
-          ['tv', '📺 On the TV', 'Subtitles found for you, run the clock'],
-        ] as const).map(([value, name, hint]) => (
+          ['computer', Monitor, 'On the computer', 'The Ear hears it, the clock follows'],
+          ['tv', Tv, 'On the TV', 'Subtitles found for you, run the clock'],
+        ] as const).map(([value, ModeIcon, name, hint]) => (
           <button
             key={value}
             type="button"
@@ -404,7 +404,7 @@ function StartNight({ colors, onStarted }: { colors: ThemeColors; onStarted: (su
             className={cn('rounded-lg px-3 py-2 text-left', mode === value ? 'border-2' : cn('border', colors.panelBorder))}
             style={mode === value ? { borderColor: 'var(--bytelight-accent)' } : undefined}
           >
-            <div className={cn('text-[14px] font-semibold', colors.textMain)}>{name}</div>
+            <div className={cn('flex items-center gap-1.5 text-[14px] font-semibold', colors.textMain)}><ModeIcon size={14} aria-hidden />{name}</div>
             <div className={cn('text-[12px]', colors.textMuted)}>{hint}</div>
           </button>
         ))}
@@ -433,7 +433,7 @@ function StartNight({ colors, onStarted }: { colors: ThemeColors; onStarted: (su
 
       {error && <p className="mt-3 text-xs" style={{ color: 'var(--bytelight-accent)' }}>{error}</p>}
       <div className="mt-4 flex">
-        <Primary onClick={() => void start()} disabled={!title.trim()} busy={busy}>Start theater night 🍿</Primary>
+        <Primary onClick={() => void start()} disabled={!title.trim()} busy={busy}>Start theater night <Popcorn size={15} aria-hidden /></Primary>
       </div>
     </Panel>
   );
@@ -573,10 +573,10 @@ function ScreenCard({ view, children, folded, onFold, foldedClock }: { view: The
             aria-label={folded ? 'Show the clock' : 'Tuck the clock away'}
           >
             {shut && foldedClock && <span className="font-mono text-[14px] font-semibold tabular-nums opacity-90">{foldedClock}</span>}
-            <span aria-hidden="true" className={cn('text-[20px] transition-transform', shut && 'opacity-80')}>🎬</span>
+            <span aria-hidden="true" className={cn('transition-transform', shut && 'opacity-80')}><Clapperboard size={20} /></span>
           </button>
         ) : (
-          <span aria-hidden="true">🎬</span>
+          <span aria-hidden="true"><Clapperboard size={18} /></span>
         )}
       </div>
       {!shut && children}
@@ -1006,7 +1006,7 @@ function LiveNight({ initial, companions, colors, subsNoteAtStart, onEnded }: { 
           <div className="mt-3 text-[12px]" aria-live="polite">
             <p className="flex items-center gap-1.5 opacity-80">
               <span aria-hidden="true" className={cn('inline-block h-1.5 w-1.5 rounded-full', view.ear?.listening && 'animate-pulse')} style={{ background: view.ear?.listening ? 'var(--bytelight-accent)' : 'oklch(1 0 0 / 0.35)' }} />
-              👂 {earLine(view.ear)}
+              <Ear size={13} aria-hidden /> {earLine(view.ear)}
             </p>
             {view.ear?.lastLine && (
               <p className="mt-0.5 truncate opacity-60" title={view.ear.lastLine}>Last heard: “{view.ear.lastLine.replace(/\n/g, ' / ')}”</p>
@@ -1219,7 +1219,7 @@ function EarPanel({ colors, className, onChange }: { colors: ThemeColors; classN
   return (
     <Panel colors={colors} className={className}>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className={cn(LABEL, colors.textMuted)}>👂 The Ear</h3>
+        <h3 className={cn(LABEL, colors.textMuted)}><Ear size={12} aria-hidden className="mr-1 inline-block align-[-2px]" />The Ear</h3>
         <span className={cn('text-[12px]', colors.textMuted)}>
           {ear === null ? '…' : ear.paired ? (ear.listening ? 'Connected · listening' : 'Connected') : 'Not connected'}
         </span>

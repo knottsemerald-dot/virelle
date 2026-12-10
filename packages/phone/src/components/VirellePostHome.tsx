@@ -184,7 +184,7 @@ export function VirellePostHome({ onOpenAppId, companions = [], onClose }: { onO
 
       {gossip.length > 0 && <section className="vp-section vp-gossip">
         <Twinkle className="vp-gossip-twinkle"/>
-        <div className="vp-gossip-kiss" aria-hidden="true">💋</div>
+        <svg className="vp-gossip-kiss" aria-hidden="true" viewBox="0 0 48 30" width="34" height="22"><path d="M2 14c6-7 11-12 16-10 3 1 5 3 6 3s3-2 6-3c5-2 10 3 16 10-6 1-12 2-22 2S8 15 2 14z" fill="currentColor"/><path d="M2 15c7 2 13 3 22 3s15-1 22-3c-5 8-12 13-22 13S7 23 2 15z" fill="currentColor" opacity=".82"/><path d="M13 9l1 5M19 6l1 9M28 6l-1 9M35 9l-1 5M14 20l1 4M22 20v6M30 20l-1 5" stroke="#f6ead9" strokeWidth="1" strokeLinecap="round" opacity=".55" fill="none"/></svg>
         <Flourish title="The Powder Room"/>
         <p className="vp-gossip-intro">Whispers heard behind the fan, sourced on our honor.</p>
         {gossip.map((story, index) => <Story story={{ ...story, label: story.label?.replace(/^\s*gossip\s*[·:\-–—]?\s*/i, '') || undefined }} key={`${story.headline}-${index}`}/>)}

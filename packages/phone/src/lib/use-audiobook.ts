@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../bytelight';
+import { forListening } from './house-sounds';
 import type { Segment } from './library-reader';
 import {
   BOTH_VOICES, bookmarkFraction, chapterProgress, fadeVolume, nextPiece, pieceKey, prevPiece, readByLine, resolveSeg,
@@ -369,6 +370,7 @@ export function useAudiobook(opts: AudiobookOptions): Audiobook {
       // A fresh piece starts at full voice, unless the minute timer is mid-fade.
       a.volume = sleepMinutes(sleepRef.current) === null ? 1 : fadeVolume(sleepLeft.current / 1000);
       setMetadata(ch.title);
+      forListening();
       await a.play();
       switching.current = false;
       if (t !== token.current) return;
@@ -485,6 +487,7 @@ export function useAudiobook(opts: AudiobookOptions): Audiobook {
     const p = posRef.current;
     const voice = p ? voiceFor(pickRef.current, p.seg, pairRef.current) : '';
     if (a && p && !a.ended && loadedKey.current === pieceKey(b.id, p.chapter, p.seg, voice)) {
+      forListening();
       void a.play().catch(() => setPlaying(false));
       return;
     }

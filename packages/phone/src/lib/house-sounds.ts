@@ -17,19 +17,30 @@ export function setHouseSounds(on: boolean): void {
 }
 
 /**
- * The owner asked for house sounds even when the phone's ringer is off. An
- * iPhone treats sounds a page makes as "ambient" (silenced by the switch)
- * unless the page says they are playback, which it can since iOS 16.4. On
- * phones without that setting this does nothing and the switch still wins.
- * The speaker button in the house is the off switch now.
+ * How the page's sound shares the phone (2026-12-09). An iPhone treats a page
+ * that says "playback" like a music app: the first sound it makes stops whatever
+ * else was playing, Spotify and YouTube included. She hated that far more than
+ * the ringer switch muting a click, so the house's small sounds are "ambient":
+ * they mix with her music and, like any ambient sound, go quiet when the switch
+ * is on. Only something she presses play on herself (a voice note, an
+ * audiobook) asks for playback, just before it starts. Phones without the
+ * setting (before iOS 16.4) are left alone.
  */
-export function throughSilentSwitch(nav: unknown = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+function setSession(type: 'ambient' | 'playback', nav: unknown): boolean {
   try {
     const session = (nav as { audioSession?: { type?: string } } | undefined)?.audioSession;
     if (!session || !('type' in session)) return false;
-    if (session.type !== 'playback') session.type = 'playback';
+    if (session.type !== type) session.type = type;
     return true;
   } catch { return false; }
+}
+/** House sounds: mix with whatever she is already listening to. */
+export function mixWithOtherAudio(nav: unknown = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+  return setSession('ambient', nav);
+}
+/** Something she chose to listen to: it may take the speaker. Call right before play(). */
+export function forListening(nav: unknown = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+  return setSession('playback', nav);
 }
 
 let ctx: AudioContext | null = null;
@@ -39,7 +50,7 @@ function audio(): AudioContext | null {
     const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     ctx ??= new Ctor();
-    throughSilentSwitch();
+    mixWithOtherAudio();
     if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
     return ctx;
   } catch { return null; }
@@ -205,7 +216,7 @@ export function playPigeon(kind: 'depart' | 'arrive'): void {
   }, kind === 'arrive' ? null : 20_000);
 }
 
-// ── Button clicks (her ask, 2026-12-07) ──────────────────────────────────────
+// ── Button clicks (2026-12-07) ──────────────────────────────────────
 // A small mechanical click on every button press, made on the spot like the
 // other house sounds. It has its own switch, and the house-wide switch above
 // silences it too.

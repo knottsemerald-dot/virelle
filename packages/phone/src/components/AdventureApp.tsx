@@ -1,4 +1,4 @@
-// Adventure as its own room (her call, 2026-12-07), built to her approved drawing:
+// Adventure as its own room (2026-12-07), built to her approved drawing:
 // the painted place is the wallpaper, edge to edge, and the desk's pieces (path
 // cards, hero tiles, sheets) float on top of it. You see the place first.
 // The old full-screen portal (questing/AdventureGate) is still what opens when
@@ -12,6 +12,7 @@ import { Strip } from './IntegrationsDeskBits';
 import { Ask } from './AllowanceDesk';
 import { AdventureGate } from './questing/AdventureGate';
 import { FinishedCard, PlayTable, type Finished, type Play } from './AdventurePlay';
+import { GmDesk } from './AdventureGm';
 
 type Ability = { id: string; name: string; roll: string; effect: string; limitLabel: string; limit: string; needs?: string };
 export type AdvSheet = { wounds?: string[]; slug: string; name: string; className: string; emoji: string; level: number; xp: number; hp: number; maxHp: number; guard: number; fortitude: number; resolve: number; stats: Record<string, number>; expert: string[]; trained: string[]; resource?: { name: string; value: number; max: number }; abilities: Ability[]; equipment: string[] };
@@ -101,6 +102,7 @@ export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, 
   const [sheet, setSheet] = useState<string | null>(startSheet ?? null);
   const [asking, setAsking] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
+  const [gmOpen, setGmOpen] = useState(false);
   const realm = state?.realm ?? null;
   const pal = realm?.palette ?? { sky: '#15132a', glow: '#b8a4ff', accent: '#f2b6d4' };
   const open = sheet ? state?.party.find((p) => p.slug === sheet) : undefined;
@@ -120,6 +122,7 @@ export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, 
         <div className="dk-adv-hud">
           <button type="button" className="dk-adv-key" onClick={onLeave}>◂ leave</button>
           <span />
+          <button type="button" className="dk-adv-key" title="The game master's notebook and rules" onClick={() => setGmOpen(true)}>the gm</button>
           {realm && state?.realmSource === 'manual' && <button type="button" className="dk-adv-key" data-pin="" disabled={!!busy} title="Let the story decide where you are" onClick={onUnpin}>pinned ✕</button>}
           {realm && <button type="button" className="dk-adv-key" disabled={!!busy} onClick={() => setNaming(realm.name)}>not here?</button>}
         </div>
@@ -193,6 +196,7 @@ export function AdventureWorld({ state, busy, error, onLeave, onDeal, onChoose, 
       </div>
       {deskShell && <DeskTaskbar apps={deskShell.dockApps.slice(0, 4)} active={deskShell.active} onOpenApp={deskShell.onOpenApp} onStart={deskShell.onStart} onHome={deskShell.onHome} badge={deskShell.badge} />}
 
+      {gmOpen && <GmDesk onClose={() => setGmOpen(false)} />}
       {asking && <Ask file="walk_away.txt" text="Walk away from this quest? The cards get dealt fresh next time." no="stay" yes="WALK AWAY" onNo={() => setAsking(false)} onYes={() => { setAsking(false); onAbandon(); }} />}
       {naming !== null && (
         <div className="dk-gover dk-mover dk-lb-over dk-pk-ask" data-desk="" onClick={() => setNaming(null)}>

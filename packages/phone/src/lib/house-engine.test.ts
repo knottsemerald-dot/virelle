@@ -25,7 +25,7 @@ const codex: TierEngine = { provider: 'codex-cli', model: 'gpt-6-sol', effort: '
 test('all twelve lanes are offered', () => {
   assert.deepEqual(
     PROVIDER_ROWS.map((r) => r.id),
-    ['claude', 'claude-cli', 'codex-cli', 'gemini-cli', 'antigravity', 'zai', 'openai-codex', 'openai', 'openrouter', 'groq', 'xai', 'ollama'],
+    ['claude', 'claude-cli', 'codex-cli', 'gemini-cli', 'zai', 'antigravity', 'openai-codex', 'openai', 'openrouter', 'groq', 'xai', 'ollama'],
   );
 });
 

@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import { forListening } from '../lib/house-sounds';
 
 export interface MessageTtsResponse {
   success: boolean;
@@ -264,6 +265,7 @@ async function playNativeVoiceSegment(
     const onCanPlay = () => {
       audio.removeEventListener('canplaythrough', onCanPlay);
       if (settled || controller.signal.aborted) return;
+      forListening();
       void audio.play().catch(error => finish(error));
     };
 

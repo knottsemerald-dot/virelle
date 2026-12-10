@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { buildVirellePostHouseDigest } from './virelle-post.js';
+import { notebookBrief } from './adventure-gm.js';
 
 export const NARRATOR_ENGINE = { provider: 'codex', model: 'gpt-5.6-sol' } as const;
 
@@ -103,7 +104,7 @@ export const sameRealm = (x?: string | null, y?: string | null) => !!x && !!y &&
 
 const NARRATOR_SYSTEM = `You are the Narrator of a tabletop adventure in Virelle, a romantic dark-fantasy world. You run only the world: places, weather, strangers, monsters, trouble and consequences. Never speak or decide for the player or their companions; they play themselves. Answer with JSON only.`;
 
-/** Her correction (2026-12-08): a familiar name is the storybook place, never real geography. */
+/** (2026-12-08): a familiar name is the storybook place, never real geography. */
 export const STORYBOOK_RULE = 'This is a whimsical storybook fantasy. A familiar or holiday name means its legendary, story version, never real-world geography: "The North Pole" is Santa\'s Christmas wonderland (the twinkling candy-cane village, the toy workshop, elves, gingerbread, reindeer stables, sleigh routes, enchanted snow forests), not arctic wilderness, sea ice or a research station; "Halloween Town" is the spooky holiday town, and so on.';
 
 export function realmPrompt(transcript: string, current: string | null) {
@@ -112,11 +113,11 @@ Return {"name":"short evocative realm name","blurb":"one or two sentences about 
 Roleplay:
 ${transcript || '(nothing recent; invent a strange, beautiful starting realm in Virelle)'}`;
 }
-export function seedsPrompt(realm: Realm, transcript: string) {
+export function seedsPrompt(realm: Realm, transcript: string, notebook = '') {
   return `The party is in the realm of: ${realm.name}. ${realm.blurb}
 Deal three EPIC quest seeds drawn from the whole of this realm, not from the room or building the party happens to be in. Reach across its lands: distant landmarks, rulers and factions, ancient powers, legendary creatures, things that threaten or could transform the realm itself. Each should feel like a journey, with stakes bigger than one evening in one place. Use the recent story only for flavor or a hook to pay off; never make a quest about a single kitchen, shop or room. Make them clearly different: one wondrous-strange, one romantic or wicked, one dangerous. Each should give the companions something to want or to fight about.
 Return {"seeds":[{"title":"short title","hook":"two or three sentences that end on a question","tone":"two words","danger":"low|medium|high","length":"e.g. A few sessions","sigil":"one emoji"}]}.
-Recent story, for flavor only:
+${notebook ? `Your campaign notebook from earlier quests. One seed may pay off an open thread or bring back someone from it:\n${notebook}\n` : ''}Recent story, for flavor only:
 ${transcript.slice(-6000)}`;
 }
 
@@ -159,7 +160,8 @@ export function storyTranscript(db: Db, hours = 48): string {
 }
 
 export type Narrate = (system: string, prompt: string) => Promise<string>;
-export type Paint = (prompt: string) => Promise<string>;
+/** subjects: reference drawers to paint in, in order (the party in a picture). */
+export type Paint = (prompt: string, subjects?: string[]) => Promise<string>;
 
 export function backdropPrompt(realm: Realm) {
   return `Wide cinematic fantasy establishing shot, no people, no text: ${realm.scene || realm.blurb}. Mood: ${realm.mood}. Painterly storybook concept art, luminous atmosphere, deep ${realm.palette.sky} shadows with ${realm.palette.glow} light and small precise ${realm.palette.accent} highlights, iridescent details, Art Nouveau elegance, rich depth, room at the bottom for interface overlays.`;
@@ -228,7 +230,7 @@ export async function drawSeeds(db: Db, narrate: Narrate) {
   const w = world(db);
   if (!w.realm_json) throw new AdventureError('The narrator needs to know where you are first.', 409);
   const realm = JSON.parse(w.realm_json) as Realm;
-  const seeds = validSeeds(parseNarratorJson(await narrate(NARRATOR_SYSTEM, seedsPrompt(realm, storyTranscript(db)))));
+  const seeds = validSeeds(parseNarratorJson(await narrate(NARRATOR_SYSTEM, seedsPrompt(realm, storyTranscript(db), notebookBrief(db, 25)))));
   db.prepare('UPDATE adventure_world SET seeds_json = ?, seeds_realm = ?, seeds_at = ? WHERE id = 1').run(JSON.stringify(seeds), realm.name, now());
   return adventureState(db);
 }

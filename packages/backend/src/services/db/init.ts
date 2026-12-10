@@ -442,6 +442,7 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/057_virelle_post.sql', { required: true });
   runMigration(db, 'migrations/058_adventure.sql', { required: true });
   runMigration(db, 'migrations/059_adventure_play.sql', { required: true });
+  runMigration(db, 'migrations/060_adventure_notebook.sql', { required: true });
 
   // Kay's 056 (ported 2026-12-05): threads get a `packing` column, what one
   // room brings in (services/room-packing.ts). "duplicate column" means it ran.

@@ -10,7 +10,7 @@ import { join } from 'path';
 import { saveFile } from './files.js';
 import { createMessage, updateThreadActivity, getConfig } from './db.js';
 import { registry } from './registry.js';
-import { getSecret } from './secrets.js';
+import { COMPANION_VOICE_PREFIX, companionVoiceSlug, getSecret, storedCompanionVoices } from './secrets.js';
 import { parseElevenLabsSubscription, type ElevenLabsUsage } from './elevenlabs-usage.js';
 import { LOCAL_STT_CONFIG_KEY, parseLocalSttUrl, transcribeLocally } from './local-stt.js';
 import {
@@ -86,6 +86,28 @@ export function buildSpeakerRegex(speakers: readonly VoiceSpeaker[]): RegExp {
   return new RegExp(`(?:${alternatives.join('|')})`, 'g');
 }
 
+/** What the voice service says once at startup. Pure, so it can be checked.
+ *  Missing keys are a plain note; a speech key with no voice to speak in is
+ *  the one half-configured state worth a warning. */
+export function voiceStartupLines(state: {
+  transcription: boolean;
+  ttsKey: boolean;
+  ttsVoice: boolean;
+  companionVoices: string[];
+}): Array<{ level: 'log' | 'warn'; text: string }> {
+  const lines: Array<{ level: 'log' | 'warn'; text: string }> = [];
+  if (state.ttsKey && !state.ttsVoice) {
+    lines.push({ level: 'warn', text: '[Voice] A speech key is stored but no voice is chosen, so nothing can be spoken yet' });
+  }
+  const speech = state.ttsKey && state.ttsVoice;
+  const voices = speech && state.companionVoices.length ? ` (${state.companionVoices.join(', ')})` : '';
+  lines.push({
+    level: 'log',
+    text: `[Voice] speech ${speech ? 'on' : 'off'}${voices}, transcription ${state.transcription ? 'on' : 'off'}`,
+  });
+  return lines;
+}
+
 export class VoiceService {
   private elevenLabsUsageCache: { at: number; data: ElevenLabsUsage } | null = null;
   // Key/voice-id slots resolve live through the BYOK secrets store on
@@ -124,19 +146,16 @@ export class VoiceService {
       }
     }
 
-    if (!this.groqKey) {
-      console.warn('[Voice] GROQ_API_KEY not set — transcription not configured');
-    }
-    if (!this.elevenLabsKey) {
-      console.warn('[Voice] ELEVENLABS_API_KEY not set — TTS not configured');
-    } else if (!this.elevenLabsVoiceId && Object.keys(this.voiceIds).length === 0) {
-      console.warn('[Voice] ELEVENLABS_VOICE_ID not set — TTS not configured');
-    } else {
-      const voices = Object.entries(this.voiceIds).map(([k, v]) => `${k}=${v}`).join(', ');
-      if (voices) console.log(`[Voice] Companion voices: ${voices}`);
-    }
-    if (!this.humeApiKey) {
-      console.warn('[Voice] HUME_API_KEY not set — prosody analysis not configured');
+    // One calm startup line instead of a warning per missing key on every boot.
+    // A house with no voice keys is a normal house, not a fault, so this goes to
+    // the ordinary log and the error log stays for things that are wrong.
+    for (const line of voiceStartupLines({
+      transcription: this.canTranscribe,
+      ttsKey: !!this.elevenLabsKey,
+      ttsVoice: !!this.elevenLabsVoiceId || this.companionVoiceNames().length > 0,
+      companionVoices: this.companionVoiceNames(),
+    })) {
+      if (line.level === 'warn') console.warn(line.text); else console.log(line.text);
     }
   }
 
@@ -144,10 +163,21 @@ export class VoiceService {
   resolveVoiceId(voice?: string, voiceId?: string): string | undefined {
     if (voiceId) return voiceId;
     if (voice) {
-      const id = this.voiceIds[voice.toLowerCase()];
+      const slug = voice.toLowerCase();
+      const id = this.voiceIds[slug];
       if (id) return id;
+      // A voice saved on the Companions page (vault slot elevenlabs_voice_id:<slug>).
+      if (companionVoiceSlug(`${COMPANION_VOICE_PREFIX}${slug}`)) {
+        const saved = getSecret(`${COMPANION_VOICE_PREFIX}${slug}`);
+        if (saved) return saved;
+      }
     }
     return this.elevenLabsVoiceId;
+  }
+
+  /** Every companion with a voice of their own, from the environment or the vault. */
+  private companionVoiceNames(): string[] {
+    return [...new Set([...Object.keys(this.voiceIds), ...storedCompanionVoices()])];
   }
 
   get canTranscribe(): boolean {
@@ -156,7 +186,7 @@ export class VoiceService {
 
   get canTTS(): boolean {
     return !!this.elevenLabsKey
-        && (!!this.elevenLabsVoiceId || Object.keys(this.voiceIds).length > 0);
+        && (!!this.elevenLabsVoiceId || this.companionVoiceNames().length > 0);
   }
 
   get canAnalyzeProsody(): boolean {

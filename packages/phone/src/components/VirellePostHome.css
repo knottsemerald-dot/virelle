@@ -1,5 +1,5 @@
 .vp-stage{width:100%;max-width:430px;margin:0 auto;padding:0 12px 18px;perspective:1200px;color:#271d2d;--vp-plum:#4a254f;--vp-rose:#8a3f64;--vp-sage:#456c5d;--vp-blue:#465d8b;--vp-gold:#a87b35}
-.vp-paper{--vp-x:48%;--vp-y:12%;position:relative;isolation:isolate;overflow:hidden;border:1px solid rgba(255,255,255,.82);border-radius:7px;background:#f4e6cf url('/virelle-post/enchanted-newsprint-v1.png') center top/100% auto repeat-y;box-shadow:0 24px 52px rgba(12,7,18,.38),0 7px 15px rgba(12,7,18,.28),inset 0 0 0 1px rgba(93,55,65,.14);transform:rotate(-.18deg);font-family:var(--font-body),Georgia,serif;color:#271d2d}
+.vp-paper{--vp-x:48%;--vp-y:12%;position:relative;isolation:isolate;overflow:hidden;border:1px solid rgba(255,255,255,.82);border-radius:7px;background:#f4e6cf url('/virelle-post/enchanted-newsprint-v1.webp') center top/100% auto repeat-y;box-shadow:0 24px 52px rgba(12,7,18,.38),0 7px 15px rgba(12,7,18,.28),inset 0 0 0 1px rgba(93,55,65,.14);transform:rotate(-.18deg);font-family:var(--font-body),Georgia,serif;color:#271d2d}
 .vp-paper::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(91,56,47,.018) 0 1px,transparent 1px 4px),radial-gradient(circle at 20% 20%,rgba(255,255,255,.45),transparent 26%);mix-blend-mode:multiply}
 .vp-paper::after{content:"";position:absolute;inset:-35%;z-index:8;pointer-events:none;background:radial-gradient(circle at var(--vp-x) var(--vp-y),rgba(255,255,255,.48) 0 3%,rgba(241,181,225,.2) 7%,rgba(139,190,235,.15) 12%,rgba(167,224,193,.11) 17%,transparent 27%);mix-blend-mode:color-dodge;opacity:.68;transition:opacity .2s}
 .vp-foil{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:.22;background:linear-gradient(112deg,transparent 0 18%,rgba(244,176,222,.44) 23%,rgba(160,190,245,.34) 27%,rgba(180,228,194,.28) 31%,transparent 38% 67%,rgba(255,222,155,.34) 73%,transparent 81%);background-size:230% 100%;mix-blend-mode:color-dodge;animation:vp-foil-drift 14s ease-in-out infinite alternate}
@@ -134,7 +134,7 @@
 .vp-corner-bl{left:-4px;bottom:-4px;transform:scaleY(-1)}.vp-corner-br{right:-4px;bottom:-4px;transform:scale(-1,-1)}
 
 /* the botanical paper corners, feathered so no seam shows */
-.vp-frame::before,.vp-frame::after{content:"";position:absolute;left:-9px;right:-9px;aspect-ratio:2/3;background:url('/virelle-post/enchanted-newsprint-v1.png') center/100% 100% no-repeat;mix-blend-mode:multiply;opacity:.78;pointer-events:none}
+.vp-frame::before,.vp-frame::after{content:"";position:absolute;left:-9px;right:-9px;aspect-ratio:2/3;background:url('/virelle-post/enchanted-newsprint-v1.webp') center/100% 100% no-repeat;mix-blend-mode:multiply;opacity:.78;pointer-events:none}
 .vp-frame::before{top:-9px;-webkit-mask-image:linear-gradient(180deg,#000 0 24%,transparent 46%);mask-image:linear-gradient(180deg,#000 0 24%,transparent 46%)}
 .vp-frame::after{bottom:-9px;-webkit-mask-image:linear-gradient(0deg,#000 0 24%,transparent 46%);mask-image:linear-gradient(0deg,#000 0 24%,transparent 46%)}
 
@@ -205,7 +205,7 @@
 .vp-gossip .vp-story+.vp-story{margin-top:14px;padding-top:14px!important;border-top:1px dashed rgba(124,47,91,.35)!important}
 .vp-gossip .vp-story h3{font-style:italic}
 .vp-gossip .vp-rubric{color:#a0457a!important;-webkit-text-fill-color:#a0457a!important}
-.vp-gossip-kiss{position:absolute;right:12px;top:-12px;font-size:26px!important;transform:rotate(14deg);filter:saturate(.8) drop-shadow(0 2px 2px rgba(120,54,88,.25))}
+.vp-gossip-kiss{position:absolute;right:12px;top:-10px;color:var(--vp-rose,#b0486f);transform:rotate(14deg);filter:drop-shadow(0 2px 2px rgba(120,54,88,.25))}
 .vp-gossip-twinkle{position:absolute;left:14px;top:12px;width:12px;height:12px;fill:#b98d4a}
 
 /* columns */

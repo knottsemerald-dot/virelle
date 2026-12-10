@@ -386,7 +386,7 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
     );
   }
 
-  // ── Desktop look (her design, 2026-12-08): threads/ as a folder window ──
+  // ── Desktop look (2026-12-08): threads/ as a folder window ──
   const deskFile = (name: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 16) || 'thread'}`;
   function renderDeskFace(face: CompanionOption) {
     return face.avatar_url
@@ -451,7 +451,7 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
             <button type="button" className="dk-th-opt" aria-expanded={packingThreadId === thread.id} onClick={() => setPackingThreadId(packingThreadId === thread.id ? null : thread.id)}>
               <i>▤</i>packing for this room<small>{packingThreadId === thread.id ? '▴' : '▾'}</small></button>
             {packingThreadId === thread.id && (
-              <div className="dk-th-suitcase"><div className="dk-th-popbar"><span>suitcase.cfg</span></div><RoomPacking threadId={thread.id} colors={colors} /></div>
+              <div className="dk-suit-wrap"><RoomPacking threadId={thread.id} colors={colors} /></div>
             )}
             <button type="button" className="dk-th-opt" onClick={() => archive(thread.id)}><i>↓</i>archive</button>
             <button type="button" className="dk-th-opt dk-th-danger" onClick={() => { setMenuThreadId(null); setDeleteConfirmId(thread.id); }}><i>✕</i>delete…</button>

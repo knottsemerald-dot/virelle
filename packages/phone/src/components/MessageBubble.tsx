@@ -3,6 +3,7 @@ import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { format } from 'date-fns';
 import { cn, haptic } from '../lib/utils';
+import { forListening } from '../lib/house-sounds';
 import { Message, ThemeMode, ContactProfile, CustomEmoji } from '../types';
 import { ThemeConfig, contrastTextColor, resolveThemeColors } from '../lib/theme';
 import ReactMarkdown from 'react-markdown';
@@ -20,6 +21,10 @@ import { copyToClipboard } from '../lib/clipboard';
 import { fileBlockIsHref, houseFileLink, resolveMessageHref } from '../lib/message-links';
 import { cleanForTTS } from '../lib/tts';
 import { STANDARD_EMOJIS as EXTRA_EMOJIS } from '../lib/emoji';
+import { DeskMessageTools, DeskReactionTags, DeskReactWindow, speakTroubleWords } from './MessageTools';
+
+/** A twentieth of a second of silence, used to open the phone's sound gate inside a tap. */
+const SILENT_BLIP = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 import type { VoiceCompanion } from '../lib/voices';
 import { saveToDevice } from '../lib/download';
 import { thumbSrc } from '../lib/thumb';
@@ -207,6 +212,11 @@ const ELEVENLABS_API_KEY = import.meta.env?.VITE_ELEVENLABS_API_KEY || "";
 
 export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, onReroll, rerollRemoves, onReply, onCopy, copyText, onJumpToReply, themeConfig, themeMode, elevenLabsApiKey, contacts, voiceRoster, isPrivateTab, onMediaLoad, customEmojis, voice, groupPos = 'only', userAvatar, userAvatarColor, centered }: MessageBubbleProps) {
   const [showReactions, setShowReactions] = useState(false);
+  // Desktop look: the toolbar, reaction tags and react.exe replace the old pill and sheet.
+  const deskLook = deskOn();
+  // Read-aloud used to fail without a word; this is what the tape says instead.
+  const [speakTrouble, setSpeakTrouble] = useState<string | null>(null);
+  const [speakHeld, setSpeakHeld] = useState(false);
   const [showCustomReactions, setShowCustomReactions] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -319,7 +329,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   // Canvas chips (BL's <<canvas:id:title>> sentinels) — render as a tappable
   // chip; the link renderer below catches the #canvas= href and opens it.
   if (textContent.includes('<<canvas:')) {
-    textContent = textContent.replace(/<<canvas:([a-zA-Z0-9-]+):(.+?)>>/g, (_m, id: string, title: string) => `[📄 ${title}](#canvas=${id})`);
+    textContent = textContent.replace(/<<canvas:([a-zA-Z0-9-]+):(.+?)>>/g, (_m, id: string, title: string) => `[${title}](#canvas=${id})`);
   }
 
   const preparedText = prepareChatText({ text: textContent, resolveSticker: resolveStickerRef, customEmojis });
@@ -452,6 +462,11 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
     }
   };
 
+  const holdBack = () => {
+    setSpeakHeld(true);
+    setSpeakTrouble('Your phone held the sound back. It is ready: tap PLAY IT.');
+  };
+
   const handlePlayAudio = async () => {
     if (isPlaying && audioElement) {
       audioElement.pause();
@@ -461,7 +476,28 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
 
     if (isUser) return;
 
+    // Already fetched once (played before, or the phone held it back): play
+    // that same sound straight from this tap. No second trip to ElevenLabs.
+    if (audioElement && audioBlobUrl) {
+      setSpeakTrouble(null);
+      setSpeakHeld(false);
+      forListening();
+      try { audioElement.currentTime = 0; } catch { /* not seekable yet */ }
+      setIsPlaying(true);
+      audioElement.play().catch(() => { setIsPlaying(false); holdBack(); });
+      return;
+    }
+
     setIsLoadingAudio(true);
+    setSpeakTrouble(null);
+    setSpeakHeld(false);
+    // iPhones only let a sound start from inside a tap. The voice takes a few
+    // seconds to come back from the house, and by then the tap is over. So the
+    // player is made and started on a blink of silence right now, while the
+    // tap still counts, and the real sound is handed to that same player later.
+    const audio = new Audio();
+    audio.src = SILENT_BLIP;
+    audio.play().then(() => { if (audio.src === SILENT_BLIP) audio.pause(); }).catch(() => { /* not unlocked; the held-back window covers it */ });
     try {
       // Voice notes already have a generated audio file — content is the
       // URL (the [VOICE]: sentinel was stripped earlier). Play it
@@ -503,7 +539,9 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         audioUrl = data.url;
       }
 
-      const audio = new Audio(audioUrl);
+      audio.pause();
+      audio.src = audioUrl;
+      audio.load();
 
       audio.onended = () => {
         setIsPlaying(false);
@@ -514,15 +552,18 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return audioUrl;
       });
+      forListening();
       audio.play().catch(e => {
         console.error("Audio play error:", e);
         setIsPlaying(false);
+        holdBack();
       });
       setIsPlaying(true);
       setIsLoadingAudio(false);
     } catch (error) {
       console.error('Error playing audio:', error);
       setIsLoadingAudio(false);
+      setSpeakTrouble(speakTroubleWords(error instanceof Error ? error.message : ''));
     }
   };
   
@@ -1025,6 +1066,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                                 }}
                                 className="inline-flex max-w-full items-center gap-1 rounded-full border border-current/30 px-2 py-0.5 text-[12px] font-semibold no-underline opacity-90 hover:opacity-100 align-middle"
                               >
+                                <FileText size={12} aria-hidden className="shrink-0" />
                                 <span className="truncate">{children}</span>
                               </button>
                             );
@@ -1231,7 +1273,35 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
 
           {/* Actions belong to the stored message, not each virtual
               companion bubble. Anchor one tray beneath the final voice. */}
-          {isGroupLast && <div className={cn(
+          {deskLook && isGroupLast && message.reactions && message.reactions.length > 0 && (
+            <DeskReactionTags reactions={message.reactions} custom={customEmojis} mine={isUser} onToggle={onReact} />
+          )}
+          {deskLook && isGroupLast && (showActions || showDeleteConfirm || showRerollConfirm) && (
+            <DeskMessageTools
+              mine={isUser}
+              starred={Boolean(message.isBookmarked)}
+              playing={isPlaying}
+              loadingAudio={isLoadingAudio}
+              speakHint={apiKey ? (isPlaying ? 'Stop' : 'Read aloud') : 'Talking needs an ElevenLabs API key and voice ID: Integrations → Secrets'}
+              ask={showDeleteConfirm ? 'delete' : showRerollConfirm ? 'reroll' : null}
+              trouble={speakTrouble}
+              onClearTrouble={() => { setSpeakTrouble(null); setSpeakHeld(false); }}
+              onRetrySpeak={speakHeld ? () => { void handlePlayAudio(); } : undefined}
+              rerollRemoves={rerollRemoves}
+              onReact={!isUser ? () => { setShowReactions((v) => !v); setShowCustomReactions(false); } : undefined}
+              onStar={() => onBookmark?.(message.id)}
+              onCopy={() => { void copyToClipboard(copyText || textContent || message.content || ''); }}
+              onReply={onReply ? () => onReply() : undefined}
+              onEdit={isUser && onEdit ? () => { setEditValue(message.content || ''); setIsEditing(true); setShowActions(false); } : undefined}
+              onSpeak={!isUser ? () => { void handlePlayAudio(); } : undefined}
+              onAskReroll={!isUser && onReroll ? () => setShowRerollConfirm(true) : undefined}
+              onAskDelete={onDelete ? () => setShowDeleteConfirm(true) : undefined}
+              onReroll={() => { void onReroll?.(); setShowRerollConfirm(false); }}
+              onDelete={() => { onDelete(); setShowDeleteConfirm(false); }}
+              onKeep={() => { setShowDeleteConfirm(false); setShowRerollConfirm(false); }}
+            />
+          )}
+          {!deskLook && isGroupLast && <div className={cn(
             "hidden sm:flex sm:absolute transition-all items-center gap-1 px-2 py-1 rounded-full border z-20",
             colors.panelBg,
             colors.panelBorder,
@@ -1367,7 +1437,19 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               shape as the model picker. The inline anchored popover got
               clipped off-screen on narrow mobile widths. */}
           {fullSource && <MessageFullscreen source={fullSource} onClose={() => setFullSource(null)} />}
-          {showReactions && typeof document !== 'undefined' && createPortal(
+          {showReactions && deskLook && typeof document !== 'undefined' && createPortal(
+            <div className="dk-react-over" data-desk="" onClick={() => { setShowReactions(false); setShowCustomReactions(false); }}>
+              <DeskReactWindow
+                quick={EMOJIS}
+                custom={customEmojis}
+                target={isUser ? 'your message' : 'this message'}
+                onPick={(r) => { onReact?.(r); setShowReactions(false); setShowCustomReactions(false); }}
+                onClose={() => { setShowReactions(false); setShowCustomReactions(false); }}
+              />
+            </div>,
+            document.body,
+          )}
+          {showReactions && !deskLook && typeof document !== 'undefined' && createPortal(
             <AnimatePresence>
               <motion.div
                 key="reaction-backdrop"
@@ -1491,7 +1573,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
           )}
 
           {/* Displayed Reactions */}
-          {message.reactions && message.reactions.length > 0 && isGroupLast && (
+          {!deskLook && message.reactions && message.reactions.length > 0 && isGroupLast && (
             <div className={cn(
               "absolute -bottom-3 flex gap-0.5 border rounded-full px-1.5 py-0.5 z-10",
               colors.panelBg,
@@ -1554,7 +1636,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               {message.via.toUpperCase()}
             </span>
           )}
-          {/* The Desktop look shows the time in each message's title strip instead (her ask, 2026-12-08). */}
+          {/* The Desktop look shows the time in each message's title strip instead (2026-12-08). */}
           {!deskOn() && <span
             data-appearance-timestamp=""
             className={cn(

@@ -1,5 +1,5 @@
 /**
- * Adventure, stage two: the table (her approved drawing, 2026-12-08).
+ * Adventure, stage two: the table (2026-12-08).
  *
  * A turn: the owner makes a move (do or say, maybe with an ability), the
  * narrator answers for the WORLD only and may call for one roll, and the
@@ -14,6 +14,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { AdventureError, adventureState, parseNarratorJson, party, type Sheet } from './adventure.js';
+import { castFor, notebookBrief, writeNotes } from './adventure-gm.js';
 
 type Db = Database.Database;
 const now = () => new Date().toISOString();
@@ -97,7 +98,7 @@ export function playState(db: Db) {
 
 export type Narrate = (system: string, prompt: string) => Promise<string>;
 export type Voices = (prompt: string) => Promise<string>;
-export type Paint = (prompt: string) => Promise<string>;
+export type Paint = (prompt: string, subjects?: string[]) => Promise<string>;
 
 const NARRATOR_PLAY = `You are the Narrator of a tabletop adventure in Virelle, a romantic dark-fantasy world. You run ONLY the world: places, weather, strangers, creatures, trouble and consequences. Never write words, thoughts, feelings, choices or actions for the player or their two companions. They play themselves. Second person to the player. 60 to 140 words a turn, vivid and specific, ending on something to react to.
 Rules you follow: call for a roll only when the outcome is uncertain and failure would be interesting; never for routine actions. One roll at a time. DCs: 10 routine under pressure, 13 standard, 16 hard, 19 extreme, 22 legendary; against a creature use its Guard, Fortitude or Resolve instead. Training is "trained" or "expert" only when the action fits one of the roller's listed skills. A narrow miss usually succeeds with a cost. Essential information is never gated behind a roll. Reply with JSON only.`;
@@ -127,9 +128,11 @@ Turn ${t.turns + 1}. A quest like this resolves in roughly 8 to 16 turns.
 The party:
 ${partyBrief(s.party, JSON.parse(t.spent_json))}
 The story so far:
+Your campaign notebook (what the world remembers, newest first):
+${notebookBrief(db) || '(empty: start it)'}
 ${logBrief(s.play.log, s.party) || '(nothing yet: open the scene)'}
 What just happened: ${happening}
-Return {"text":"your narration","call":null or {"stat":"MIGHT|GRACE|WITS|PRESENCE|RESOLVE|ARCANA","training":"none|trained|expert","against":"DC or Guard/Fortitude/Resolve","dc":number,"purpose":"what the roll decides, a few words"},"effects":[{"who":"player|companion-a|companion-b","hp":number change or 0,"add":"short condition or null","remove":"condition or null"}],"picture":null or "a painterly description of this exact moment for a painter, only for a truly big moment","complete":null or {"summary":"two sentences on how it ended","xp":number between 60 and 200,"keepsake":"a small named keepsake or null"}}.`;
+Return {"text":"your narration","call":null or {"stat":"MIGHT|GRACE|WITS|PRESENCE|RESOLVE|ARCANA","training":"none|trained|expert","against":"DC or Guard/Fortitude/Resolve","dc":number,"purpose":"what the roll decides, a few words"},"effects":[{"who":"player|companion-a|companion-b","hp":number change or 0,"add":"short condition or null","remove":"condition or null"}],"picture":null or "a painterly description of this exact moment for a painter, only for a truly big moment; name the player and companions when they are in frame","complete":null or {"summary":"two sentences on how it ended","xp":number between 60 and 200,"keepsake":"a small named keepsake or null"},"notes":[] or up to 4 notebook lines worth remembering {"name":"a person, place, thing or thread","kind":"person|place|thing|thread","note":"one sentence: who or what it is, what it wants, where things stand; an empty note crosses it out"}}.`;
 }
 
 function applyEffects(db: Db, effects: any) {
@@ -157,11 +160,14 @@ async function narratorTurn(db: Db, questId: string, happening: string, narrate:
   append(db, questId, 'narrator', 'narrator', text, call ? { call } : null);
   db.prepare('UPDATE adventure_table SET call_json = ?, turns = turns + 1 WHERE quest_id = ?').run(call ? JSON.stringify(call) : null, questId);
   applyEffects(db, out?.effects);
+  writeNotes(db, out?.notes, questId);
   const t = table(db, questId);
   if (paint && typeof out?.picture === 'string' && out.picture.trim() && t.turns - t.last_picture_turn >= 5) {
     db.prepare('UPDATE adventure_table SET last_picture_turn = ? WHERE quest_id = ?').run(t.turns, questId);
     const scene = out.picture.trim().slice(0, 600);
-    void paint(`Painterly storybook illustration, no text: ${scene}`).then((url) => append(db, questId, 'narrator', 'picture', '', { url, scene })).catch(() => {});
+    const party = ((playState(db) as any)?.party ?? []) as Sheet[];
+    const nameOf = (slug: string) => party.find((x) => x.slug === slug)?.name;
+    void paint(`Painterly storybook illustration, no text: ${scene}`, castFor(scene, { user: nameOf(PLAYER), 'companion-a': nameOf('companion-a'), 'companion-b': nameOf('companion-b') })).then((url) => append(db, questId, 'narrator', 'picture', '', { url, scene })).catch(() => {});
   }
   if (out?.complete && typeof out.complete === 'object') finish(db, questId, out.complete);
   return { text, call };

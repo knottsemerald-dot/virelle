@@ -4,6 +4,7 @@ import { cn } from '../lib/utils';
 import { copyToClipboard } from '../lib/clipboard';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
+import { deskOn } from './mind/parts';
 
 interface Props {
   themeConfig: ThemeConfig;
@@ -169,6 +170,31 @@ function SecretRow({ secret, placeholder, masked, themeConfig, themeMode, onSave
     setError(masked ? 'Clipboard refused — tap the eye and copy by hand' : 'Clipboard refused — select it and copy by hand');
   }
 
+  // Desktop look: one row of wiring.cfg. Same saving, showing, copying and clearing.
+  if (deskOn()) {
+    if (loading) return <p className="dk-ctg-quiet">reading…</p>;
+    return (
+      <>
+        <div className="dk-ctg-frow">
+          <input
+            className="dk-ctg-field"
+            type={masked && !revealed ? 'password' : 'text'}
+            value={value}
+            onChange={(e) => { setValue(e.target.value); setRevealed(false); }}
+            placeholder={masked && hasValue ? 'saved · type to replace' : placeholder}
+            aria-label={masked ? 'Token' : 'Address'}
+            autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          />
+          {masked && hasValue && !hasDraft && <button type="button" className="dk-ctg-round" aria-label={revealed ? 'Hide the saved value' : 'Show the saved value'} onClick={toggleReveal}>{revealed ? <EyeOff size={15} strokeWidth={2.4} /> : <Eye size={15} strokeWidth={2.4} />}</button>}
+          {hasValue && !hasDraft && <button type="button" className="dk-ctg-round" aria-label="Copy the saved value" onClick={copySecret}>{copied ? <Check size={15} strokeWidth={2.4} /> : <Copy size={15} strokeWidth={2.4} />}</button>}
+          {hasValue && !hasDraft && <button type="button" className="dk-ctg-round" aria-label="Clear the saved value" disabled={saving} onClick={clear}><Trash2 size={15} strokeWidth={2.4} /></button>}
+          {hasDraft && <button type="button" className="dk-ctg-pill" data-go="" disabled={saving} onClick={save}>{saving ? 'saving…' : 'SAVE'}</button>}
+        </div>
+        {(message || error || (hasValue && !hasDraft)) && <p className="dk-ctg-fnote" data-bad={error ? '' : undefined}>{error || message || 'saved'}</p>}
+      </>
+    );
+  }
+
   if (loading) {
     return (
       <div className={cn('flex items-center justify-center gap-2 py-2 text-xs', colors.textMuted)}>
@@ -255,6 +281,18 @@ function SecretRow({ secret, placeholder, masked, themeConfig, themeMode, onSave
 
 export function CortexUrl({ themeConfig, themeMode, onSaved }: Props) {
   const colors = themeConfig[themeMode];
+
+  if (deskOn()) {
+    return (
+      <div className="dk-ctg-wire">
+        <p className="dk-ctg-wlab">address</p>
+        <SecretRow secret="cortex_mcp_url" placeholder="https://….workers.dev" themeConfig={themeConfig} themeMode={themeMode} onSaved={onSaved} />
+        <p className="dk-ctg-wlab">token</p>
+        <SecretRow secret="cortex_auth_token" placeholder="the token set on the worker" masked themeConfig={themeConfig} themeMode={themeMode} onSaved={onSaved} />
+        <p className="dk-ctg-wfine">Where the catalog lives. It's optional, and changes take hold right away. You shouldn't need to touch this.</p>
+      </div>
+    );
+  }
 
   return (
     <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>

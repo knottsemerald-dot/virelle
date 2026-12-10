@@ -219,6 +219,10 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     ? (theme.customColors?.[theme.mode]?.accent || "#888888")
     : colors.accent;
   const [activeTab, setActiveTab] = useState<"appearance" | "profiles" | "data">("appearance");
+  // Desktop look: unsaved badges on the profiles tab ask before she walks away.
+  const [badgesDirty, setBadgesDirty] = useState(false);
+  const [badgesLeave, setBadgesLeave] = useState<(() => void) | null>(null);
+  const leaveBadges = (go: () => void) => { if (activeTab === "profiles" && badgesDirty) setBadgesLeave(() => go); else go(); };
   const openAppearanceGroup = useCallback((id: string) => {
     window.dispatchEvent(new CustomEvent("bytelight-open-settings-group", { detail: id }));
   }, []);
@@ -632,12 +636,12 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
           <>
             <div className="dk-qtabs" data-desk="" role="tablist" aria-label="Settings sections">
               {(["appearance", "profiles", "data"] as const).map((tab) => (
-                <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className="dk-thread-tab" data-on={activeTab === tab} onClick={() => setActiveTab(tab)}>{tab}</button>
+                <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className="dk-thread-tab" data-on={activeTab === tab} onClick={() => { if (tab !== activeTab) leaveBadges(() => setActiveTab(tab)); }}>{tab}</button>
               ))}
             </div>
             <section className="dk-win dk-swin dk-qfirst" data-desk="">
               <div className="dk-bar">
-                <button type="button" className="dk-apps-back" aria-label="Back from Settings" onClick={onClose}>◂</button>
+                <button type="button" className="dk-apps-back" aria-label="Back from Settings" onClick={() => leaveBadges(onClose)}>◂</button>
                 <span className="dk-bar-title">control_panel.exe</span>
                 <DeskDots />
               </div>
@@ -651,7 +655,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                   if (window.confirm('Discard every change since you opened Settings? This closes Settings and puts everything back.')) onDiscard?.();
                 }}>Discard</button>
                 {dirty && <em className="dk-set-unsaved">unsaved changes</em>}
-                <button type="button" className="dk-qadv dk-set-apply" onClick={onApply ?? onClose}>APPLY ▸</button>
+                <button type="button" className="dk-qadv dk-set-apply" onClick={() => leaveBadges(onApply ?? onClose)}>APPLY ▸</button>
               </div>
             </section>
           </>
@@ -725,6 +729,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                       ))}
                     </div>
                     <div className="dk-apps-foot dk-q-foot"><span>tap an icon to open it below</span><span>Virelle v3.2.5</span></div>
+                    <p className="dk-set-credit">House emoji drawn by <a href="https://openmoji.org" target="_blank" rel="noreferrer">OpenMoji</a>, the open-source emoji project. License: CC BY-SA 4.0.</p>
                   </section>
                 </>
               ) : appearancePreview}
@@ -1715,10 +1720,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
 
 
           {activeTab === "profiles" && (deskOn ? (
-            <section className="dk-win dk-swin" data-slot="3">
-              <div className="dk-bar" data-desk=""><span className="dk-bar-title">profiles.cfg</span><DeskDots /></div>
-              <div className="dk-sbody"><ProfilesPanel themeConfig={activeTheme} themeMode={theme.mode} /></div>
-            </section>
+            <ProfilesPanel themeConfig={activeTheme} themeMode={theme.mode} onDirty={setBadgesDirty} leaving={badgesLeave} onLeaveDone={() => setBadgesLeave(null)} />
           ) : (
             <ProfilesPanel themeConfig={activeTheme} themeMode={theme.mode} />
           ))}

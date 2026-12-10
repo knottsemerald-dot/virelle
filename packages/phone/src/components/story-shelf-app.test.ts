@@ -11,10 +11,10 @@ const app = read('./StoryShelfApp.tsx');
 const frame = read('./StoryWidgetFrame.tsx');
 
 // Virelle adaptation: the Story Shelf is a shelf inside the Library (its
-// 🔷 chip), not a drawer app, so Aerie's drawer-and-OS check becomes this one.
+// gem chip), not a drawer app, so Aerie's drawer-and-OS check becomes this one.
 test('the Story Shelf is a shelf inside the Library, with no app tile of its own', () => {
   const library = read('./LibraryApp.tsx');
-  assert.match(library, /\{ id: 'stories', label: 'Story Shelf', emoji: '🔷' \}/);
+  assert.match(library, /\{ id: 'stories', label: 'Story Shelf', Icon: Gem \}/);
   assert.match(library, /<RoomBubbleContext\.Provider value=\{bubbles\}>\s*<StoryShelfApp onClose=\{onClose\}/);
   assert.match(library, /<StoryShelfRoom bubbles=\{roomBubbles\} onClose=\{\(\) => setStories\(false\)\}/);
   assert.doesNotMatch(read('../lib/apps.ts'), /StoryShelf|STORY_SHELF/, 'no drawer tile');

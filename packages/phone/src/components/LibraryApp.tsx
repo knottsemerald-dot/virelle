@@ -9,7 +9,7 @@
 // choose-your-own-path books the companions write and run, backed by
 // /api/story-shelf. It is a shelf in here, not an app of its own.
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter, Tablet, Quote, KeyRound, Star } from 'lucide-react';
+import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter, Tablet, Quote, KeyRound, Star, BookOpen, ListTodo, CircleCheck, Ban, Gem, type LucideIcon } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -60,7 +60,7 @@ interface LibraryAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
-  /** Desktop look (her design, 2026-12-06): the front page as windows. The reader is left alone. */
+  /** Desktop look (2026-12-06): the front page as windows. The reader is left alone. */
   desk?: LibraryDesk | null;
 }
 
@@ -68,13 +68,13 @@ interface Progress { chapter: number; fraction: number; updatedAt: string }
 type ShelfName = 'reading' | 'tbr' | 'finished' | 'dnf';
 interface ShelfBook { id: number; title: string; authors: string[]; cover: string | null; chapterCount: number; addedAt: string; progress: Progress | null; shelf?: ShelfName; favorite?: boolean; spineColor?: string | null; source?: 'kindle'; review?: BookReview; openToCompanions?: boolean; companionPlaces?: Record<string, { chapter: number; updatedAt: string }> }
 type ShelfFilter = ShelfName | 'favorites' | 'stories';
-const SHELVES: Array<{ id: ShelfFilter; label: string; emoji: string }> = [
-  { id: 'reading', label: 'Reading', emoji: '📖' },
-  { id: 'tbr', label: 'To Be Read', emoji: '📋' },
-  { id: 'finished', label: 'Finished', emoji: '✅' },
-  { id: 'dnf', label: 'DNF', emoji: '🚫' },
-  { id: 'favorites', label: 'Favorites', emoji: '⭐' },
-  { id: 'stories', label: 'Story Shelf', emoji: '🔷' },
+const SHELVES: Array<{ id: ShelfFilter; label: string; Icon: LucideIcon }> = [
+  { id: 'reading', label: 'Reading', Icon: BookOpen },
+  { id: 'tbr', label: 'To Be Read', Icon: ListTodo },
+  { id: 'finished', label: 'Finished', Icon: CircleCheck },
+  { id: 'dnf', label: 'DNF', Icon: Ban },
+  { id: 'favorites', label: 'Favorites', Icon: Star },
+  { id: 'stories', label: 'Story Shelf', Icon: Gem },
 ];
 const shelfOf = (b: ShelfBook): ShelfName => b.shelf ?? (b.progress ? 'reading' : 'tbr');
 const onShelf = (b: ShelfBook, f: ShelfFilter) => (f === 'stories' ? false : f === 'favorites' ? b.favorite === true : shelfOf(b) === f);
@@ -795,7 +795,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
           Find a book
         </button>
         <button onClick={onStories} className={cn('mt-2 block w-full text-xs font-semibold', colors.textMuted)}>
-          🔷 Story Shelf
+          <Gem size={12} aria-hidden className="mr-1 inline-block align-[-2px]" />Story Shelf
         </button>
       </div>
     );
@@ -893,7 +893,8 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
             <Plank
               key={x.id}
               desk={desk ? { file: folderName(x.label), slot: (xi % 5) + 1, onAdd: x.id === 'tbr' ? onFind : undefined } : undefined}
-              label={`${x.emoji} ${x.label}`}
+              label={x.label}
+              Icon={x.Icon}
               count={x.id === 'stories' ? storyBooks.length : count(x.id)}
               onOpenShelf={() => (x.id === 'stories' ? onStories() : setFilter(x.id))}
               themeConfig={themeConfig}
@@ -914,7 +915,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
           {desk && <button type="button" className="dk-bar dk-apps-foldbar" data-desk="" onClick={() => setFilter(null)}><span aria-hidden>◂</span><span className="dk-bar-title">{folderName(openLabel?.label ?? 'shelf')}</span><span className="dk-apps-count">{books.length} {books.length === 1 ? 'book' : 'books'}</span><DeskDots /></button>}
           <button onClick={() => setFilter(null)} className={cn('mb-3 flex items-center gap-1 text-xs font-semibold', colors.textMuted, desk && 'hidden')}>
             <ChevronLeft size={14} /> Shelves
-            <span className={cn('ml-2 text-sm', colors.textMain)} style={{ fontFamily: READER_FONT }}>{openLabel?.emoji} {openLabel?.label}</span>
+            <span className={cn('ml-2 text-sm', colors.textMain)} style={{ fontFamily: READER_FONT }}>{openLabel && <openLabel.Icon size={13} aria-hidden className="mr-1 inline-block align-[-2px]" />}{openLabel?.label}</span>
           </button>
           {desk ? deskGrid : books.length === 0 ? (
             <p className={cn('py-8 text-center text-xs', colors.textMuted)} style={{ fontFamily: READER_FONT }}>
@@ -933,12 +934,12 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
                     <ReviewStars review={b.review} className="block" />
                     {b.source !== 'kindle' && (b.openToCompanions || placesOf(b)) && (
                       <div className={cn('mt-0.5 line-clamp-2 text-[10px] leading-tight', colors.textMuted)}>
-                        {b.openToCompanions && <span aria-label="Open to your companions" title="Open to your companions">🗝️ </span>}
+                        {b.openToCompanions && <span aria-label="Open to your companions" title="Open to your companions"><KeyRound size={10} aria-hidden className="mr-0.5 inline-block align-[-1px]" /></span>}
                         {placesOf(b) || 'Open to your companions'}
                       </div>
                     )}
                   </button>
-                  {b.favorite && <span className="pointer-events-none absolute left-1 top-1 text-[13px] drop-shadow">⭐</span>}
+                  {b.favorite && <span className="pointer-events-none absolute left-1 top-1 drop-shadow" style={{ color: colors.accent }}><Star size={13} fill="currentColor" aria-hidden /></span>}
                   <button
                     onClick={() => setMenuFor(b.id)}
                     className="absolute right-1 top-1 rounded-full bg-black/50 p-1 text-white opacity-80 hover:opacity-100"
@@ -976,7 +977,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
                     className={cn('rounded-xl border px-3 py-2 text-left text-xs font-semibold', colors.panelBorder, !here && colors.textMain)}
                     style={here ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}
                   >
-                    {x.emoji} {x.label}
+                    <x.Icon size={12} aria-hidden className="mr-1.5 inline-block align-[-2px]" />{x.label}
                   </button>
                 );
               })}
@@ -985,7 +986,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
               onClick={() => onMove(menuBook.id, { favorite: !menuBook.favorite })}
               className={cn('mb-2 w-full rounded-xl border px-3 py-2 text-left text-xs font-semibold', colors.panelBorder, colors.textMain)}
             >
-              {menuBook.favorite ? '☆ Take off Favorites' : '⭐ Add to Favorites'}
+              <Star size={12} aria-hidden fill={menuBook.favorite ? 'none' : 'currentColor'} className="mr-1.5 inline-block align-[-2px]" />{menuBook.favorite ? 'Take off Favorites' : 'Add to Favorites'}
             </button>
             <button
               onClick={() => { setReviewFor({ id: menuBook.id, prompted: false }); setMenuFor(null); }}
@@ -1001,7 +1002,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
                 className={cn('mb-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left', colors.panelBorder)}
               >
                 <span className="flex-1">
-                  <span className={cn('block text-xs font-semibold', colors.textMain)}>🗝️ Let your companions read ahead</span>
+                  <span className={cn('block text-xs font-semibold', colors.textMain)}><KeyRound size={12} aria-hidden className="mr-1.5 inline-block align-[-2px]" />Let your companions read ahead</span>
                   <span className={cn('block text-[10px] leading-snug', colors.textMuted)}>
                     {menuBook.openToCompanions
                       ? `Every chapter is open to them, at their own pace. They keep what's past your place to themselves.${placesOf(menuBook) ? ` ${placesOf(menuBook)}.` : ''}`
@@ -1132,9 +1133,10 @@ const RED_THREAD = 'oklch(0.58 0.2 25)';
 const SPINE_COVER = 24;
 const SPINE_COVER_RUN = SPINE_COVER + 6;
 
-function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode, desk }: {
+function Plank({ label, Icon, count, onOpenShelf, children, themeConfig, themeMode, desk }: {
   desk?: { file: string; slot: number; onAdd?: () => void };
   label: string;
+  Icon?: LucideIcon;
   count: number;
   onOpenShelf: () => void;
   children: React.ReactNode;
@@ -1162,7 +1164,7 @@ function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode, de
   return (
     <section className={cn('rounded-2xl border px-3 pt-2.5 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
       <button onClick={onOpenShelf} className="flex w-full items-baseline justify-between gap-2 text-left">
-        <span className={cn('text-[11px] font-bold uppercase tracking-[0.12em]', colors.textMain)}>{label}</span>
+        <span className={cn('text-[11px] font-bold uppercase tracking-[0.12em]', colors.textMain)}>{Icon && <Icon size={12} aria-hidden className="mr-1.5 inline-block align-[-2px]" />}{label}</span>
         <span className="text-[11px] font-semibold" style={{ color: colors.accent }}>{count > 0 ? `${count} · open ›` : 'open ›'}</span>
       </button>
       <div className="-mx-1 flex min-h-[64px] snap-x snap-proximity items-end gap-1.5 overflow-x-auto overscroll-x-contain px-1 pt-2 scrollbar-hide [touch-action:pan-x_pan-y] [&>*]:snap-start">
@@ -1233,7 +1235,7 @@ function BookSpine({ spineId, title, spicy = false, favorite = false, color = nu
       >
         {fit.text}
       </span>
-      {favorite && <span aria-hidden className="mt-0.5 text-[9px] leading-none">⭐</span>}
+      {favorite && <span aria-hidden className="mt-0.5 leading-none"><Star size={9} fill="currentColor" /></span>}
     </button>
   );
 }

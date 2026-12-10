@@ -1964,6 +1964,7 @@ export function createInternalRoutes(): Router {
     }
   });
 
+
   router.post('/internal/games/battleship/fire', requireLocalhost, (req, res) => {
     try {
       const { gameId, companion, coordinate } = req.body as {

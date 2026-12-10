@@ -36,7 +36,10 @@ test('custom appearance and the dedicated Questing game survive foundation resto
   const app = read('../App.tsx');
   for (const feature of ['AppearanceRuntime', 'ThemedAppBackground', 'applyThemeDurably', 'savePresetsDurably', 'QuestingApp']) assert.ok(app.includes(feature), feature);
   const settings = read('../components/SettingsDashboard.tsx');
-  assert.match(settings, /AppearanceStudio/);
-  assert.match(settings, /Weather home/);
+  // Appearance is one unified page now: the live preview plus its detail
+  // groups, with the old AppearanceStudio no longer mounted (see
+  // appearance-unified.test.ts, which guards the other side of this).
+  assert.match(settings, /<AppearancePreview\b/);
+  assert.match(settings, /<AppearanceDetails\b/);
   assert.match(read('../components/QuestingApp.tsx'), /BossBattles/);
 });

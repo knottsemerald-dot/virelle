@@ -6,6 +6,7 @@ import localforage from 'localforage';
 import { useEffect, useState } from 'react';
 import type { UserFont } from './fonts';
 import { markLibraryDirty, recordDeleted } from './sync-local';
+import { houseEmojiNewFont } from './house-emoji';
 
 const KEY = 'bytelight_fonts';
 let fonts: UserFont[] = [];
@@ -47,6 +48,7 @@ async function register(f: UserFont): Promise<FontLoadResult> {
     await face.load();
     document.fonts.add(face);
     registered.set(f.id, face);
+    houseEmojiNewFont();
     return { ok: true };
   } catch (e) {
     const why = e instanceof Error && e.message ? e.message : String(e);

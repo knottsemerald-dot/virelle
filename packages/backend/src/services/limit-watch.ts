@@ -41,8 +41,19 @@ type WarnState = Record<string, string>; // key -> ISO timestamp warned
 
 // '|'-delimited because resetsAt is ISO (embedded colons) and kind may carry
 // a scoped-model label; no part can contain '|'.
+// resetsAt is read fresh every sweep and jitters by milliseconds
+// (16:59:59.8 one sweep, 17:00:00.1 the next), which made every sweep look
+// like a new window and re-fired the warning every ten minutes. Key on the
+// reset time rounded to the nearest minute instead.
+function stableReset(resetsAt: string | null): string {
+  if (!resetsAt) return 'na';
+  const ms = Date.parse(resetsAt);
+  if (!Number.isFinite(ms)) return resetsAt;
+  return new Date(Math.round(ms / 60_000) * 60_000).toISOString();
+}
+
 function warnKey(w: WatchedWindow, tier: number): string {
-  return [w.lane, w.kind, w.resetsAt ?? 'na', tier].join('|');
+  return [w.lane, w.kind, stableReset(w.resetsAt), tier].join('|');
 }
 
 /**

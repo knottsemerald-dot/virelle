@@ -90,7 +90,7 @@ test('portrait design is structural and explicitly avoids recent bosses', () => 
 });
 
 test('on the Claude subscription lane a draft is handed to the warm conversation, never to a side inference', async () => {
-  const { runNativeDraft, setWarmDraftVoice, warmDraftPrompt, cleanWarmDraft } = await import('./boss-companion.js');
+  const { runNativeDraft, setWarmDraftVoice, setWarmDraftPatience, warmDraftPrompt, cleanWarmDraft } = await import('./boss-companion.js');
   const claude: NativeBossSource = { ...source, companion: 'Rook', modelRef: normalizeModelRef('claude-cli/claude-fable-5-2') };
   assert.equal(claude.modelRef.runtime, 'claude-cli');
   const asked: string[] = [];
@@ -106,10 +106,27 @@ test('on the Claude subscription lane a draft is handed to the warm conversation
     assert.match(asked[0], /^\[Questing\]/);
     assert.match(asked[0], /Answer as Rook/);
 
-    // Mid-conversation it says so at once and asks nothing.
+    // Mid-conversation it waits a little for the reply to land, then asks.
+    setWarmDraftPatience(2000);
+    busy = true;
+    setTimeout(() => { busy = false; }, 60);
+    assert.deepEqual(JSON.parse(await runNativeDraft(claude, 'WAITED', new AbortController().signal)), card);
+    assert.equal(asked.length, 2);
+    assert.equal(asked[1], warmDraftPrompt('Rook', 'WAITED'));
+
+    // Still talking when patience runs out: it says so and asks nothing.
+    setWarmDraftPatience(30);
     busy = true;
     await assert.rejects(runNativeDraft(claude, 'x', new AbortController().signal), (e: any) => e.status === 409 && /middle of answering/.test(e.message));
-    assert.equal(asked.length, 1);
+    assert.equal(asked.length, 2);
+
+    // And the caller's own clock still wins over the wait.
+    setWarmDraftPatience(60_000);
+    const impatient = new AbortController();
+    const waiting = runNativeDraft(claude, 'x', impatient.signal);
+    impatient.abort();
+    await assert.rejects(waiting, (e: any) => e.status === 504);
+    assert.equal(asked.length, 2);
     busy = false;
 
     // Silence, a queue timeout, or no JSON at all is a failure, not a draft.
@@ -125,5 +142,5 @@ test('on the Claude subscription lane a draft is handed to the warm conversation
     const pending = runNativeDraft(claude, 'x', controller.signal);
     controller.abort();
     await assert.rejects(pending, (e: any) => e.status === 504);
-  } finally { setWarmDraftVoice(null); }
+  } finally { setWarmDraftVoice(null); setWarmDraftPatience(45_000); }
 });

@@ -363,7 +363,34 @@ export function listSecrets(): SecretStatus[] {
 
 /** Lookup a definition (used by routes to enforce readonly slots). */
 export function getSecretDef(name: string): SecretDef | undefined {
-  return BY_NAME.get(name);
+  return BY_NAME.get(name) ?? companionVoiceDef(name);
+}
+
+// A voice of one's own. The Companions page saves each resident's ElevenLabs
+// voice under `elevenlabs_voice_id:<slug>`. Those slots are not in the fixed
+// list above (residents come and go), so they are recognised by shape. Before
+// 2026-12-09 the save was refused as an unknown secret and the voice service
+// never looked for them, so only the default voice could ever speak.
+const COMPANION_VOICE = /^elevenlabs_voice_id:([a-z0-9][a-z0-9_-]{0,63})$/;
+export const COMPANION_VOICE_PREFIX = 'elevenlabs_voice_id:';
+
+function companionVoiceDef(name: string): SecretDef | undefined {
+  const m = COMPANION_VOICE.exec(name);
+  if (!m) return undefined;
+  return { name, label: `ElevenLabs voice ID for ${m[1]}`, category: 'voice', hint: 'Used whenever this companion speaks' };
+}
+
+/** The slug in a per-companion voice slot name, or null when the name is not one. */
+export function companionVoiceSlug(name: string): string | null {
+  return COMPANION_VOICE.exec(name)?.[1] ?? null;
+}
+
+/** Which companions have a voice of their own on file. Names only; nothing is decrypted. */
+export function storedCompanionVoices(): string[] {
+  try {
+    const rows = getDb().prepare("SELECT key FROM config WHERE key LIKE ? AND length(value) > 0").all(`${PREFIX}${COMPANION_VOICE_PREFIX}%`) as { key: string }[];
+    return rows.map((r) => companionVoiceSlug(r.key.slice(PREFIX.length))).filter((s): s is string => !!s);
+  } catch { return []; }
 }
 
 /** Keep upstream write-only settings filtering while retaining our existing vault. */

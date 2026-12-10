@@ -1,4 +1,4 @@
-// The Desktop look (her design, 2026-12-06): Home drawn as little retro
+// The Desktop look (2026-12-06): Home drawn as little retro
 // windows on grid paper. She picks a palette; the house deals those colors
 // out to every spot that needs one, and Shuffle deals the same colors to
 // different spots. Ink (outlines and lettering) and paper (the inside of a
@@ -409,7 +409,51 @@ export function patternLayers(pattern: DeskPattern, line: string, size: number):
 }
 
 /** The whole desk as one CSS `background` value: pattern or picture on top, her desk color underneath. */
+/**
+ * Hand-inked desk stars (2026-12-09): a wobbly six-point, a scratchy burst and a fat
+ * twinkle, each still wobbling the way it was drawn. Each copy sits once in its own padded tile, and the
+ * seven tiles repeat at different sizes, so the stars land scattered but evenly spread
+ * instead of in rows. Drawn at four times the size, so they stay crisp when she makes them big.
+ */
+export const DESK_STAR_TILES = [
+  { url: '/images/desk-stars/wobble-1.gif', w: 310, h: 280 },
+  { url: '/images/desk-stars/wobble-2.gif', w: 430, h: 370 },
+  { url: '/images/desk-stars/burst-1.gif', w: 350, h: 330 },
+  { url: '/images/desk-stars/burst-2.gif', w: 470, h: 410 },
+  { url: '/images/desk-stars/twinkle-1.gif', w: 270, h: 300 },
+  { url: '/images/desk-stars/twinkle-2.gif', w: 390, h: 350 },
+  { url: '/images/desk-stars/twinkle-3.gif', w: 230, h: 250 },
+] as const;
+/** Star size as a percent of how they were drawn (50-400, default 100). The tiles are drawn at 4x, so even the biggest stays crisp. */
+export const sparkleDeskStarSize = (look?: DesktopLook | null) => clampNum(look?.sparkle?.deskSize, 50, 400, 100);
+const deskStarLayers = (look?: DesktopLook | null) => {
+  const k = sparkleDeskStarSize(look) / 100;
+  return DESK_STAR_TILES.map((t) => `url("${t.url}") 0 0/${Math.round(t.w * k)}px ${Math.round(t.h * k)}px repeat`);
+};
+
+/**
+ * (2026-12-10): the desk's designs (grid, dots, stripes, checkers, the desk stars)
+ * fade away over the bottom 15% of the desk. A veil in the desk's own bottom color sits
+ * over them, clear down to 85% and solid at the very bottom, so they melt into the
+ * color underneath. Her own desk picture is a picture, not a design, and is left whole.
+ */
+export const DESK_FADE_FROM = 85;
+export function deskDesignVeil(look?: DesktopLook | null): string {
+  const d = dealDesktop(look);
+  const floor = deskFade(look) ? d.gridBottom : d.gridTop;
+  return `linear-gradient(180deg, transparent ${DESK_FADE_FROM}%, ${floor})`;
+}
+
 export function deskBackground(look?: DesktopLook | null): string {
+  const under = deskBackgroundUnder(look);
+  const stars = sparkleDeskStars(look) ? deskStarLayers(look) : [];
+  const pattern = desktopPattern(look);
+  // Plain desks have nothing to fade; a veil on a picture desk would fade her picture, so it skips those too.
+  if (pattern === 'plain' || pattern === 'picture') return stars.length ? [...stars, under].join(', ') : under;
+  return [...stars, deskDesignVeil(look), under].join(', ');
+}
+
+function deskBackgroundUnder(look?: DesktopLook | null): string {
   const d = dealDesktop(look);
   const base = deskFade(look) ? `linear-gradient(180deg, ${d.gridTop}, ${d.gridBottom})` : `linear-gradient(${d.gridTop}, ${d.gridTop})`;
   const pattern = desktopPattern(look);
@@ -468,7 +512,12 @@ export interface DeskSparkle {
   press?: DeskPress;
   /** false = finishing a quest shows the XP banner only: no fireworks, no bangs. */
   fireworks?: boolean;
+  /** true = the hand-inked stars scattered over the desk, on top of its pattern. */
+  desk?: boolean;
+  /** Desk star size, percent of the drawing (50-400). */
+  deskSize?: number;
 }
 export const sparkleStars = (look?: DesktopLook | null) => oneOf<DeskStars>(look?.sparkle?.stars, ['off', 'on', 'twinkle'], 'off');
 export const sparklePress = (look?: DesktopLook | null) => oneOf<DeskPress>(look?.sparkle?.press, ['sink', 'squish', 'soft'], 'sink');
 export const sparkleFireworks = (look?: DesktopLook | null) => look?.sparkle?.fireworks !== false;
+export const sparkleDeskStars = (look?: DesktopLook | null) => look?.sparkle?.desk === true;

@@ -28,12 +28,16 @@ import {
   clearTranscription,
   isRecordingSupported,
 } from '../bytelight';
-import * as pdfjsLib from 'pdfjs-dist';
 // @ts-ignore
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
 
 // Configure PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+// The PDF reader is large and only needed when a PDF is attached, so it loads then (2026-12-09).
+async function loadPdfjs() {
+  const pdfjsLib = await import('pdfjs-dist');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+  return pdfjsLib;
+}
 
 const MAX_IMAGES = 8;
 const MAX_DOCS = 8;
@@ -666,6 +670,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
   const readDocument = async (file: File): Promise<string> => {
     if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
       const arrayBuffer = await file.arrayBuffer();
+      const pdfjsLib = await loadPdfjs();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       let text = '';
       for (let i = 1; i <= pdf.numPages; i++) {

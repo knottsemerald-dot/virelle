@@ -18,8 +18,9 @@ test('real view selectors expose appearance markers and pressed state without in
 
 test('Reading Observatory marks view selectors, not its upload action', () => {
   const text = source('LibraryApp');
-  assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{!club && !quotes && tab === t\}/);
-  assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{club\}/);
+  // Book Club left the Observatory's tab row when it became an ordinary chat,
+  // so the row is Shelf, Find a book and Favorite Quotes.
+  assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{!quotes && tab === t\}/);
   assert.match(text, /data-appearance-tab=""\s+aria-pressed=\{quotes\}/);
   assert.doesNotMatch(openingButtons('LibraryApp').find(tag => tag.includes('uploadRef.current?.click()')) ?? '', /data-appearance-tab|aria-pressed/);
 });

@@ -289,3 +289,41 @@ test('sparkle: title stars, how a press moves, quest fireworks', async () => {
   const lib = (await import('node:fs')).readFileSync(new URL('./quest-fireworks.ts', import.meta.url), 'utf8');
   assert.match(lib, /dataset\.dkFireworks === 'off'/, 'the fireworks themselves obey the switch');
 });
+
+test('desk stars: her three hand-inked stars scatter over any desk pattern, off by default', async () => {
+  const { deskBackground, sparkleDeskStars, DESK_STAR_TILES } = await import('./desktop-look');
+  assert.equal(sparkleDeskStars(undefined), false);
+  assert.ok(DESK_STAR_TILES.length >= 3);
+  const plain = deskBackground({});
+  assert.doesNotMatch(plain, /desk-stars/);
+  const on = deskBackground({ sparkle: { desk: true } });
+  for (const t of DESK_STAR_TILES) assert.ok(on.includes(t.url), `${t.url} is a layer`);
+  assert.ok(on.indexOf('desk-stars') < on.indexOf('linear-gradient'), 'the stars sit on top of the grid');
+  assert.ok(on.endsWith(plain), 'the pattern and color underneath are unchanged');
+  const pic = deskBackground({ desk: { pattern: 'grid' }, sparkle: { desk: true } });
+  assert.match(pic, /desk-stars\/twinkle-1\.gif/);
+});
+
+test('desk stars: a size slider that goes big', async () => {
+  const { deskBackground, sparkleDeskStarSize } = await import('./desktop-look');
+  assert.equal(sparkleDeskStarSize(undefined), 100);
+  assert.equal(sparkleDeskStarSize({ sparkle: { deskSize: 400 } }), 400);
+  assert.equal(sparkleDeskStarSize({ sparkle: { deskSize: 999 } }), 400);
+  const big = deskBackground({ sparkle: { desk: true, deskSize: 400 } });
+  assert.match(big, /wobble-1\.gif"\) 0 0\/1240px 1120px/);
+});
+
+test('the desk designs fade out over the bottom 15% (2026-12-10)', async () => {
+  const { deskBackground, dealDesktop, DESK_FADE_FROM } = await import('./desktop-look');
+  const d = dealDesktop({});
+  assert.equal(DESK_FADE_FROM, 85);
+  for (const pattern of ['grid', 'dots', 'stripes', 'checkers'] as const) {
+    const bg = deskBackground({ desk: { pattern } });
+    const veil = bg.indexOf(`linear-gradient(180deg, transparent 85%, ${d.gridBottom})`);
+    assert.ok(veil >= 0, `${pattern}: a veil fading to the desk's bottom color`);
+    assert.ok(veil < bg.lastIndexOf('linear-gradient(180deg, ' + d.gridTop), `${pattern}: over the design, under nothing but the desk color`);
+  }
+  assert.match(deskBackground({ desk: { pattern: 'grid', fade: false } }), new RegExp(`transparent 85%, ${d.gridTop.replace(/[#()]/g, '.')}\\)`), 'a flat desk fades to its one color');
+  assert.ok(!deskBackground({ desk: { pattern: 'plain' } }).includes('transparent 85%'), 'nothing to fade on a plain desk');
+  assert.ok(!deskBackground({ desk: { pattern: 'picture', picture: 'abc123' } }).includes('transparent 85%'), 'her picture is never faded');
+});

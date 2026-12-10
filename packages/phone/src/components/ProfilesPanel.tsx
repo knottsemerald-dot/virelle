@@ -9,17 +9,24 @@ import type { ThemeConfig } from '../lib/theme';
 import { apiFetch, loadProfiles, saveProfiles, type Profiles } from '../bytelight';
 import { useHouseRoster } from '../lib/house';
 import { fitImageToLimits } from '../lib/image-resize';
+import { deskLookOn } from './DeskBits';
+import { ProfilesDesk } from './ProfilesDesk';
 
 interface ProfilesPanelProps {
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** Desktop look: tells Settings whether any badge is unsaved. */
+  onDirty?: (dirty: boolean) => void;
+  /** Desktop look: she is trying to leave; call it to let her go. */
+  leaving?: (() => void) | null;
+  onLeaveDone?: () => void;
 }
 
 // Main's identity keys (routes/profiles-routes.ts PROFILE_KEYS). 'fallback'
 // is the narration voice — the ✨ on lines no one in particular says.
 const FIXED_KEYS = ['user', 'fallback'];
 
-export function ProfilesPanel({ themeConfig, themeMode }: ProfilesPanelProps) {
+export function ProfilesPanel({ themeConfig, themeMode, onDirty, leaving, onLeaveDone }: ProfilesPanelProps) {
   const colors = themeConfig[themeMode];
   const { companionSlugs } = useHouseRoster();
   const [draft, setDraft] = useState<Profiles>({});
@@ -27,12 +34,16 @@ export function ProfilesPanel({ themeConfig, themeMode }: ProfilesPanelProps) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // What the house has on file, so the desk can count unsaved badges and undo them.
+  const [onFile, setOnFile] = useState<Profiles>({});
+  const [trouble, setTrouble] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
     loadProfiles().then((p) => {
       if (stale) return;
       setDraft(p ? JSON.parse(JSON.stringify(p)) : {});
+      setOnFile(p ? JSON.parse(JSON.stringify(p)) : {});
       setLoading(false);
     });
     return () => { stale = true; };
@@ -41,6 +52,9 @@ export function ProfilesPanel({ themeConfig, themeMode }: ProfilesPanelProps) {
   // Companions the house knows, in house order, then the owner and narration —
   // only identities main actually stores a profile for.
   const keys = [...companionSlugs, ...FIXED_KEYS].filter((k, i, all) => all.indexOf(k) === i && draft[k]);
+  const changed = keys.filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(onFile[k])).length;
+  useEffect(() => { onDirty?.(changed > 0); }, [changed, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
 
   const label = (key: string) => {
     if (key === 'user') return 'You';
@@ -68,6 +82,7 @@ export function ProfilesPanel({ themeConfig, themeMode }: ProfilesPanelProps) {
       patch(key, 'image', meta.url ?? null);
     } catch {
       setStatus('Upload failed');
+      setTrouble("That photo didn't upload. Nothing changed. Try it again, or pick a different picture.");
     } finally {
       setUploading(null);
     }
@@ -79,7 +94,10 @@ export function ProfilesPanel({ themeConfig, themeMode }: ProfilesPanelProps) {
     const ok = await saveProfiles(draft);
     setSaving(false);
     setStatus(ok ? 'Saved' : 'Save failed');
+    if (ok) setOnFile(JSON.parse(JSON.stringify(draft)));
+    else setTrouble("The badges didn't save. Nothing was lost on this page. Try SAVE again.");
     setTimeout(() => setStatus(null), 3000);
+    return ok;
   }
 
   if (loading) {
@@ -90,6 +108,23 @@ export function ProfilesPanel({ themeConfig, themeMode }: ProfilesPanelProps) {
     );
   }
 
+  if (deskLookOn()) {
+    const undo = () => setDraft(JSON.parse(JSON.stringify(onFile)));
+    const go = () => { const leave = leaving; onLeaveDone?.(); leave?.(); };
+    return (
+      <ProfilesDesk
+        keys={keys} draft={draft} changed={changed} uploading={uploading} saving={saving} saved={status === 'Saved'}
+        trouble={trouble} clearTrouble={() => setTrouble(null)}
+        setName={(k, v) => patch(k, 'name', v)} setMark={(k, v) => patch(k, 'emoji', v)}
+        pickPhoto={(k, f) => void upload(k, f)} removePhoto={(k) => patch(k, 'image', null)}
+        undo={undo} save={() => void save()}
+        leaving={Boolean(leaving) && changed > 0}
+        keepEditing={() => onLeaveDone?.()}
+        discardAndGo={() => { undo(); go(); }}
+        saveAndGo={() => { void save().then((ok) => { if (ok) go(); else onLeaveDone?.(); }); }}
+      />
+    );
+  }
   return (
     <div className="space-y-3">
       <p className={cn('px-1 text-xs leading-relaxed', colors.textMuted)}>

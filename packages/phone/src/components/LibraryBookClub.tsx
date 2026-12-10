@@ -97,7 +97,7 @@ export function LibraryBookClub({ shelf, onBack, onOpenBook, onShelfChanged, the
     <div>
       <button onClick={onBack} className={cn('mb-3 flex items-center gap-1 text-xs font-semibold', colors.textMuted)}>
         <ChevronLeft size={14} /> Shelves
-        <span className={cn('ml-2 text-sm', colors.textMain)} style={{ fontFamily: READER_FONT }}>📚 Book Club</span>
+        <span className={cn('ml-2 text-sm', colors.textMain)} style={{ fontFamily: READER_FONT }}><BookOpen size={13} aria-hidden className="mr-1 inline-block align-[-2px]" />Book Club</span>
       </button>
 
       {error && <p className="mb-3 text-xs" style={{ color: colors.accent }}>{error}</p>}

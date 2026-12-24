@@ -24,7 +24,7 @@ import {
 } from '../lib/home-widgets';
 import { inkFor, resolveNoteColor } from '../lib/note-colors';
 import { haptic } from '../lib/utils';
-import { liveOwner, moodColor, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlides, withAlpha, type OwnerStatus } from '../lib/statuses';
+import { liveOwner, moodColor, moodTag, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlides, withAlpha, type OwnerStatus } from '../lib/statuses';
 import { useStatuses } from './useStatuses';
 import { Marquee } from './Marquee';
 import { SoundtrackWidget } from './SoundtrackWidget';
@@ -304,8 +304,7 @@ function StatusWidget({ companions, onOpen, onEditStatus }: { companions: Widget
           <span className="flex min-w-0 items-center gap-2">
             <span className="text-sm font-semibold">{c.name}</span>
             {s?.mood && tint && (
-              <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2 py-px text-[11px] font-medium" style={{ background: withAlpha(tint, 0.16), color: tint }}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: tint }} />
+              <span className="inline-flex min-w-0 items-center truncate rounded px-1.5 py-px text-[12px] font-bold" style={moodTag(tint)}>
                 {s.mood}
               </span>
             )}

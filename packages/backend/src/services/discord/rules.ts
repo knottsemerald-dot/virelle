@@ -356,26 +356,57 @@ export function reloadRules(data?: RulesData): void {
  */
 export function autoRuleFor(
   author: { id: string; name: string; bot: boolean },
-  opts: { ownerUserId: string; existing: UserRule | undefined; now: string },
+  opts: { ownerUserId: string; existing: UserRule | undefined; now: string; standardRoom?: boolean },
 ): UserRule | null {
-  if (!author.id || opts.existing) return null;
+  if (!author.id) return null;
   if (opts.ownerUserId && author.id === opts.ownerUserId) return null;
+  if (opts.existing) {
+    // Someone the house listed at Limited by itself is raised when they speak
+    // in a Standard room. A level the owner chose is never touched.
+    const raise = opts.standardRoom && !author.bot && opts.existing.auto === true && opts.existing.trustLevel === 'limited';
+    return raise ? { ...opts.existing, trustLevel: 'standard' } : null;
+  }
   return {
     id: author.id,
     name: author.name || author.id,
-    trustLevel: author.bot ? 'blocked' : 'limited',
+    trustLevel: author.bot ? 'blocked' : opts.standardRoom ? 'standard' : 'limited',
     auto: true,
     seenAt: opts.now,
   };
 }
 
-/** Write the auto rule for a first-time speaker. True when one was added. */
-export function noteSeenAuthor(author: { id: string; name: string; bot: boolean }, ownerUserId: string): boolean {
+/**
+ * Rooms where a new person starts at Standard, so they are answered without
+ * tagging us (an event room, say). Config `discord.standardRooms`, a JSON list
+ * of channel ids, read live: emptying it puts the default back at once.
+ */
+export function isStandardRoom(roomIds: readonly (string | null | undefined)[], raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const rooms: unknown = JSON.parse(raw);
+    return Array.isArray(rooms) && roomIds.some((id) => Boolean(id) && rooms.includes(id));
+  } catch {
+    return false;
+  }
+}
+
+/** Write the auto rule for a first-time speaker. True when one was added or raised. */
+export function noteSeenAuthor(
+  author: { id: string; name: string; bot: boolean },
+  ownerUserId: string,
+  roomIds: readonly (string | null | undefined)[] = [],
+): boolean {
   ensureRulesLoaded();
-  const rule = autoRuleFor(author, { ownerUserId, existing: userRules.get(author.id), now: new Date().toISOString() });
+  const existing = userRules.get(author.id);
+  const rule = autoRuleFor(author, {
+    ownerUserId,
+    existing,
+    now: new Date().toISOString(),
+    standardRoom: isStandardRoom(roomIds, getConfig('discord.standardRooms')),
+  });
   if (!rule) return false;
   userRules.set(rule.id, rule);
   setConfig('discord.rules', JSON.stringify(getRulesData()));
-  console.log(`[Discord Rules] New ${author.bot ? 'bot' : 'person'} on the list: ${rule.name} (${rule.trustLevel})`);
+  console.log(`[Discord Rules] ${existing ? 'Raised' : `New ${author.bot ? 'bot' : 'person'} on the list`}: ${rule.name} (${rule.trustLevel})`);
   return true;
 }

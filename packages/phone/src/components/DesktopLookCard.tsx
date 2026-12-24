@@ -236,7 +236,7 @@ export function DeskSeg<T extends string>({ label, value, options, onChange }: {
   );
 }
 
-const SIDE_OPTIONS: ReadonlyArray<{ id: DeskShadowSide; text: string }> = [{ id: 'left', text: '↙' }, { id: 'right', text: '↘' }, { id: 'none', text: 'none' }];
+const SIDE_OPTIONS: ReadonlyArray<{ id: DeskShadowSide; text: string }> = [{ id: 'left', text: '↙︎' }, { id: 'right', text: '↘︎' }, { id: 'none', text: 'none' }];
 const DOT_OPTIONS: ReadonlyArray<{ id: DeskDots; text: string }> = [{ id: 'round', text: '● ● ●' }, { id: 'square', text: '■ ■ ■' }, { id: 'hide', text: 'hide' }];
 const TEXTURE_OPTIONS: ReadonlyArray<{ id: DeskTexture; text: string }> = [{ id: 'plain', text: 'plain' }, { id: 'dots', text: 'dots' }, { id: 'lines', text: 'lines' }];
 

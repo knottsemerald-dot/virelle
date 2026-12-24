@@ -11,3 +11,14 @@ test('our messages may ping people, never @everyone, @here or a role', async () 
   const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
   assert.match(source, /new Client\(\{\s*(\/\/[^\n]*\n\s*)*allowedMentions: DISCORD_ALLOWED_MENTIONS/, 'the client is built with it');
 });
+
+test('only a room on the hereRooms list lets our own posts say @here, and never @everyone', async () => {
+  const { mentionsForSend } = await import('./index.js');
+  const shut = mentionsForSend('2', 'hi @here', '["1"]');
+  assert.deepEqual(shut.allowedMentions.parse, ['users']);
+  assert.deepEqual(mentionsForSend('1', 'hi @here', null).allowedMentions.parse, ['users']);
+  const open = mentionsForSend('1', '@here @everyone', '["1"]');
+  assert.deepEqual(open.allowedMentions.parse, ['users', 'everyone']);
+  assert.ok(open.content.includes('@here'));
+  assert.ok(!open.content.includes('@everyone'));
+});

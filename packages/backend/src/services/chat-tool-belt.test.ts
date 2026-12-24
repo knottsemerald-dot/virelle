@@ -37,6 +37,7 @@ const BELT_NAMES = [
   'library_favorite_quotes', 'library_favorite_quote', 'book_bridge_status', 'book_bridge_read', 'book_bridge_note',
   'set_intention', 'cancel_intention', 'list_intentions', 'defer_intention', 'resolve_intention', 'set_status',
   'battleship_fire',
+  'observatory_sky',
   'quest_list', 'quest_add',
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',
@@ -645,5 +646,18 @@ describe('self_knowledge', () => {
       assert.equal(res!.ok, false, JSON.stringify(args));
     }
     assert.equal(fetchCalls.length, 0);
+  });
+});
+
+describe('Observatory privacy', () => {
+  it('refuses unscoped, guest and Discord turns before reading a book', async () => {
+    const read = () => executeBeltTool('observatory_sky', {});
+    for (const outcome of [
+      await read(),
+      await runWithBeltContext({ threadId: 'room', audience: { kind: 'guest', trust: 'full' } }, read),
+      await runWithBeltContext({ threadId: 'room', discordChannelId: 'discord' }, read),
+    ]) {
+      assert.deepEqual(outcome, { ok: false, result: 'Private house conversation only.' });
+    }
   });
 });

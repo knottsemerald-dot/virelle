@@ -10,6 +10,7 @@
 
 import { apiFetch } from './api';
 import type { AppSettings, AppTheme, ContactProfile } from '../types';
+import { ASSET_PREFIX, findAssetRefs, swapStrings } from '../lib/sync-format';
 
 export interface ServerSettingsBlob {
   theme?: AppTheme;
@@ -57,7 +58,95 @@ export async function fetchServerSettings(): Promise<ServerSettingsBlob | null> 
   } catch {
     throw new SettingsSyncError('parse', 'invalid response');
   }
-  return (data?.settings as ServerSettingsBlob | null) ?? null;
+  const settings = (data?.settings as ServerSettingsBlob | null) ?? null;
+  if (!settings || findAssetRefs(settings).size === 0) return settings;
+  try {
+    return await unpackPictures(settings);
+  } catch (e) {
+    // A picture we can't fetch means the house's answer isn't whole yet:
+    // treat it like a failed fetch so hydration stays blocked.
+    throw new SettingsSyncError('network', e instanceof Error ? e.message : 'a picture could not be fetched');
+  }
+}
+
+// ── pictures travel as house assets ──────────────────────────────────────
+// A wallpaper and a contact photo rode inside the
+// JSON as data: URLs, so the saved setup was 6.8 MB. Every setting change
+// re-sent all of it and every app resume pulled all of it back, and on a
+// phone connection the upload kept dying halfway. Big pictures now go once
+// to the content-addressed /api/app-assets store (the same one look-sync
+// uses) and the setup carries "bl-asset:<sha256>" in their place. The phone
+// swaps them back on pull, so App state still holds plain data: URLs.
+
+const PICTURE_INLINE_MAX = 64 * 1024;
+const urlBySha = new Map<string, string>(); // sha -> data URL
+const shaByUrl = new Map<string, string>(); // data URL -> sha (already on the house)
+
+function bigDataUrls(v: unknown, out = new Set<string>()): Set<string> {
+  if (typeof v === 'string') { if (v.startsWith('data:') && v.length > PICTURE_INLINE_MAX && v.includes(';base64,')) out.add(v); }
+  else if (Array.isArray(v)) v.forEach((x) => bigDataUrls(x, out));
+  else if (v && typeof v === 'object') Object.values(v as object).forEach((x) => bigDataUrls(x, out));
+  return out;
+}
+
+function dataUrlBytes(u: string): { bytes: Uint8Array; type: string } {
+  const comma = u.indexOf(',');
+  const type = u.slice(5, comma).split(';')[0] || 'application/octet-stream';
+  const bin = atob(u.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { bytes, type };
+}
+
+async function bytesToDataUrl(bytes: Uint8Array, type: string): Promise<string> {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
+async function shaHex(bytes: Uint8Array): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function packPictures<T>(value: T, urls: Set<string>): Promise<T> {
+  const map = new Map<string, string>();
+  for (const u of urls) {
+    let sha = shaByUrl.get(u);
+    if (!sha) {
+      const { bytes, type } = dataUrlBytes(u);
+      const local = await shaHex(bytes);
+      const head = await apiFetch(`/api/app-assets/${local}`, { method: 'HEAD' });
+      if (head.ok) sha = local;
+      else {
+        const res = await apiFetch('/api/app-assets', { method: 'PUT', headers: { 'Content-Type': type }, body: new Blob([bytes], { type }) });
+        if (!res.ok) throw new Error(res.status === 413 ? 'A picture is over the 25 MB limit.' : `Picture upload failed (HTTP ${res.status}).`);
+        const { id } = await res.json() as { id?: unknown };
+        if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Picture upload gave no id.');
+        sha = id;
+      }
+      shaByUrl.set(u, sha); urlBySha.set(sha, u);
+    }
+    map.set(u, ASSET_PREFIX + sha);
+  }
+  return swapStrings(value, map);
+}
+
+async function unpackPictures<T>(value: T): Promise<T> {
+  const map = new Map<string, string>();
+  for (const ref of findAssetRefs(value)) {
+    const sha = ref.slice(ASSET_PREFIX.length);
+    let url = urlBySha.get(sha);
+    if (!url) {
+      const res = await apiFetch(`/api/app-assets/${sha}`);
+      if (!res.ok) throw new Error(`a picture is missing from the house (HTTP ${res.status})`);
+      const type = (res.headers.get('Content-Type') || 'application/octet-stream').split(';')[0].trim();
+      url = await bytesToDataUrl(new Uint8Array(await res.arrayBuffer()), type);
+      urlBySha.set(sha, url); shaByUrl.set(url, sha);
+    }
+    map.set(ref, url);
+  }
+  return swapStrings(value, map);
 }
 
 export const MAX_SETTINGS_PAYLOAD_BYTES = 10 * 1024 * 1024;
@@ -80,9 +169,20 @@ export function serializeSettingsSnapshot(blob: ServerSettingsBlob): string {
 let settingsWrites: Promise<unknown> = Promise.resolve();
 export async function pushServerSettingsDetailed(blob: ServerSettingsBlob): Promise<SettingsWriteResult> {
   let body: string;
-  try { body = serializeSettingsSnapshot(blob); }
-  catch (cause) { return { ok: false, error: cause instanceof Error ? cause.message : 'Settings are too large to sync.' }; }
+  const pictures = bigDataUrls(blob);
+  try {
+    // Snapshot now, so later draft edits can't change a queued write.
+    body = pictures.size ? JSON.stringify({ settings: blob }) : serializeSettingsSnapshot(blob);
+  } catch (cause) { return { ok: false, error: cause instanceof Error ? cause.message : 'Settings are too large to sync.' }; }
   const write = async (): Promise<SettingsWriteResult> => {
+  if (pictures.size) {
+    try {
+      const snapshot = (JSON.parse(body) as { settings: ServerSettingsBlob }).settings;
+      body = serializeSettingsSnapshot(await packPictures(snapshot, pictures));
+    } catch (cause) {
+      return { ok: false, error: cause instanceof Error ? cause.message : 'Could not reach the server. Your locally saved settings are waiting to sync.' };
+    }
+  }
   try {
     const res = await apiFetch('/api/app-settings', {
       method: 'PUT',

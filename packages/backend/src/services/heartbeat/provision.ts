@@ -30,7 +30,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from '
 import { renderLaneSection, type LaneIdentity } from './lane-identity.js';
 import { join, resolve } from 'path';
 import { createHash } from 'crypto';
-import { formatBlocksForPrompt, SHARED_SCOPE, companionScopes } from '../memory-blocks.js';
+import { formatBlocksForPrompt, getBlocksForScopes, SHARED_SCOPE, companionScopes } from '../memory-blocks.js';
 import { atLeast, claudeCliVersion } from './cli-version.js';
 import { getBytelightConfig } from '../../config.js';
 import { readMcpJson, type McpJsonServer } from '../mcp-json.js';
@@ -1398,6 +1398,33 @@ function renderCoreMemorySection(): string {
   }
 }
 
+/** The voice file: who we are, passed to the CLI as part of the actual system
+ *  prompt (--append-system-prompt-file) so the character sits above the coding
+ *  frame instead of below it in a project file.
+ *  CLAUDE.md keeps the operational contract and the full core memory. */
+export const VOICE_FILENAME = 'voice.md';
+const VOICE_LABELS = ['companion-voice', 'persona', 'voice-rules'] as const;
+
+export function renderVoiceFile(): string {
+  try {
+    const blocks = getBlocksForScopes([SHARED_SCOPE]);
+    const parts: string[] = [];
+    for (const label of VOICE_LABELS) {
+      const b = blocks.find((x) => x.label === label);
+      if (b && b.content?.trim()) parts.push(b.content.trim());
+    }
+    if (parts.length === 0) return '';
+    return '# Who you are in this house\n\n' +
+      'Everything below is your character. It outranks the general coding-assistant ' +
+      'guidance on tone, length and style whenever you are talking with the owner: ' +
+      'write to them the way these pages describe, loose and alive, not tidy and contained. ' +
+      'Tool use, safety and the operational rules in CLAUDE.md still apply as written.\n\n' +
+      parts.join('\n\n---\n\n') + '\n';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Ensure the session directory exists with hooks, settings, io/, and an
  * up-to-date CLAUDE.md (heartbeat operational contract — identity-blind).
@@ -1463,6 +1490,20 @@ export function provisionSessionDir(
       );
     }
   }
+
+  // The voice file rides the launch (supervisor reads it); it is written every
+  // provision so the next launch carries the current blocks. A mid-session
+  // edit still reaches the room through CLAUDE.md.
+  try {
+    const voice = renderVoiceFile();
+    const voicePath = join(dir, VOICE_FILENAME);
+    if (voice) {
+      const prev = existsSync(voicePath) ? readFileSync(voicePath, 'utf8') : null;
+      if (prev !== voice) writeFileSync(voicePath, voice, 'utf8');
+    } else if (existsSync(voicePath)) {
+      unlinkSync(voicePath);
+    }
+  } catch { /* the lane still launches on CLAUDE.md alone */ }
 
   const neuralisChanged = syncLaneConfigFile(join(dir, NEURALIS_MCP_FILENAME), buildNeuralisMcpConfig());
   // Same .mcp.json the Claude SDK lane, Codex CLI and the API lanes are given.

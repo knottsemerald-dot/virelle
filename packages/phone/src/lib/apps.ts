@@ -2,7 +2,7 @@
 // Consumed by the home-screen dock and the app drawer.
 
 import type { LucideIcon } from 'lucide-react';
-import { Bird, Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, Telescope, Music, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards, Gift, Compass } from 'lucide-react';
+import { Hammer, MoonStar, Stamp, Store, WashingMachine, Bird, Library, MessageSquare, StickyNote, Settings, Activity, Sticker, LayoutDashboard, Plug, FileText, Bot, Users, Brain, Paintbrush, Box, FolderOpen, BookOpen, Inbox, Mail, ScanSearch, Telescope, Music, TreePine, Clapperboard, Sparkles, Film, Scissors, WalletCards, Gift, Compass } from 'lucide-react';
 import { SPOTIFY_APP_ID } from './spotify';
 import { ENGINE_ROOM_ID } from './engine-room';
 import type { OsScreen } from '../App';
@@ -17,6 +17,9 @@ export interface AppDef {
   screen?: OsScreen;
   // Shown on the home-screen dock (the curated quick-access row).
   dock?: boolean;
+  // Opens another app on the phone instead of a screen here (a link the
+  // other app registered, e.g. mygame://open; see docs/GAME-DOOR.md).
+  link?: string;
 }
 
 export const APPS: AppDef[] = [
@@ -48,6 +51,15 @@ export const APPS: AppDef[] = [
   { id: 'gif', name: 'GIF Lab', icon: Film, category: 'Tools', kind: 'screen', screen: 'gif' },
   { id: 'cutout', name: 'Cut Out', icon: Scissors, category: 'Tools', kind: 'screen', screen: 'cutout' },
   { id: 'studio', name: 'Studio', icon: Paintbrush, category: 'Tools', kind: 'screen', screen: 'studio' },
+  // The Workbench: full-size pieces set down for the companions to build with, and the plan board beside it.
+  { id: 'workbench', name: 'Workbench', icon: Hammer, category: 'Tools', kind: 'screen', screen: 'workbench' },
+  // The Shopkeeper: the back room for an Etsy shop.
+  { id: 'shopkeeper', name: 'Shopkeeper', icon: Store, category: 'Tools', kind: 'screen', screen: 'shopkeeper' },
+  // The Observatory: an astrology planner, with the tarot table inside it.
+  { id: 'observatory', name: 'The Observatory', icon: MoonStar, category: 'Tools', kind: 'screen', screen: 'observatory' },
+  // Dirty Laundry: a fill-in-the-blank party game. The cards are yours to write.
+  { id: 'laundry', name: 'Dirty Laundry', icon: WashingMachine, category: 'Fun', kind: 'screen', screen: 'laundry' },
+  { id: 'postcards', name: 'Postcards', icon: Stamp, category: 'Fun', kind: 'screen', screen: 'postcards' },
   { id: 'files', name: 'Files', icon: FolderOpen, category: 'Tools', kind: 'screen', screen: 'files' },
   { id: 'inbox', name: 'Inbox', icon: Inbox, category: 'Tools', kind: 'screen', screen: 'inbox' },
   { id: 'artifacts', name: 'Artifacts', icon: Box, category: 'Tools', kind: 'screen', screen: 'artifacts' },

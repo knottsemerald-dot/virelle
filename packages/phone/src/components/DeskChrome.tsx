@@ -42,6 +42,8 @@ export function DeskTaskbar({ apps, active, onOpenApp, onStart, onHome, badge = 
           </button>
         ))}
       </div>
+      {/* The sticker sheet: a sticker with its corner turned up. The string is STICKER_SHEET_EVENT in StickerDesk. */}
+      <button type="button" className="dk-stk-key" onClick={tap(() => window.dispatchEvent(new Event('virelle:sticker-sheet')))} aria-label="Sticker sheet"><i aria-hidden /></button>
       <span className="dk-clock" aria-hidden>{clock}</span>
     </nav>
   );

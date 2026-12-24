@@ -5,7 +5,7 @@ import { HOUSE_EMOJI_EVENT, houseEmojiState, houseEmojiWhy, retryHouseEmoji } fr
 import type { AppTheme } from '../types';
 import { haptic } from '../lib/utils';
 import { DeskSeg, DeskSlider, DeskSwitch } from './DesktopLookCard';
-import { sparkleFireworks, sparklePress, sparkleStars, type DeskPress, type DeskSparkle, type DeskStars, type DesktopLook } from '../lib/desktop-look';
+import { sparkleFireworks, sparkleGhost, sparklePress, sparkleStars, type DeskPress, type DeskSparkle, type DeskStars, type DesktopLook } from '../lib/desktop-look';
 
 const STARS: ReadonlyArray<{ id: DeskStars; text: string }> = [{ id: 'off', text: 'none' }, { id: 'on', text: 'still' }, { id: 'twinkle', text: 'twinkle' }];
 const PRESS: ReadonlyArray<{ id: DeskPress; text: string }> = [{ id: 'sink', text: 'sink' }, { id: 'squish', text: 'squish' }, { id: 'soft', text: 'soft' }];
@@ -53,6 +53,10 @@ export function DeskSparkleCard({ theme, onThemeChange }: { theme: AppTheme; onT
         <DeskSwitch on={sparkleFireworks(look)} onChange={(on) => sparkle({ fireworks: on ? undefined : false })} label="Quest fireworks" />
       </div>
       <DeskEmojiRow />
+      <div className="dk-srow">
+        <div><span>Tap arrow</span><small>{sparkleGhost(look) ? 'the old mouse arrow blinks up under your thumb and fades' : 'nothing shows where you tap'}</small></div>
+        <DeskSwitch on={sparkleGhost(look)} onChange={(on) => sparkle({ ghost: on ? undefined : false })} label="Tap arrow" />
+      </div>
       <div className="dk-srow"><div><span>Sparkle</span><small>back to no stars anywhere, sinking buttons and fireworks on</small></div><button type="button" className="dk-sreset" onClick={() => { haptic(55); set({ ...look, sparkle: undefined }); }}>reset</button></div>
     </div>
   );

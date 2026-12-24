@@ -208,7 +208,7 @@ export function PigeonPostApp({ onClose, themeConfig, themeMode }: { onClose: ()
             <div className="dk-pplaque"><span>{state.loft.name.toUpperCase()}</span><span>{counts}</span></div>
           </section>
           {state.incoming.map((f, i) => <aside key={i} className="dk-win dk-pair" data-tilt={i % 2} style={{ ['--dk-bar' as string]: 'var(--dk-bar-1)', ['--dk-on-bar' as string]: 'var(--dk-on-bar-1)' }}>
-            <div className="dk-bar"><span className="dk-bar-title">in_the_air.txt</span><span aria-hidden>↗</span></div>
+            <div className="dk-bar"><span className="dk-bar-title">in_the_air.txt</span><span aria-hidden>↗︎</span></div>
             <p>Something is flying toward you from <u>{f.from}</u>. It lands {until(f.arrivesAt)}.</p>
           </aside>)}
           {state.guests.length > 0 && <div className="dk-nlabel"><span>pecking at {state.loft.name.toLowerCase()}</span><span>{state.guests.length} {state.guests.length === 1 ? 'visitor' : 'visitors'}</span></div>}

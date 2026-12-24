@@ -17,6 +17,8 @@ import { AppBackground as ThemedAppBackground } from './components/ThemedAppBack
 import { desktopRenderTheme, permanentDesktop } from './lib/desktop-theme';
 import { dealDesktop, desktopExtraAttrs, desktopVars, desktopDots, desktopFill, desktopRun, desktopStraight, desktopTextScale, glassMode, overlayIds, chatBgId, chatBgFit, winBgFit, winBgMix, winBgCount } from './lib/desktop-look';
 import './components/DesktopSkin.css';
+import './components/StickerDesk.css';
+import { StickerDesk } from './components/StickerDesk';
 import { DeskShellContext, DeskTaskbar, DeskThreadTabs } from './components/DeskChrome';
 import { installClickSounds } from './lib/house-sounds';
 import { installHouseEmoji } from './lib/house-emoji';
@@ -66,6 +68,15 @@ const LazyQuestingApp = lazy(() => import('./components/QuestingApp').then(m => 
 const LazyAdventureApp = lazy(() => import('./components/AdventureApp').then(m => ({default: m.AdventureApp})));
 function AdventureApp(props: React.ComponentProps<typeof LazyAdventureApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyAdventureApp {...props} /></Suspense>; }
 function QuestingApp(props: React.ComponentProps<typeof LazyQuestingApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyQuestingApp {...props} /></Suspense>; }
+const LazyWorkbenchApp = lazy(() => import('./components/WorkbenchApp').then(m => ({default: m.WorkbenchApp})));
+function WorkbenchApp(props: React.ComponentProps<typeof LazyWorkbenchApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyWorkbenchApp {...props} /></Suspense>; }
+const LazyShopkeeperApp = lazy(() => import('./components/ShopkeeperApp').then(m => ({default: m.ShopkeeperApp})));
+function ShopkeeperApp(props: React.ComponentProps<typeof LazyShopkeeperApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyShopkeeperApp {...props} /></Suspense>; }
+const ObservatoryApp = lazy(() => import('./observatory/Room'));
+const LazyPostcardsApp = lazy(() => import('./components/PostcardsApp').then(m => ({default: m.PostcardsApp})));
+function PostcardsApp(props: React.ComponentProps<typeof LazyPostcardsApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyPostcardsApp {...props} /></Suspense>; }
+const LazyDirtyLaundryApp = lazy(() => import('./components/DirtyLaundryApp').then(m => ({default: m.DirtyLaundryApp})));
+function DirtyLaundryApp(props: React.ComponentProps<typeof LazyDirtyLaundryApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyDirtyLaundryApp {...props} /></Suspense>; }
 const LazyPigeonPostApp = lazy(() => import('./components/PigeonPostApp').then(m => ({default: m.PigeonPostApp})));
 function PigeonPostApp(props: React.ComponentProps<typeof LazyPigeonPostApp>) { return <Suspense fallback={<div role="status" className="p-6">Loading…</div>}><LazyPigeonPostApp {...props} /></Suspense>; }
 const LazyGifApp = lazy(() => import('./components/GifApp').then(m => ({default: m.GifApp})));
@@ -268,6 +279,11 @@ export type OsScreen =
   | 'questing'
   | 'adventure'
   | 'pigeonpost'
+  | 'workbench'
+  | 'shopkeeper'
+  | 'observatory'
+  | 'laundry'
+  | 'postcards'
   | 'allowance'
   | 'library'
   | 'theater';
@@ -1728,6 +1744,11 @@ export default function App() {
   // Settings is the only modal-style app; everything else swaps the OS
   // into a full-screen view and closes back to its launch origin (closeApp).
   const openApp = (app: AppDef) => {
+    if (app.link) {
+      // Another app on the phone (see docs/GAME-DOOR.md): hand the link to the OS.
+      window.location.href = app.link;
+      return;
+    }
     if (app.kind === 'modal') {
       if (app.id === 'settings') {
         setShowSettings(true);
@@ -2228,6 +2249,8 @@ export default function App() {
       {/* Global Wallpaper Layer */}
       {authenticated && <AppearanceRuntime glass={theme.glass} appearance={theme.appearance} section={showSettings ? 'settings' : osState} legacyMotion={theme.fx?.motion} />}
       {authenticated && <ThemedAppBackground theme={theme} />}
+      {/* Stickers stuck anywhere, and the tap arrow. */}
+      {authenticated && theme.desktopLook?.on && <StickerDesk room={showSettings ? 'settings' : osState} onOpenPacks={() => { setShowSettings(false); setOsState('packs'); }} />}
       {authenticated && <div className="global-snow" aria-hidden="true">
         {Array.from({ length: 30 }, (_, index) => <i key={index} style={{ '--snow': index, left: `${(index * 37 + 7) % 101}%` } as React.CSSProperties} />)}
       </div>}
@@ -2281,6 +2304,13 @@ export default function App() {
           />
         )}
         {osState === 'adventure' && <AdventureApp key="adventure" onClose={closeApp} />}
+        {osState === 'workbench' && <WorkbenchApp key="workbench" onClose={closeApp} ownerName={ownerName} />}
+        {osState === 'shopkeeper' && <ShopkeeperApp key="shopkeeper" onClose={closeApp} />}
+        {osState === 'observatory' && authenticated && (
+          <Suspense fallback={<div role="status">Opening the Observatory…</div>}>
+            <ObservatoryApp onClose={closeApp} />
+          </Suspense>
+        )}
         {osState === 'allowance' && (theme.desktopLook?.on ? (
           <AllowanceApp onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />
         ) : (
@@ -2397,6 +2427,8 @@ export default function App() {
         {osState === 'gif' && <GifApp onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
         {osState === 'cutout' && <AppShell title="Cut Out" icon={Scissors} onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode}><CutoutApp themeConfig={activeTheme} themeMode={theme.mode} /></AppShell>}
         {osState === 'questing' && <QuestingApp key="questing" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} desk={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread } : null} />}
+        {osState === 'laundry' && <DirtyLaundryApp key="laundry" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} desk={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread } : null} />}
+        {osState === 'postcards' && <PostcardsApp key="postcards" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} desk={theme.desktopLook?.on ? { dockApps, onOpenApp: openApp, onStart: () => setOsState('appdrawer'), onHome: () => setOsState('home'), badge: totalUnread } : null} />}
         {osState === 'pigeonpost' && <PigeonPostApp key="pigeonpost" onClose={closeApp} themeConfig={activeTheme} themeMode={theme.mode} />}
         {osState === 'treehouse' && (
           <TreehouseApp

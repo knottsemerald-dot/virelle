@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeVirellePostEdition, buildVirellePostEngravingPrompt, buildVirellePostHouseDigest } from './virelle-post.js';
+import { normalizeVirellePostEdition, buildVirellePostEngravingPrompt, buildVirellePostEngravingRequest, buildVirellePostHouseDigest } from './virelle-post.js';
 
 describe('Virelle Post edition contract', () => {
   it('keeps a rich edition while stripping unsafe source links and duplicate byline prefixes', () => {
@@ -18,6 +18,12 @@ describe('Virelle Post edition contract', () => {
     assert.equal(edition.beyond[1].sourceUrl, undefined);
     assert.equal(edition.editionNumber, 1);
   });
+  it('orders the lead picture with no chat style laid over it', () => {
+    const request = buildVirellePostEngravingRequest({ headline: 'Robot crowned with a pom-pom', body: 'A desk robot in a hat.' });
+    assert.equal(request.styleId, '');
+    assert.match(request.prompt, /no full color/);
+  });
+
   it('builds a monochrome engraving prompt from the lead scene without household likeness rules', () => {
     const prompt = buildVirellePostEngravingPrompt({ headline: 'Lighthouse cat elected mayor', imageScene: 'A cat in a sash on a harbor wall.' });
     assert.match(prompt, /Lighthouse cat elected mayor/);

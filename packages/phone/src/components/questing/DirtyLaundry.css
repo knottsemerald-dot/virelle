@@ -1,0 +1,45 @@
+/* Dirty Laundry. Plum prompts, cream answers, crooked cards. */
+.dk-dl-intro{padding:12px;font-size:14px;font-weight:700;line-height:1.45;color:var(--dk-ink)}
+.dk-dl-intro p{margin:0 0 10px}
+.dk-dl-table{padding:12px 10px 14px;background:repeating-linear-gradient(90deg,rgba(0,0,0,.03) 0 18px,transparent 18px 36px)}
+.dk-dl-seats{display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;margin:0 0 12px}
+.dk-dl-seat{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-heading,inherit);font-size:12px;font-weight:700;color:var(--dk-ink);background:var(--dk-white,#fff);border:2px solid var(--dk-ink);padding:2px 8px 2px 2px;box-shadow:calc(2px * var(--dk-sx,1)) 2px 0 var(--dk-ink)}
+.dk-dl-seat i{width:22px;height:22px;border:2px solid var(--dk-ink);border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;background:#f7b6d2}
+.dk-dl-seat[data-who=a] i{background:#cdb8f2}.dk-dl-seat[data-who=b] i{background:#bfe3c6}
+.dk-dl-seat[data-picker=true]{background:var(--dk-highlight,#ffe9a3);color:var(--dk-on-highlight,var(--dk-ink))}
+.dk-dl-card{position:relative;display:block;text-align:left;border:var(--dk-line,3px) solid var(--dk-ink);border-radius:10px;padding:10px 10px 24px;font-weight:900;line-height:1.2;box-shadow:calc(3px * var(--dk-sx,1)) 3px 0 var(--dk-ink)}
+.dk-dl-card small{position:absolute;left:10px;bottom:6px;font-family:var(--font-heading,inherit);font-weight:600;font-size:10px;opacity:.75;text-transform:uppercase;letter-spacing:.5px}
+.dk-dl-prompt{background:#5b3a7a;color:#fffaf3;font-size:16px;max-width:240px;margin:0 auto 14px;transform:rotate(-1.6deg)}
+.dk-dl-ans{background:#fffaf3;color:#3b2a55;font-size:13.5px;min-height:118px}
+.dk-dl-hand{display:flex;gap:10px;overflow-x:auto;padding:6px 4px 12px;scroll-snap-type:x mandatory}
+.dk-dl-hand .dk-dl-card{flex:0 0 132px;scroll-snap-align:center}
+.dk-dl-hand .dk-dl-card:nth-child(odd){transform:rotate(-2deg)}.dk-dl-hand .dk-dl-card:nth-child(even){transform:rotate(1.5deg)}
+.dk-dl-hand .dk-dl-card[data-on=true]{background:var(--dk-highlight,#ffe9a3);transform:translateY(-8px) rotate(0)}
+.dk-dl-played{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.dk-dl-played .dk-dl-card{flex:0 0 136px}
+.dk-dl-played .dk-dl-card:nth-child(1){transform:rotate(-2.5deg)}.dk-dl-played .dk-dl-card:nth-child(2){transform:rotate(2deg) translateY(6px)}
+.dk-dl-card[data-down=true]{background:repeating-linear-gradient(45deg,#cdb8f2 0 8px,#f7b6d2 8px 16px)}
+.dk-dl-card[data-down=true]::after{content:'?';position:absolute;inset:0;display:grid;place-items:center;font-family:var(--font-heading,inherit);font-size:34px;color:#3b2a55}
+.dk-dl-card[data-win=true]{background:var(--dk-highlight,#ffe9a3)}
+.dk-dl-pin{position:absolute;top:-12px;right:-8px;font-family:var(--font-heading,inherit);font-size:11px;background:#ef7fb3;color:#fff;border:2px solid var(--dk-ink);padding:2px 6px;transform:rotate(8deg)}
+.dk-dl-wait{margin:10px 0 4px;text-align:center;font-family:var(--font-heading,inherit);font-size:13px;color:var(--dk-ink)}
+.dk-dl-go{display:block;margin:12px auto 2px;font-family:var(--font-heading,inherit);font-size:14px;font-weight:700;color:var(--dk-ink);background:#ef7fb3;border:var(--dk-line,3px) solid var(--dk-ink);padding:8px 18px 10px;box-shadow:calc(3px * var(--dk-sx,1)) 3px 0 var(--dk-ink);clip-path:polygon(8% 0,100% 0,92% 100%,0 100%)}
+.dk-dl-go:disabled{opacity:.45}
+.dk-dl-err{margin:12px 4px 0;padding:8px 10px;font-size:13px;font-weight:800;color:var(--dk-ink);background:var(--dk-white,#fff);border:2px dashed var(--dk-ink)}
+.dk-dl-err button{margin-left:8px;font-family:var(--font-heading,inherit);text-decoration:underline}
+.dk-dl-result{padding:12px;color:var(--dk-ink)}
+.dk-dl-line{margin:0 0 10px;font-size:16px;line-height:1.35}
+.dk-dl-say{margin:0 0 8px;font-size:13.5px;font-weight:700;line-height:1.35;display:flex;gap:7px}
+.dk-dl-say b{flex:0 0 22px;height:22px;border:2px solid var(--dk-ink);border-radius:50%;display:grid;place-items:center;font-size:11px;background:#cdb8f2}
+.dk-dl-say[data-who=b] b{background:#bfe3c6}
+.dk-dl-champ{font-family:var(--font-heading,inherit);font-size:16px;text-align:center;margin:10px 0 0}
+.dk-dl-foot{text-align:center;margin:4px 0 18px}
+.dk-dl-foot button{font-family:var(--font-heading,inherit);font-size:12px;color:var(--dk-ink);text-decoration:underline;opacity:.8}
+
+/* Everyone's real face in the ink circle; anyone without a picture gets an initial. */
+.dk-dl-seat i:has(.dk-dl-face),.dk-dl-say b:has(.dk-dl-face){overflow:hidden;padding:0}
+.dk-dl-seat[data-who=guest] i,.dk-dl-say[data-who=guest] b{background:#e8b9a6}
+.dk-dl-face{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.dk-dl-link{display:inline-block;margin:8px 12px 0 0;font-family:var(--font-heading,inherit);font-size:13px;color:var(--dk-ink);text-decoration:underline}
+.dk-dl-maker label{display:block;margin:0 0 12px;font-size:13px}
+.dk-dl-maker textarea,.dk-dl-maker input{display:block;width:100%;margin-top:4px;padding:8px;font:inherit;font-weight:400;color:var(--dk-ink);background:var(--dk-white,#fff);border:2px solid var(--dk-ink);border-radius:6px}

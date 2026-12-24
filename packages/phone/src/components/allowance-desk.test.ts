@@ -101,3 +101,9 @@ test('the shop window and the setup tab draw, and say what is and is not on file
   assert.match(setup, /Add a delivery address for checkout/);
   assert.equal((setup.match(/class="dk-lfield"[^>]*placeholder|placeholder[^>]*class="dk-lfield"/g) || []).length >= 10, true);
 });
+
+test('a wallet with its cap taken off says so, instead of showing a zero-dollar limit', () => {
+  const html = draw({ state: { globalFrozen: false, accounts: [account('companion-a', { singlePurchaseLimitCents: 0 })], ledger: [] } });
+  assert.match(html, /\$20\.00 monthly · no cap/);
+  assert.doesNotMatch(html, /\$0\.00 max each/);
+});

@@ -216,6 +216,20 @@ export function playPigeon(kind: 'depart' | 'arrive'): void {
   }, kind === 'arrive' ? null : 20_000);
 }
 
+/** One strike of a small brass bell: a bright note, two thin overtones and the tick of the clapper. */
+function ding(c: AudioContext, at: number, pitch: number, loud: number): void {
+  tone(c, at, 1.3, 0.2 * loud, pitch, pitch * 0.997, 'sine');
+  tone(c, at, 0.7, 0.07 * loud, pitch * 2.76, pitch * 2.75, 'sine');
+  tone(c, at, 0.35, 0.035 * loud, pitch * 5.4, pitch * 5.38, 'sine');
+  hiss(c, at, 0.012, 0.06 * loud, 'highpass', 5200, 3800, 0.7);
+}
+/** The shop bell: ding, dong. Rings when a sale is new, and whenever you tap the bell on the counter. */
+export function playShopBell(): void {
+  const c = audio();
+  if (!c) return;
+  whenAwake(c, () => { const at = c.currentTime + 0.02; ding(c, at, 1318.5, 1); ding(c, at + 0.34, 1046.5, 0.9); });
+}
+
 // ── Button clicks (2026-12-07) ──────────────────────────────────────
 // A small mechanical click on every button press, made on the spot like the
 // other house sounds. It has its own switch, and the house-wide switch above

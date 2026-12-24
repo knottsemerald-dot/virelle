@@ -24,6 +24,8 @@ export const MODEL_VARIANTS: ModelVariant[] = [
   { id: 'fable-5-1',     label: 'Fable 5.1',       modelApiId: 'claude-fable-5-1',            contextWindow: 1_000_000, betas: [], family: 'fable' },
   // Fable 5's 1M context window is the model's default — no [1m] variant split.
   { id: 'fable-5',       label: 'Fable 5',         modelApiId: 'claude-fable-5',              contextWindow: 1_000_000, betas: [], family: 'fable' },
+  // Opus 5.6 released 2026-12-21 (models overview: claude-opus-5-6, 1M context).
+  { id: 'opus-5-6',      label: 'Opus 5.6',        modelApiId: 'claude-opus-5-6',             contextWindow: 1_000_000, betas: [], family: 'opus' },
   { id: 'opus-5-5',      label: 'Opus 5.5',        modelApiId: 'claude-opus-5-5',             contextWindow: 1_000_000, betas: [], family: 'opus' },
   // Opus 5 also ships with 1M context by default — there is no smaller/[1m] split.
   { id: 'opus-5',        label: 'Opus 5',          modelApiId: 'claude-opus-5',               contextWindow: 1_000_000, betas: [], family: 'opus' },

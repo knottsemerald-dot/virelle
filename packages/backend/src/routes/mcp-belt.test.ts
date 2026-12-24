@@ -273,3 +273,20 @@ describe('a Claude CLI lane on the house kit', () => {
     await lane.client.close();
   });
 });
+
+describe('a tool that hands back a picture', () => {
+  it('reaches the lane as an image block beside the text', async () => {
+    const { url } = await startBelt({
+      getTools: async () => [],
+      executeTool: async () => ({ ok: true, result: 'seen', images: [{ mimeType: 'image/jpeg', data: '/9j/AAAA' }] }),
+      activeThread: () => 'thread-1',
+    });
+    const { client } = await connect(url);
+    const res = await client.callTool({ name: 'house_look', arguments: {} });
+    assert.deepEqual(res.content, [
+      { type: 'text', text: 'seen' },
+      { type: 'image', data: '/9j/AAAA', mimeType: 'image/jpeg' },
+    ]);
+    await client.close();
+  });
+});

@@ -24,6 +24,30 @@ const GROQ_WHISPER_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const ELEVENLABS_BASE = 'https://api.elevenlabs.io/v1/text-to-speech';
 const ELEVENLABS_SUBSCRIPTION_URL = 'https://api.elevenlabs.io/v1/user/subscription';
 const ELEVENLABS_USAGE_CACHE_MS = 60_000;
+
+/**
+ * What a piece of speech is for. A voice note is a performance: it keeps the
+ * expressive model, whose [whispers] and [sighs] tags are the point. Read-aloud
+ * is somebody waiting with a thumb on a button, so it gets the fast model.
+ */
+export type TtsPurpose = 'note' | 'read_aloud';
+export type TtsOptions = {
+  purpose?: TtsPurpose;
+  /** Called with each piece of MP3 as it arrives, so playback can begin early. */
+  onChunk?: (chunk: Buffer) => void;
+};
+const EXPRESSIVE_MODEL = 'eleven_v3';
+const TTS_MODEL_DEFAULTS: Record<TtsPurpose, string> = {
+  note: EXPRESSIVE_MODEL,
+  read_aloud: 'eleven_flash_v2_5',
+};
+/** Config keys that change a purpose's model without a code change. */
+export const TTS_MODEL_CONFIG_KEYS: Record<TtsPurpose, string> = {
+  note: 'voice.model.note',
+  read_aloud: 'voice.model.read_aloud',
+};
+/** How many ElevenLabs requests one multi-voice render may run at once. */
+const TTS_SIDE_BY_SIDE = 2;
 const HUME_BATCH_URL = 'https://api.hume.ai/v0/batch/jobs';
 
 let hasLoggedHumeDeprecation = false;
@@ -58,6 +82,42 @@ export function houseVoiceSpeakers(): VoiceSpeaker[] {
 }
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Marks that open a line belonging to someone who lives here and has no voice
+ * (config `house.residents`, each with an optional `glyph`). Their lines are
+ * sounds written on the page, a ding, a squeak; nobody reads them aloud.
+ */
+export function voicelessGlyphs(): string[] {
+  try {
+    const raw: unknown = JSON.parse(getConfig('house.residents') ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((r) => (r && typeof (r as { glyph?: unknown }).glyph === 'string' ? ((r as { glyph: string }).glyph).trim() : ''))
+      .filter((g) => g.length > 0 && g.length <= 8 && !/[\p{L}\p{N}\s*]/u.test(g));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Take the voiceless passages out before anything is spoken: a paragraph whose
+ * first line opens with one of the marks, up to the next blank line. What
+ * follows goes on in whoever was speaking before.
+ */
+export function dropVoiceless(text: string, glyphs: readonly string[]): string {
+  if (!glyphs.length || !text) return text;
+  const out: string[] = [];
+  let skipping = false;
+  for (const line of text.split('\n')) {
+    if (!line.trim()) { skipping = false; out.push(line); continue; }
+    if (skipping) continue;
+    const start = line.trimStart().replace(/^\*\*\s*/, '');
+    if (glyphs.some((g) => start.startsWith(g))) { skipping = true; continue; }
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
 
 /**
  * The speaker-marker pattern for a set of speakers. Forms are grouped by
@@ -252,6 +312,18 @@ export class VoiceService {
    * Returns the transcript text.
    */
   private async transcribeWithGroq(audioBuffer: Buffer, mimeType: string): Promise<string> {
+    try {
+      return await this.groqTranscription(audioBuffer, mimeType, 'whisper-large-v3');
+    } catch (err) {
+      // Each Groq model has its own allowance. When the main one's is used up
+      // (429), the faster sibling may still have room.
+      if (!/\b429\b/.test(String(err))) throw err;
+      console.warn('[Voice] whisper-large-v3 is rate limited; trying whisper-large-v3-turbo');
+      return this.groqTranscription(audioBuffer, mimeType, 'whisper-large-v3-turbo');
+    }
+  }
+
+  private async groqTranscription(audioBuffer: Buffer, mimeType: string, modelName: string): Promise<string> {
     if (!this.groqKey) {
       throw new Error('GROQ_API_KEY not configured — cannot transcribe');
     }
@@ -286,7 +358,7 @@ export class VoiceService {
       `--${boundary}`,
       'Content-Disposition: form-data; name="model"',
       '',
-      'whisper-large-v3',
+      modelName,
       `--${boundary}--`,
       '',
     ].join('\r\n');
@@ -537,32 +609,82 @@ export class VoiceService {
     return chunks.map(c => c.trim()).filter(c => c.length > 0);
   }
 
-  /** Single raw ElevenLabs call — text must already be within the API limit. */
+  /** The model a purpose speaks with: her config choice, else the default. */
+  static modelFor(purpose: TtsPurpose = 'note'): string {
+    try {
+      const chosen = getConfig(TTS_MODEL_CONFIG_KEYS[purpose])?.trim();
+      if (chosen) return chosen;
+    } catch { /* no database (tests, early boot): the default stands */ }
+    return TTS_MODEL_DEFAULTS[purpose];
+  }
+
+  /**
+   * Only the expressive model understands inline [audio tags]. Every other
+   * model would read "whispers" out loud, so the tags come out first.
+   */
+  static stripAudioTags(text: string): string {
+    return text.replace(/\[[^\]\n]{1,40}\]/g, '').replace(/[ \t]{2,}/g, ' ');
+  }
+
+  /**
+   * Single raw ElevenLabs call — text must already be within the API limit.
+   * With `onChunk`, the streaming endpoint is used and each piece of MP3 is
+   * handed over as it arrives. If the stream is refused before any sound has
+   * come through, the plain endpoint is tried once (a refused request is not
+   * billed), so a model that cannot stream still speaks.
+   */
   private async ttsRequest(
     text: string,
     voiceId: string,
     voice_settings: Record<string, unknown>,
+    model: string = EXPRESSIVE_MODEL,
+    onChunk?: (chunk: Buffer) => void,
   ): Promise<Buffer> {
-    const response = await fetch(`${ELEVENLABS_BASE}/${encodeURIComponent(voiceId)}`, {
-      method: 'POST',
-      headers: {
-        'xi-api-key': this.elevenLabsKey!,
-        'Content-Type': 'application/json',
-        'Accept': 'audio/mpeg',
+    const call = (streaming: boolean) => fetch(
+      `${ELEVENLABS_BASE}/${encodeURIComponent(voiceId)}${streaming ? '/stream' : ''}`,
+      {
+        method: 'POST',
+        headers: {
+          'xi-api-key': this.elevenLabsKey!,
+          'Content-Type': 'application/json',
+          'Accept': 'audio/mpeg',
+        },
+        body: JSON.stringify({
+          text,
+          model_id: model,
+          voice_settings,
+        }),
       },
-      body: JSON.stringify({
-        text,
-        model_id: 'eleven_v3',
-        voice_settings,
-      }),
-    });
+    );
 
+    let response = await call(!!onChunk);
+    if (!response.ok && onChunk) {
+      const refused = await response.text().catch(() => '');
+      console.warn(`[Voice] ElevenLabs stream refused (${response.status}), using the plain endpoint: ${refused.slice(0, 160)}`);
+      response = await call(false);
+    }
     if (!response.ok) {
       const errText = await response.text();
       throw new Error(`ElevenLabs error ${response.status}: ${errText}`);
     }
 
-    return Buffer.from(await response.arrayBuffer());
+    if (!onChunk || !response.body) {
+      const whole = Buffer.from(await response.arrayBuffer());
+      if (onChunk && whole.length) onChunk(whole);
+      return whole;
+    }
+
+    const pieces: Buffer[] = [];
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.length) continue;
+      const piece = Buffer.from(value);
+      pieces.push(piece);
+      onChunk(piece);
+    }
+    return Buffer.concat(pieces);
   }
 
   /**
@@ -578,8 +700,16 @@ export class VoiceService {
    * MP3 segments concatenated. Text under the cap is a single call, same as
    * it always was.
    */
-  async generateTTS(text: string, voice?: string, voiceIdOverride?: string): Promise<Buffer> {
-    text = VoiceService.whisperSubtext(text);
+  async generateTTS(
+    text: string,
+    voice?: string,
+    voiceIdOverride?: string,
+    options: TtsOptions = {},
+  ): Promise<Buffer> {
+    const model = VoiceService.modelFor(options.purpose);
+    const expressive = model === EXPRESSIVE_MODEL;
+    text = VoiceService.whisperSubtext(text, expressive);
+    if (!expressive) text = VoiceService.stripAudioTags(text);
     const voiceId = this.resolveVoiceId(voice, voiceIdOverride);
     if (!this.elevenLabsKey) {
       throw new Error('ElevenLabs not configured — ELEVENLABS_API_KEY is not set');
@@ -605,7 +735,7 @@ export class VoiceService {
 
     const chunks = VoiceService.chunkTextForTTS(text);
     if (chunks.length === 1) {
-      return this.ttsRequest(chunks[0], voiceId, voice_settings);
+      return this.ttsRequest(chunks[0], voiceId, voice_settings, model, options.onChunk);
     }
 
     const buffers: Buffer[] = [];
@@ -613,7 +743,7 @@ export class VoiceService {
       // A chunk can land as pure emoji/audio-tags (e.g. a reaction-only
       // paragraph) — ElevenLabs 400s on those, so skip them.
       if (!VoiceService.isSpeakable(chunk)) continue;
-      buffers.push(await this.ttsRequest(chunk, voiceId, voice_settings));
+      buffers.push(await this.ttsRequest(chunk, voiceId, voice_settings, model, options.onChunk));
     }
     if (buffers.length === 0) {
       throw new Error('Nothing speakable in text (emoji/audio-tag-only)');
@@ -625,10 +755,12 @@ export class VoiceService {
   // notes they become whispers. eleven_v3 supports inline audio tags, so we
   // strip the marker and prepend [whispers]. Applied inside generateTTS —
   // the single choke point for all TTS paths — so "-#" is never spoken.
-  static whisperSubtext(text: string): string {
+  // A model without audio tags just loses the marker and reads the line plain.
+  static whisperSubtext(text: string, expressive = true): string {
     return text.split('\n').map(line => {
       const m = line.match(/^-#\s+(.*)$/);
-      return m ? `[whispers] ${m[1]}` : line;
+      if (!m) return line;
+      return expressive ? `[whispers] ${m[1]}` : m[1];
     }).join('\n');
   }
 
@@ -671,6 +803,7 @@ export class VoiceService {
     text: string,
     speakers: readonly VoiceSpeaker[] = houseVoiceSpeakers(),
   ): Array<{ voice: string; text: string }> {
+    text = dropVoiceless(text, voicelessGlyphs());
     // Phase 1.3: the speakers are the house's residents (residents.ts), not a
     // fixed pair. With the historical pair the pattern is byte-identical to
     // the old literal (pinned in voice.speakers.test.ts).
@@ -773,13 +906,24 @@ export class VoiceService {
    */
   async generateMultiVoiceMp3(
     segments: Array<{ voice?: string; voiceId?: string; text: string }>,
+    options: Pick<TtsOptions, 'purpose'> = {},
   ): Promise<Buffer> {
-    const mp3Buffers: Buffer[] = [];
-    for (const seg of segments) {
-      if (!VoiceService.isSpeakable(seg.text)) continue;
-      mp3Buffers.push(await this.generateTTS(seg.text, seg.voice, seg.voiceId));
-    }
-    if (!mp3Buffers.length) throw new Error('No segments produced audio');
+    // The voices are made side by side, a few at a time, and put back in
+    // speaking order. One after the other made every listener wait for the
+    // sum of the parts instead of the longest one.
+    const speakable = segments.filter((seg) => VoiceService.isSpeakable(seg.text));
+    if (!speakable.length) throw new Error('No segments produced audio');
+    const mp3Buffers = new Array<Buffer>(speakable.length);
+    let next = 0;
+    const worker = async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= speakable.length) return;
+        const seg = speakable[index];
+        mp3Buffers[index] = await this.generateTTS(seg.text, seg.voice, seg.voiceId, { purpose: options.purpose });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(TTS_SIDE_BY_SIDE, speakable.length) }, worker));
     return VoiceService.stitchMp3sWithFfmpeg(mp3Buffers);
   }
 

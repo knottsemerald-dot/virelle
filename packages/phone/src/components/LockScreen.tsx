@@ -13,7 +13,7 @@ import type { AppDef } from '../lib/apps';
 import { apiFetch } from '../bytelight';
 import { NOTES_SEEN_KEY, unseenCompanionNote } from '../lib/home-widgets';
 import { LockSpotifyCard } from './LockSpotifyCard';
-import { moodColor, withAlpha } from '../lib/statuses';
+import { moodColor, moodTag, withAlpha } from '../lib/statuses';
 import { useStatuses } from './useStatuses';
 import { LOCK_CARD_LOOKS, useLockCardLook, type LockCardChoice } from '../lib/lock-cards';
 
@@ -282,7 +282,9 @@ export function LockScreen({ onUnlock, wallpaper, backgroundTheme, face, positio
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm">
                     <span className="font-semibold">{w!.name}</span>
-                    {s.mood && <span style={{ color: tint || undefined }}> · {s.mood}</span>}
+                    {s.mood && (tint
+                      ? <span className="ml-1.5 rounded px-1 text-xs font-bold" style={{ ...moodTag(tint), border: undefined, boxShadow: undefined }}>{s.mood}</span>
+                      : <span> · {s.mood}</span>)}
                     {show === 'first-line' && s.line && <span className={ink.muted}> — {s.line}</span>}
                   </span>
                 </span>

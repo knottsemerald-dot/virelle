@@ -427,6 +427,9 @@ server.listen(PORT, HOST, () => {
   void Promise.all([import('./services/pigeon-post-house.js'), import('./services/db.js')]).then(([pigeons, { getDb }]) =>
     pigeons.startPigeonBell({ loft: () => pigeons.housePigeonPost(getDb()), notify: (notice) => pushService.sendAlways(notice) }),
   ).catch((error) => console.error('[pigeon-post] arrival bell did not start:', error));
+  // The shop bell: a new paid Etsy order pings the owner's phone, and only the phone. It only reads.
+  void import('./services/shop-bell.js').then((bell) => bell.startShopBell({ notify: (notice) => pushService.sendAlways(notice) }))
+    .catch((error) => console.error('[shopkeeper] the bell did not start:', error));
   // Postscripts and shown letters reach the companions as one ordinary turn in their own chat lane.
   void Promise.all([import('./services/pigeon-post-house.js'), import('./services/db/routing.js')]).then(([pigeons, routing]) =>
     pigeons.setPigeonVoices({

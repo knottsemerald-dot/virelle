@@ -31,6 +31,8 @@ import {
   type ModelOption,
   type ProviderStatus,
 } from '../lib/house-engine';
+import { EngineDesk } from './EngineDesk';
+import { deskLookOn } from './DeskBits';
 
 interface ModelPillProps {
   themeConfig: ThemeConfig;
@@ -333,6 +335,7 @@ export function ModelPill({ themeConfig, themeMode, defaultFor, cart }: ModelPil
         ? `${current.label} is following the default. A pick here is his alone, in this thread only.`
         : 'Following the default — a pick here applies to this thread only.';
 
+  const desk = deskLookOn();
   const isCurrent = (id: string) => effective?.provider === activeProvider && effective.model === id;
 
   return (
@@ -390,8 +393,40 @@ export function ModelPill({ themeConfig, themeMode, defaultFor, cart }: ModelPil
                 exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 32, stiffness: 320 }}
                 // Over the profile card (itself z-50) when picking a default.
-                className={cn('fixed inset-x-0 bottom-0 max-h-[75%] flex flex-col rounded-t-3xl border-t', defaultFor ? 'z-[70]' : 'z-50', colors.panelBg, colors.panelBorder)}
+                className={desk
+                  ? cn('fixed inset-x-0 bottom-0 max-h-[82%] flex flex-col dk-eng-sheet', defaultFor ? 'z-[70]' : 'z-50')
+                  : cn('fixed inset-x-0 bottom-0 max-h-[75%] flex flex-col rounded-t-3xl border-t', defaultFor ? 'z-[70]' : 'z-50', colors.panelBg, colors.panelBorder)}
               >
+                {desk ? (
+                  <EngineDesk
+                    title={defaultFor ? defaultFor.label : 'engine.exe'}
+                    subtitle={subtitle}
+                    targets={targets}
+                    target={target}
+                    onTarget={setTarget}
+                    note={current?.brain ? `In one shared lane, ${current.brainLabel}'s pick runs both voices. His own pick takes over when he has a lane of his own.` : null}
+                    lanes={PROVIDER_ROWS.map((row) => { const { enabled, hint } = providerEnabled(row.id, status); return { id: row.id, label: row.label, enabled, hint }; })}
+                    lane={activeProvider}
+                    onLane={(id) => pickProvider(id as SelectableProvider)}
+                    efforts={EFFORT_OPTIONS}
+                    effort={effort}
+                    onEffort={(e, commit) => {
+                      setEffort(e);
+                      if (commit && effective && effective.provider === activeProvider && !(effective.thinkingEffort === e)) void applyModel(effective.model, e);
+                    }}
+                    models={sorted.map((m) => { const key = `${activeProvider}:${m.id}`; return { key, id: m.id, name: m.name, fav: favs.has(key), current: isCurrent(m.id) }; })}
+                    loading={loadingProvider === activeProvider}
+                    failed={options === 'error'}
+                    onRetry={() => void loadCatalog(activeProvider, true)}
+                    onPick={(id) => void applyModel(id)}
+                    onFav={toggleFav}
+                    busy={busy}
+                    error={error}
+                    resetLabel={ownThreadPick ? (defaultFor ? `${defaultFor.name} follows the shared default` : current?.brain ? `${current.label} follows ${current.brainLabel} again` : 'back to the house default') : null}
+                    onReset={() => void useDefault()}
+                    onClose={() => setOpen(false)}
+                  />
+                ) : (<>
                 <div className="shrink-0 flex items-center justify-between px-4 pt-3 pb-1">
                   <span className={cn('text-sm font-semibold', colors.textMain)}>{defaultFor ? defaultFor.label : 'Model for this thread'}</span>
                   <button onClick={() => setOpen(false)} className={cn('rounded-full p-1.5', colors.textMuted)}>
@@ -526,6 +561,7 @@ export function ModelPill({ themeConfig, themeMode, defaultFor, cart }: ModelPil
                     </button>
                   </div>
                 )}
+                </>)}
               </motion.div>
             </>
           )}

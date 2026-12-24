@@ -29,7 +29,7 @@ export function ProposalsRoom({ colors }: { colors: Colors }) {
       <Notice colors={colors} text={notice} onClose={() => setNotice(null)} />
       <Label colors={colors}>{proposals.data.length} waiting</Label>
       {proposals.data.map((p) => (
-        <RowCard key={p.id} colors={colors} onClick={() => setOpen(p)} title={`${p.fromEntity} ↔ ${p.toEntity}`} marks={<Chip colors={colors}>{Math.round(p.confidence * 100)}% sure</Chip>} side={shortDay(p.at)} text={p.reason} />
+        <RowCard key={p.id} colors={colors} onClick={() => setOpen(p)} title={`${p.fromEntity} ↔︎ ${p.toEntity}`} marks={<Chip colors={colors}>{Math.round(p.confidence * 100)}% sure</Chip>} side={shortDay(p.at)} text={p.reason} />
       ))}
     </div>
   );
@@ -38,7 +38,7 @@ export function ProposalsRoom({ colors }: { colors: Colors }) {
 export function ProposalCard({ p, colors, children }: { p: ProposalRow; colors: Colors; children?: React.ReactNode }) {
   return (
     <div className={cardClass(colors, 'space-y-3')}>
-      <div className={cn('break-words text-base font-semibold', colors.textMain)}>{p.fromEntity} ↔ {p.toEntity}</div>
+      <div className={cn('break-words text-base font-semibold', colors.textMain)}>{p.fromEntity} ↔︎ {p.toEntity}</div>
       <div className="flex flex-wrap gap-1.5"><Chip colors={colors}>{Math.round(p.confidence * 100)}% sure</Chip><Chip colors={colors}>{p.reason.split(':')[0]}</Chip></div>
       <div>
         <Label colors={colors}>About {p.fromEntity}</Label>

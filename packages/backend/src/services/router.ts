@@ -500,7 +500,7 @@ export async function* inferenceWithTools(
   provider: string,
   config: ProviderConfig,
   tools: ToolSchema[],
-  executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean }>,
+  executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean; images?: Array<{ mimeType: string; data: string }> }>,
   thinking = false,
   maxIterations = DEFAULT_TOOL_ITERATIONS,
   sessionId?: string,
@@ -515,6 +515,8 @@ export async function* inferenceWithTools(
   const conversation = [...messages];
   const allToolResults: ToolResult[] = [];
   let totalUsage: ProviderUsage | undefined;
+  // The message carrying a tool's pictures, until the model has taken it once.
+  let unseenPictures: RouterMessage | null = null;
   for (let i = 0; i < maxIterations; i++) {
     let resp: Response;
 
@@ -554,8 +556,16 @@ export async function* inferenceWithTools(
 
     if (!resp.ok) {
       const errText = await resp.text();
+      // A model that takes no images refuses the whole request: carry on
+      // without the picture instead of losing the turn over a glance.
+      if (unseenPictures && resp.status >= 400 && resp.status < 500 && resp.status !== 401 && resp.status !== 429) {
+        unseenPictures.content = 'The picture from that tool could not be shown to you: this model does not take images. Do not describe it.';
+        unseenPictures = null;
+        continue;
+      }
       throw new Error(`Inference error (${provider}/${model}) ${resp.status}: ${errText.slice(0, 200)}`);
     }
+    unseenPictures = null;
 
     const data = await resp.json() as any;
     totalUsage = addUsage(totalUsage, openRouterUsage(data, provider));
@@ -595,10 +605,15 @@ export async function* inferenceWithTools(
       const toolResultContent: any[] = [];
       for (const tu of toolUses) {
         yield { type: 'tool_start', id: tu.id, name: tu.name, input: tu.input };
-        const { result, ok } = await executeTool(tu.name, tu.input);
+        const { result, ok, images } = await executeTool(tu.name, tu.input);
         allToolResults.push({ id: tu.id, name: tu.name, input: tu.input, result, ok });
         yield { type: 'tool_result', id: tu.id, name: tu.name, output: result, isError: !ok };
-        toolResultContent.push({ type: 'tool_result', tool_use_id: tu.id, content: result });
+        toolResultContent.push({
+          type: 'tool_result', tool_use_id: tu.id,
+          content: images?.length
+            ? [{ type: 'text', text: result }, ...images.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mimeType, data: p.data } }))]
+            : result,
+        });
       }
       conversation.push({ role: 'user', content: toolResultContent } as any);
 
@@ -627,14 +642,27 @@ export async function* inferenceWithTools(
 
       conversation.push(message);
 
+      const pictures: Array<{ mimeType: string; data: string }> = [];
       for (const tc of message.tool_calls) {
         const fn = tc.function;
         const args = JSON.parse(fn.arguments || '{}');
         yield { type: 'tool_start', id: tc.id, name: fn.name, input: args };
-        const { result, ok } = await executeTool(fn.name, args);
+        const { result, ok, images } = await executeTool(fn.name, args);
+        pictures.push(...(images ?? []));
         allToolResults.push({ id: tc.id, name: fn.name, input: args, result, ok });
         yield { type: 'tool_result', id: tc.id, name: fn.name, output: result, isError: !ok };
         conversation.push({ role: 'tool', content: result, tool_call_id: tc.id } as any);
+      }
+      // Tool messages are text-only here, so pictures follow as one user message.
+      if (pictures.length > 0) {
+        unseenPictures = {
+          role: 'user',
+          content: [
+            { type: 'text', text: '[The picture your tool call just returned. This is tool output, not a message from anyone.]' },
+            ...pictures.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${p.data}` } })),
+          ],
+        };
+        conversation.push(unseenPictures);
       }
     }
   }

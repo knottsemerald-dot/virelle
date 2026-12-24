@@ -177,10 +177,13 @@ export function createBeltMcpRouter(overrides: Partial<BeltDependencies> = {}): 
         // refused belt tools by executeRouterTool (turn-audience.ts).
         const audience = boundContext?.audience ?? (laneKey ? laneTurn?.audience : deps.activeAudience?.()) ?? undefined;
         const context: BeltContext = { ...(boundContext ?? {}), threadId, ...(audience ? { audience } : {}) };
-        const { result, ok } = await runWithBeltContext(context, () =>
+        const { result, ok, images } = await runWithBeltContext(context, () =>
           deps.executeTool(name, args));
         return {
-          content: [{ type: 'text', text: result }],
+          content: [
+            { type: 'text', text: result },
+            ...(images ?? []).map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType })),
+          ],
           ...(ok ? {} : { isError: true }),
         };
       } catch (error) {

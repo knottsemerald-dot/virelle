@@ -28,7 +28,7 @@ import { join } from 'path';
 import { PROJECT_ROOT } from '../../config.js';
 import { getConfig } from '../db/config.js';
 import { atomicWrite } from './atomic-write.js';
-import { laneMcpArgs, provisionSessionDir, withMindKey } from './provision.js';
+import { laneMcpArgs, provisionSessionDir, withMindKey, VOICE_FILENAME } from './provision.js';
 import { getMcpBeltToken, MCP_BELT_TOKEN_ENV } from '../mcp-belt-auth.js';
 import type { TurnAudience } from '../turn-audience.js';
 import { BUSY_FRESH_MS } from './constants.js';
@@ -360,6 +360,8 @@ export function buildLaunchArgs(input: {
    *  after it is swallowed as another config path. It therefore rides AFTER
    *  the prompt, where this lane has always put it, and nothing follows it. */
   trailingArgs?: readonly string[];
+  /** The voice file, appended to the CLI's own system prompt. */
+  systemPromptFile?: string | null;
 }): string[] {
   const args = input.resuming
     ? ['--resume', input.sessionId]
@@ -375,6 +377,7 @@ export function buildLaunchArgs(input: {
   // runs as root (the normal VPS deployment shape).  The lane already has a
   // PreToolUse owner/guest gate, and Claude's interactive `auto` mode keeps the
   // process non-blocking without asking for the root-forbidden bypass.
+  if (input.systemPromptFile) args.push('--append-system-prompt-file', input.systemPromptFile);
   args.push(
     '--permission-mode', 'auto',
     input.resuming ? input.resumePrompt : input.freshPrompt,
@@ -1271,9 +1274,8 @@ export class HeartbeatSession {
     }
 
     const modelChanged = this.model !== '' && this.model !== model;
-    // This lane carries no effort setting yet, so callers leave the default and
-    // this never fires; it is here so an effort change, once one exists, recycles
-    // into the same room the way a model change does.
+    // Her thinking dial (agent.thinking_effort) reaches this lane through
+    // runtime.ts; a change recycles into the same room the way a model change does.
     const effortChanged = this.effort !== effort;
     this.model = model;
     this.effort = effort;
@@ -1807,6 +1809,7 @@ export class HeartbeatSession {
       resumePrompt: resumePromptWithHeld(RESUME_PROMPT, heldNote),
       autocompactTokens: autocompactFor(this.model, autocompactRaw),
       trailingArgs: laneMcpArgs(this.dir),
+      systemPromptFile: existsSync(join(this.dir, VOICE_FILENAME)) ? join(this.dir, VOICE_FILENAME) : null,
     });
     // TODO(H1b): normalize [1m] bracket before spawn (shell glob)
     const child = spawn('claude', args, {

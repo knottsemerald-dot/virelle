@@ -119,6 +119,24 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
+const MOOD_INK = '#231b36';
+
+/** A mood drawn as a little solid tag: the mood's own color filled in flat,
+ *  lettered in whichever of ink or white reads on it, with an ink edge and a
+ *  hard shadow. The old soft chip (mood color on a 16% wash of itself) was
+ *  tuned for dark surfaces and all but vanished on a light desk. */
+export function moodTag(hex: string): { background: string; color: string; border: string; boxShadow: string } {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return {
+    background: hex,
+    color: lum > 0.2 ? MOOD_INK : '#ffffff',
+    border: `1.5px solid ${MOOD_INK}`,
+    boxShadow: `1.5px 1.5px 0 ${MOOD_INK}`,
+  };
+}
+
 export type ClearChoice = 'never' | '1h' | '9pm' | 'morning';
 
 export const CLEAR_CHOICES: readonly { id: ClearChoice; label: string }[] = [

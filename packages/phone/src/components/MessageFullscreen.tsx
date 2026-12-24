@@ -72,3 +72,39 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, ms = 48
 export function longPressAllowed(target: Element | null): boolean {
   return !target?.closest?.('img, video, audio, a, button, input, textarea, select, [data-no-fullscreen]');
 }
+
+/** Double-tap: two quick taps close together put a message into "select text" mode. */
+export function isDoubleTap(prev: { t: number; x: number; y: number } | null, now: { t: number; x: number; y: number }): boolean {
+  return !!prev && now.t - prev.t < 350 && Math.hypot(now.x - prev.x, now.y - prev.y) < 30;
+}
+
+/** Where the word around `offset` starts and ends in `text`, so the double-tapped word can be highlighted. */
+export function wordBounds(text: string, offset: number): [number, number] {
+  const isWord = (ch: string | undefined) => !!ch && /[\p{L}\p{N}'’_-]/u.test(ch);
+  let a = Math.max(0, Math.min(offset, text.length));
+  if (!isWord(text[a]) && isWord(text[a - 1])) a -= 1;
+  if (!isWord(text[a])) return [a, a];
+  let b = a;
+  while (a > 0 && isWord(text[a - 1])) a -= 1;
+  while (b < text.length && isWord(text[b])) b += 1;
+  return [a, b];
+}
+
+/** Highlight the word under a point, if the browser can tell us what is there. Quietly does nothing otherwise. */
+export function selectWordAt(x: number, y: number, within: HTMLElement): boolean {
+  try {
+    const doc = document as any;
+    let node: Node | null = null; let offset = 0;
+    if (doc.caretRangeFromPoint) { const r = doc.caretRangeFromPoint(x, y); node = r?.startContainer ?? null; offset = r?.startOffset ?? 0; }
+    else if (doc.caretPositionFromPoint) { const c = doc.caretPositionFromPoint(x, y); node = c?.offsetNode ?? null; offset = c?.offset ?? 0; }
+    if (!node || node.nodeType !== 3 || !within.contains(node)) return false;
+    const [a, b] = wordBounds((node as Text).data, offset);
+    if (a === b) return false;
+    const range = document.createRange();
+    range.setStart(node, a); range.setEnd(node, b);
+    const sel = window.getSelection();
+    if (!sel) return false;
+    sel.removeAllRanges(); sel.addRange(range);
+    return true;
+  } catch { return false; }
+}

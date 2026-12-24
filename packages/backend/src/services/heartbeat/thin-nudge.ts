@@ -10,7 +10,7 @@
  * voice, nothing lost.
  */
 
-import { getConfigNumber } from '../db/config.js';
+import { getConfig, getConfigNumber } from '../db/config.js';
 import { getCarriedBlocks, SHARED_SCOPE } from '../memory-blocks.js';
 import { SHARED_LANE_KEY } from './lane-dir.js';
 
@@ -20,6 +20,17 @@ export const THIN_THRESHOLD_KEY = 'memory.thin.threshold_chars';
 /** The operator's number. Change it with the config key, not here. */
 export const DEFAULT_THIN_THRESHOLD_CHARS = 8_000;
 
+/**
+ * Config key for blocks the owner has said to leave alone: a comma-separated
+ * list of scope/label. A block named here is never counted, whatever its size.
+ */
+export const THIN_EXEMPT_KEY = 'memory.thin.exempt';
+
+/** The exempt list as a set of 'scope/label'. */
+export function parseExempt(raw: string | null): Set<string> {
+  return new Set((raw ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+}
+
 type BlockSize = { scope: string; label: string; content: string };
 
 /** A companion's own lane hears shared blocks and its own; the shared room is both of them. */
@@ -28,9 +39,14 @@ function laneSees(scope: string, laneKey: string): boolean {
 }
 
 /** The upkeep note for these blocks, or '' when none of this lane's are over budget. */
-export function thinNudge(blocks: BlockSize[], thresholdChars: number, laneKey: string = SHARED_LANE_KEY): string {
+export function thinNudge(
+  blocks: BlockSize[],
+  thresholdChars: number,
+  laneKey: string = SHARED_LANE_KEY,
+  exempt: Set<string> = new Set(),
+): string {
   const overBudget = blocks
-    .filter((b) => laneSees(b.scope, laneKey) && b.content.length > thresholdChars)
+    .filter((b) => laneSees(b.scope, laneKey) && b.content.length > thresholdChars && !exempt.has(`${b.scope}/${b.label}`))
     .sort((a, b) => b.content.length - a.content.length);
   if (overBudget.length === 0) return '';
   const list = overBudget
@@ -49,7 +65,7 @@ export function buildThinNudge(laneKey: string = SHARED_LANE_KEY): string {
     const configured = getConfigNumber(THIN_THRESHOLD_KEY, DEFAULT_THIN_THRESHOLD_CHARS);
     const threshold = configured > 0 ? configured : DEFAULT_THIN_THRESHOLD_CHARS;
     // Carried blocks only: a shelved block is not a per-session tax.
-    return thinNudge(getCarriedBlocks(), threshold, laneKey);
+    return thinNudge(getCarriedBlocks(), threshold, laneKey, parseExempt(getConfig(THIN_EXEMPT_KEY)));
   } catch {
     return ''; // blocks table unavailable — skip the nudge
   }

@@ -958,7 +958,7 @@ function LiveNight({ initial, companions, colors, subsNoteAtStart, onEnded }: { 
           aria-label="Drag the clock"
         />
         <p className="mt-1 text-center text-[12px] opacity-70">
-          {view.clock.started ? 'Running with the TV. Tap ❚❚ when you pause.' : 'Tap ▶ when you press play on the TV.'}
+          {view.clock.started ? 'Running with the TV. Tap ❚❚ when you pause.' : 'Tap ▶︎ when you press play on the TV.'}
         </p>
 
         {setting ? (

@@ -74,6 +74,13 @@ export function buildVirellePostEngravingPrompt(lead?: { headline?: unknown; ima
   const scene = clean(lead?.imageScene || lead?.body, 1200);
   return `Horizontal antique newspaper wood engraving. Illustrate this lead story: ${headline}. Scene notes: ${scene}. One dark plum-brown ink on warm parchment, fine crosshatching and stipple, magical Art Nouveau editorial illustration, sophisticated readable silhouettes, no typography, no caption, no logo, no border, no full color, no photorealism.`;
 }
+
+// The Post's picture is always its own sepia engraving. An empty styleId means
+// "no style": without it the painter lays the default chat style over the top
+// and the front page comes out in full color.
+export function buildVirellePostEngravingRequest(lead?: { headline?: unknown; imageScene?: unknown; body?: unknown }): { backend: 'codex'; size: 'landscape'; styleId: ''; prompt: string } {
+  return { backend: 'codex', size: 'landscape', styleId: '', prompt: buildVirellePostEngravingPrompt(lead) };
+}
 const story=(v:any):PostStory=>{const out:PostStory={label:clean(v?.label,50)||undefined,headline:clean(v?.headline,180),summary:clean(v?.summary,1200)||undefined,primary:clean(v?.primary,600)||undefined,secondary:clean(v?.secondary,600)||undefined};const url=clean(v?.sourceUrl,500);if(/^https:\/\//i.test(url)){out.sourceUrl=url;out.sourceName=clean(v?.sourceName,80)||'Source';}return out;};
 export function normalizeVirellePostEdition(v:any, now=new Date()):VirellePostEdition {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v?.editionDate??''))) throw new Error('editionDate must be YYYY-MM-DD');

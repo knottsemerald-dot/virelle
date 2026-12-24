@@ -107,3 +107,33 @@ packages/phone/android/app/libs/spotify-app-remote-release-0.8.0.aar,
 from https://github.com/spotify/android-sdk, used unmodified by the
 phone app's SpotifyRemotePlugin to wake Spotify on the phone.
 Copyright (c) 2015 Spotify AB. Licensed under Apache License 2.0.
+
+================================================================
+@cesarvenzac/stickers
+================================================================
+
+packages/phone/src/vendor/stickers, from
+https://github.com/cesarvenzac/stickers (version 1.1.2), which draws
+stuck stickers: the cut border, the finishes and the peel. Modified:
+a tilt light was added (see README-VENDOR.md in that folder).
+Copyright (c) 2026 César Venzac. Licensed under the MIT License.
+
+================================================================
+PlopUI (ink bursts)
+================================================================
+
+packages/phone/src/vendor/inkburst/burst.ts, ported from the InkBurst
+drawings of https://github.com/Snorlark/plop-ui: the little marks that fly
+out of a pressed button. Modified: SVG built in code, Virelle colours,
+one shared layer (see the header of that file).
+Copyright (c) 2026 Lark Sigmuond Babao. Licensed under the MIT License.
+
+================================================================
+Observatory and tarot
+================================================================
+
+packages/shared/src/observatory.ts uses astronomy-engine by Don Cross
+(MIT License). The coastline in packages/phone/src/observatory/coast.ts
+is simplified from Natural Earth (public domain). The cards in
+packages/phone/public/tarot/classic are the Rider-Waite-Smith deck
+(1909, public domain), from scans on Wikimedia Commons.

@@ -4,7 +4,7 @@
  * party's sheets and the chosen quest.
  *
  * The narrator is a separate engine from the companions (the owner's choice,
- * Dec 2026): GPT-5.6 Sol through the Codex sign-in. It runs the WORLD only:
+ * Dec 2026): GPT-6.3 Astra through the Codex sign-in. It runs the WORLD only:
  * places, people, trouble. It never speaks for the owner or the companions.
  */
 import { randomUUID } from 'node:crypto';
@@ -12,7 +12,7 @@ import type Database from 'better-sqlite3';
 import { buildVirellePostHouseDigest } from './virelle-post.js';
 import { notebookBrief } from './adventure-gm.js';
 
-export const NARRATOR_ENGINE = { provider: 'codex', model: 'gpt-5.6-sol' } as const;
+export const NARRATOR_ENGINE = { provider: 'codex', model: 'gpt-6.3-astra' } as const;
 
 export class AdventureError extends Error { constructor(message: string, public status = 400) { super(message); } }
 

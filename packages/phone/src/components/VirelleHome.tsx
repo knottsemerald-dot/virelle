@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, BookHeart, ChevronRight, Compass, Gift, Mail, Newspaper, Pencil, Send, Sparkles } from 'lucide-react';
 import { apiFetch, useBytelight } from '../bytelight';
 import { ageLabel } from '../lib/lock-clock';
-import { liveOwner, moodColor, ownerLine, PRESENCES, withAlpha, type OwnerStatus } from '../lib/statuses';
+import { liveOwner, moodColor, moodTag, ownerLine, PRESENCES, withAlpha, type OwnerStatus } from '../lib/statuses';
 import { NOTE_ROLES, noteRoleToken } from '../lib/note-colors';
 import { waitingLetter } from '../lib/home-widgets';
 import { useStatuses } from './useStatuses';
@@ -16,6 +16,7 @@ import { NextQuestWidget, useLatestReply, useLifeState, type WidgetCompanion } f
 import { haptic } from '../lib/utils';
 import { desktopVars, type DesktopLook } from '../lib/desktop-look';
 import './VirelleHome.css';
+import './postcards.css';
 
 // A line from one of your companions under the greeting, a different one each day.
 // Written once, filled with their names, so the page never needs a model just to say hello.
@@ -91,7 +92,7 @@ function StatusCard({ companions, onOpenMessages, bare = false, ownerAvatar }: {
             <span className="vh-status-copy">
               <span className="vh-status-name">
                 {c.name}
-                {s?.mood && tint && <span className="vh-mood" style={{ background: withAlpha(tint, 0.16), color: tint }}>{s.mood}</span>}
+                {s?.mood && tint && <span className="vh-mood" style={moodTag(tint)}>{s.mood}</span>}
               </span>
               <span className="vh-status-line">{typing ? 'typing…' : s?.line || 'nothing set right now'}</span>
             </span>
@@ -157,6 +158,8 @@ export function VirelleHome({ companions, onOpenAppId, onOpenPost, desktop, owne
   const realm = useJson<Realm>('/api/questing/adventure', (j) => (j.realm ? { name: j.realm.name, blurb: j.realm.blurb } : null));
   const post = useJson<Headline>('/api/virelle-post/current', (j) => (j.edition ? { headline: j.edition.lead?.headline, deck: j.edition.lead?.deck, editionDate: j.edition.editionDate } : null));
   const letters = useJson<any[]>('/api/letters', (j) => (Array.isArray(j) ? j : Array.isArray(j?.letters) ? j.letters : []), 60_000);
+  // Postcards: the mail slot is only on the page while a card is waiting.
+  const mailWaiting = useJson<number>('/api/postcards', (j) => (Array.isArray(j?.cards) ? Number(j.unseen) || 0 : 0), 60_000) ?? 0;
   const { last } = useLatestReply();
   const { state: life } = useLifeState();
   const now = new Date();
@@ -225,6 +228,18 @@ export function VirelleHome({ companions, onOpenAppId, onOpenPost, desktop, owne
             {(realm?.blurb || scene?.line) && <span className="dk-detail">{realm?.blurb || scene?.line}</span>}
           </div>
         </Win>
+
+        {mailWaiting > 0 && (
+          <Win title="mail slot" slot={4}>
+            <button type="button" className="dk-pad dk-slot" onClick={go('postcards')}>
+              <span className="dk-slot-brass" aria-hidden />
+              <span className="dk-stack">
+                <span className="dk-title">{mailWaiting === 1 ? 'One came for you' : `${mailWaiting} came for you`}</span>
+                <span className="dk-detail">A postcard. Tap to open the rack.</span>
+              </span>
+            </button>
+          </Win>
+        )}
 
         <Win title="virelle_post.doc" slot={6}>
           <button type="button" className="dk-pad dk-post" onClick={openPost}>

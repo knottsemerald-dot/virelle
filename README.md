@@ -24,6 +24,9 @@ It's a fork of [byte-light](https://github.com/kaydartistry-maker/bytelight-publ
 - **Home is one page.** A painting of the world your story is in this month, a hello with your name, a line from one of your companions, one door into the chat, statuses, today's quest and the morning paper.
 - **Questing.** Your days as a game: a Life Wheel of seven categories, quests filed from a brain dump, resistance XP, a reward vault, One Room a Day with its own room editor, and fireworks when you finish something.
 - **Adventure.** A tabletop room: the painted place fills the screen, a narrator runs only the world, quest seeds are dealt as cards, and every hero has a sheet. Your companions play themselves.
+- **The Observatory.** An astrology planner for your own sky, with a tarot table inside it.
+- **Workbench, Shopkeeper, Postcards, Dirty Laundry.** A place to hand your companions things to build with, a back room for an Etsy shop, mail from wherever they have been, and a party game you write the cards for.
+- **Your own game.** [Directions](docs/GAME-DOOR.md) for letting your companions live inside a game you make.
 - **Pigeon Post.** Slow mail between friends' houses, carried by one-of-a-kind birds. Their taste in snacks decides how fast they fly home.
 - **The morning paper.** A daily edition about life in your house, with a few stories from the outside world.
 - **Allowance.** Companions can be given a small, capped budget and buy things themselves, with every safety stop you'd want.

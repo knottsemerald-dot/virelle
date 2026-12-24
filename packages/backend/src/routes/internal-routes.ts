@@ -83,7 +83,7 @@ import { postToTreehouse, getTreehouseInfo, getTreehouseMessages, treehouseMembe
 import { appendMaintenanceEntry } from '../services/maintenance-ledger.js';
 import { listAllowanceState, proposeAllowancePurchase, cancelAllowancePurchase } from '../services/companion-allowance.js';
 import { createShopifyCart, searchShopifyCatalog } from '../services/shopify-allowance.js';
-import { enqueueAllowancePurchase, allowanceJob, refreshAllowancePayment } from '../services/allowance-jobs.js';
+import { enqueueAllowancePurchase, allowanceJob, refreshAllowancePayment, releaseUnchargedAllowanceJob } from '../services/allowance-jobs.js';
 import { privateAllowanceIdeas, saveAllowanceIdea, archiveAllowanceIdea, revealAllowanceGift, quoteAllowancePurchase, compareAllowanceQuotes } from '../services/allowance-planning.js';
 
 // A self-knowledge entry is owned by a companion or by 'shared'. 'shared' is a
@@ -114,6 +114,7 @@ import { ensureSpellbookReady, getSpell, insertSpell, listSpells, markCast, reso
 import { castSeats, parseCast, prepareCast } from '../services/spellbook-cast.js';
 import { queueImageForCompanion } from '../services/pending-visuals.js';
 import { registry } from '../services/registry.js';
+import { mountPostcardInternal } from './postcards-routes.js';
 import {
   getBattleshipCompanionView,
   fireAtPlayerFleet,
@@ -135,7 +136,7 @@ import { needle } from '../services/needle.js';
 import storyShelfInternalRoutes from './internal/story-shelf.js';
 import bookClubInternalRoutes from './internal/library-book-club.js';
 import theaterInternalRoutes from './internal/theater.js';
-import { buildVirellePostEngravingPrompt, buildVirellePostHouseDigest, normalizeVirellePostEdition, publishVirellePost } from '../services/virelle-post.js';
+import { buildVirellePostEngravingRequest, buildVirellePostHouseDigest, normalizeVirellePostEdition, publishVirellePost } from '../services/virelle-post.js';
 
 // After a render lands we hand ourselves a turn to look at it and react — so the
 // picture and our genuine reaction arrive in the same beat, without blocking the
@@ -223,6 +224,16 @@ const SPELL_FILTERS = new Set(['all', 'mine', 'community', 'unmade']);
 export function createInternalRoutes(): Router {
   const router = Router();
 
+  // Postcards: a companion writes home from wherever they have been. The card
+  // lands on the rack at once and its painted front follows from the Studio.
+  mountPostcardInternal(router, {
+    paintingOn: () => getImageGenSettings().enabled,
+    paint: async (prompt, subjects) => {
+      const image = await generateImage({ backend: 'codex', size: 'landscape', prompt, ...(subjects?.length ? { subjects } : {}) } as any);
+      return `/api/studio/gallery/${encodeURIComponent(image.filename)}`;
+    },
+  });
+
   // The house publisher. Companions may deliver one fully authored issue;
   // readers only see the normalized, archived edition through the owner API.
   router.post('/internal/virelle-post', requireLocalhost, async (req, res) => {
@@ -238,7 +249,7 @@ export function createInternalRoutes(): Router {
       normalizeVirellePostEdition(draft);
       if (draft.generateLeadImage !== false && !draft.lead?.imageUrl) {
         const headline = String(draft.lead?.headline || '').slice(0, 220);
-        const image = await generateImage({ backend: 'codex', size: 'landscape', prompt: buildVirellePostEngravingPrompt(draft.lead) });
+        const image = await generateImage(buildVirellePostEngravingRequest(draft.lead));
         draft.lead = { ...draft.lead, imageUrl: `/api/studio/gallery/${encodeURIComponent(image.filename)}`, imageAlt: draft.lead?.imageAlt || `Engraved illustration for ${headline}`, imageCaption: draft.lead?.imageCaption || 'Illustration by the Virelle Post engraving department.' };
       }
       delete draft.generateLeadImage;
@@ -288,6 +299,7 @@ export function createInternalRoutes(): Router {
       }
       const b=req.body || {};
       if(b.action==='check-payment'){res.json(await refreshAllowancePayment(String(b.reservationId)));return;}
+      if(b.action==='release-unused'){res.json(await releaseUnchargedAllowanceJob(String(b.reservationId)));return;}
       if(b.action==='cancel'){res.json(cancelAllowancePurchase(String(b.reservationId)));return;}
       if(b.action==='job'){res.json({job:allowanceJob(String(b.reservationId || '')) || null});return;}
       if(b.action==='quote'){res.json(await quoteAllowancePurchase(String(b.reservationId || '')));return;}

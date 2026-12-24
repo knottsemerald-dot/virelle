@@ -266,12 +266,12 @@ test('app stickers and the taskbar: one color or rainbow, shape, names, clock', 
   assert.equal(iconShape(undefined), 'square');
   assert.equal(taskbarNames(undefined), true);
   assert.equal(taskbarClock(undefined), true);
-  assert.deepEqual(desktopExtraAttrs(undefined), { dkIcons: null, dkIconshape: null, dkTasknames: null, dkClock: null, dkStars: null, dkPress: null, dkFireworks: null }, 'an untouched look sets nothing');
+  assert.deepEqual(desktopExtraAttrs(undefined), { dkIcons: null, dkIconshape: null, dkTasknames: null, dkClock: null, dkStars: null, dkPress: null, dkFireworks: null, dkGhost: null }, 'an untouched look sets nothing');
   assert.equal(iconOneColor(undefined), null);
   assert.equal(iconOneColor({ icons: { colors: 'one' } }), dealDesktop(undefined).button, 'one color with none picked wears the button color');
   assert.equal(iconOneColor({ icons: { colors: 'one', one: '#123456' } }), '#123456');
   assert.equal(iconOneColor({ icons: { colors: 'one', one: 'red' } }), dealDesktop(undefined).button, 'only a real hex is used');
-  assert.deepEqual(desktopExtraAttrs({ icons: { colors: 'one', shape: 'round', names: false, clock: false } }), { dkIcons: 'one', dkIconshape: 'round', dkTasknames: 'off', dkClock: 'off', dkStars: null, dkPress: null, dkFireworks: null });
+  assert.deepEqual(desktopExtraAttrs({ icons: { colors: 'one', shape: 'round', names: false, clock: false } }), { dkIcons: 'one', dkIconshape: 'round', dkTasknames: 'off', dkClock: 'off', dkStars: null, dkPress: null, dkFireworks: null, dkGhost: null });
   assert.equal(desktopVars(undefined)['--dk-icon-one'], '', 'empty so the stylesheet falls back to the deal');
   assert.equal(desktopVars({ icons: { colors: 'one', one: '#123456' } })['--dk-icon-one'], '#123456');
 });

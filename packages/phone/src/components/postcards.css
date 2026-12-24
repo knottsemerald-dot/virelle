@@ -1,0 +1,63 @@
+/* Postcards: a wire spinner rack. Prefix dk-pc. */
+.dk-pc-win{overflow:hidden}
+.dk-pc-rack{position:relative;padding:20px 12px 10px;min-height:190px;background:linear-gradient(180deg,#cfe6f7,#e7defb);color:#3b2a55}
+.dk-pc-pole{position:absolute;left:50%;top:0;bottom:0;margin-left:-4px;width:8px;background:#8e8aa6;border-left:2px solid #3b2a55;border-right:2px solid #3b2a55}
+.dk-pc-note{position:relative;margin:26px auto 30px;width:84%;background:#fffaf3;border:var(--dk-line,3px) solid #3b2a55;box-shadow:calc(3px * var(--dk-sx,1)) 3px 0 #3b2a55;padding:10px 12px;font-size:13px;font-weight:800;line-height:1.35;text-align:center;transform:rotate(-1.2deg)}
+.dk-pc-grid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:26px 18px;padding:0 4px 18px}
+/* a card in its wire pocket: the whole card is the button */
+.dk-pc-card{position:relative;display:block;aspect-ratio:3/2;padding:5px;background:#fffaf3;border:var(--dk-line,3px) solid #3b2a55;box-shadow:calc(3px * var(--dk-sx,1)) 3px 0 #3b2a55;transform:rotate(var(--pc-tilt,0deg));transition:transform .15s;color:inherit;text-align:left}
+.dk-pc-card:after{content:'';position:absolute;left:-9px;right:-9px;bottom:-10px;height:30px;border:3px solid #8e8aa6;border-top:0;border-radius:0 0 9px 9px;pointer-events:none}
+.dk-pc-card:active,.dk-pc-card[aria-expanded="true"]{transform:rotate(0deg) translateY(-7px)}
+.dk-pc-card[data-new]:before{content:'NEW';position:absolute;right:-10px;top:-11px;z-index:2;font-family:var(--font-heading,inherit);font-size:11px;line-height:1;background:#ef7fb3;color:#fffaf3;border:2px solid #3b2a55;padding:3px 6px 8px;transform:rotate(12deg);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%)}
+/* the front: a painting, or a plain sky when there is none */
+.dk-pc-front{position:relative;width:100%;height:100%;border:2px solid #3b2a55;overflow:hidden;background:#e9f1ff}
+.dk-pc-front[data-big]{aspect-ratio:3/2;height:auto}
+.dk-pc-front[data-sky="0"]{background:linear-gradient(180deg,#27305e 0 46%,#e9f1ff 46% 100%)}
+.dk-pc-front[data-sky="1"]{background:linear-gradient(180deg,#ff9a6b,#ef7fb3 55%,#5b3a7a)}
+.dk-pc-front[data-sky="2"]{background:radial-gradient(circle at 50% 112%,#ffe9a3,#bfe3c6 45%,#6aa58c)}
+.dk-pc-front[data-sky="3"]{background:linear-gradient(180deg,#a9b8f5 0 52%,#f7b6d2 52% 60%,#cdb8f2 60% 100%)}
+.dk-pc-front[data-sky="4"]{background:radial-gradient(circle at 78% 24%,#ffe9a3 0 11%,transparent 12%),linear-gradient(180deg,#5b3a7a,#ef7fb3 70%,#ffc9a8)}
+.dk-pc-front[data-sky="5"]{background:repeating-linear-gradient(180deg,#bfe3c6 0 14px,#cfe6f7 14px 28px)}
+.dk-pc-front[data-blank]{background:#fffaf3}
+.dk-pc-pic{position:absolute;inset:0;width:100%;height:100%;display:block;padding:0;border:0;background:none}
+.dk-pc-pic img,img.dk-pc-pic{width:100%;height:100%;object-fit:cover;display:block}
+.dk-pc-place{position:absolute;left:6px;right:6px;bottom:5px;font-family:var(--font-heading,inherit);font-size:calc(10.5px * var(--dk-hs,1));line-height:1.05;letter-spacing:.04em;text-transform:uppercase;color:#fffaf3;pointer-events:none;
+  text-shadow:1px 1px 0 #3b2a55,-1px 1px 0 #3b2a55,1px -1px 0 #3b2a55,-1px -1px 0 #3b2a55}
+.dk-pc-front[data-big] .dk-pc-place{left:10px;right:10px;bottom:9px;font-size:calc(21px * var(--dk-hs,1));text-transform:none;letter-spacing:0;transform:rotate(-3deg);transform-origin:left bottom;
+  text-shadow:2px 2px 0 #3b2a55,-1px -1px 0 #3b2a55,1px -1px 0 #3b2a55,-1px 1px 0 #3b2a55}
+.dk-pc-front[data-blank] .dk-pc-place{color:#3b2a55;text-shadow:none}
+.dk-pc-wet{position:absolute;left:6px;top:6px;font-family:var(--font-heading,inherit);font-size:10px;line-height:1;background:#ffe9a3;color:#3b2a55;border:2px solid #3b2a55;padding:3px 5px;transform:rotate(-4deg)}
+.dk-pc-nose{position:absolute;left:50%;top:42%;width:26%;aspect-ratio:5/4;margin:-10% 0 0 -13%;border-radius:50%;background:rgba(59,42,85,.22);transform:rotate(-12deg)}
+.dk-pc-nose:after{content:'';position:absolute;left:112%;top:64%;width:30%;aspect-ratio:1;border-radius:50%;background:rgba(59,42,85,.12)}
+/* a card in the hand */
+.dk-pc-table{padding:18px 16px 26px;background:repeating-linear-gradient(45deg,#f4ecdf 0 10px,#efe5d5 10px 20px);color:#3b2a55}
+.dk-pc-held{position:relative;background:#fffaf3;border:var(--dk-line,3px) solid #3b2a55;box-shadow:calc(5px * var(--dk-sx,1)) 5px 0 #3b2a55;padding:8px;transform:rotate(-1.3deg);animation:dk-pc-turn .22s ease-out}
+.dk-pc-held[data-turned]{transform:rotate(1deg);animation-name:dk-pc-turn-back}
+@keyframes dk-pc-turn{from{transform:rotate(-1.3deg) scaleX(.2)}to{transform:rotate(-1.3deg) scaleX(1)}}
+@keyframes dk-pc-turn-back{from{transform:rotate(1deg) scaleX(.2)}to{transform:rotate(1deg) scaleX(1)}}
+/* the turn tab: a round paper tab on the corner, a real button */
+.dk-pc-turn{position:absolute;right:-14px;bottom:-16px;width:48px;height:48px;border-radius:50%;background:#ffe9a3;color:#3b2a55;border:3px solid #3b2a55;box-shadow:2px 2px 0 #3b2a55;font-family:var(--font-heading,inherit);font-size:11px;transform:rotate(8deg)}
+.dk-pc-turn:active{transform:rotate(8deg) translateY(2px);box-shadow:0 0 0 #3b2a55}
+.dk-pc-turn[aria-pressed="true"]{background:#f7b6d2}
+.dk-pc-x{font:inherit;color:inherit;background:none;border:0;padding:0 2px;min-width:28px;min-height:24px}
+/* the back */
+.dk-pc-back{position:relative;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;min-height:196px}
+.dk-pc-msg{position:relative;margin:0;padding:4px 8px 4px 2px;border-right:2px solid #3b2a55;font-family:'Caveat','Bradley Hand','Segoe Print','Comic Sans MS',cursive;font-size:19px;font-weight:700;line-height:1.14;white-space:pre-line;overflow-wrap:anywhere}
+.dk-pc-msg b{display:block;text-align:right;margin-top:6px;font-size:23px;font-weight:700}
+.dk-pc-back[data-rough] .dk-pc-msg{text-transform:uppercase;font-size:16px}
+.dk-pc-addr{position:relative;padding-top:74px;font-family:'Caveat','Bradley Hand','Segoe Print','Comic Sans MS',cursive;font-size:17px;font-weight:700;line-height:1.05}
+.dk-pc-addr u{display:block;text-decoration:none;border-bottom:2px solid #3b2a55;padding:5px 0 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dk-pc-stamp{position:absolute;right:0;top:0;width:48px;height:58px;display:grid;place-items:center;border:3px dotted #3b2a55;background:#cdb8f2;font-family:var(--font-heading,inherit);font-style:normal;font-size:22px;transform:rotate(3deg)}
+.dk-pc-stamp[data-stamp="duck"]{background:#bfe3c6;transform:rotate(-5deg)}
+.dk-pc-stamp[data-stamp="peach"]{background:#ffc9a8}
+.dk-pc-stamp[data-stamp="house"]{background:#ffe9a3}
+.dk-pc-mark{position:absolute;right:34px;top:12px;width:66px;height:66px;display:grid;place-items:center;text-align:center;border:2px solid #5b3a7a;border-radius:50%;color:#5b3a7a;font-family:var(--font-heading,inherit);font-style:normal;font-size:8.5px;line-height:1.15;transform:rotate(-14deg);opacity:.85;overflow:hidden;padding:0 3px}
+.dk-pc-ring{position:absolute;left:36%;top:50%;width:54px;height:54px;border:5px solid rgba(140,90,40,.28);border-radius:50%;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.dk-pc-held{animation:none}.dk-pc-card{transition:none}}
+/* Home: the mail slot. Only on the page while a card is waiting. */
+.dk-slot{display:flex;align-items:center;gap:12px;width:100%;color:inherit;text-align:left}
+.dk-slot-brass{flex:none;position:relative;width:96px;height:48px;background:#d8b46a;border:var(--dk-line,3px) solid var(--dk-ink,#3b2a55);border-radius:8px;box-shadow:calc(3px * var(--dk-sx,1)) 3px 0 var(--dk-ink,#3b2a55)}
+.dk-slot-brass:before{content:'';position:absolute;left:11px;right:11px;top:19px;height:9px;background:var(--dk-ink,#3b2a55);border-radius:3px}
+.dk-slot-brass:after{content:'';position:absolute;left:27px;top:5px;width:44px;height:25px;background:#f7b6d2;border:3px solid var(--dk-ink,#3b2a55);transform:rotate(-9deg);animation:dk-slot-wag 2.6s ease-in-out infinite}
+@keyframes dk-slot-wag{0%,70%,100%{transform:rotate(-9deg)}80%{transform:rotate(-3deg) translateY(-2px)}90%{transform:rotate(-12deg)}}
+@media (prefers-reduced-motion:reduce){.dk-slot-brass:after{animation:none}}

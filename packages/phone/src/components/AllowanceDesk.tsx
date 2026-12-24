@@ -162,7 +162,7 @@ export function AllowanceDesk(p: AllowanceDeskProps) {
             ) : (
               <>
                 <div className="dk-al-walsub">
-                  <span>{a.refillCadence === 'none' ? 'no refill' : `${money(a.refillCents)} ${a.refillCadence}`} · {money(a.singlePurchaseLimitCents)} max each</span>
+                  <span>{a.refillCadence === 'none' ? 'no refill' : `${money(a.refillCents)} ${a.refillCadence}`} · {a.singlePurchaseLimitCents > 0 ? `${money(a.singlePurchaseLimitCents)} max each` : 'no cap'}</span>
                   {a.frozen ? <span className="dk-al-paused">PAUSED</span> : day && a.refillCadence !== 'none' ? <span>refills {day}</span> : null}
                 </div>
                 {open && (

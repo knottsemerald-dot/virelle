@@ -18,7 +18,8 @@ import { MessageDebouncer } from './debouncer.js';
 import { preflight, noteJudgedAnswer, ownerMentionIn } from './preflight.js';
 import { getSecret } from '../secrets.js';
 import { PairingService } from './pairing.js';
-import { getUserRule, ruleBlocks, getServerRule, noteSeenAuthor } from './rules.js';
+import { getUserRule, ruleBlocks, getServerRule, isStandardRoom, noteSeenAuthor } from './rules.js';
+import { getConfig } from '../db.js';
 import { discordTurnAudience } from '../turn-audience.js';
 import { buildRulesContext, gateModeFor, trustGuidance, publicSafetyLine, needsPublicSafety } from './rules.js';
 import {
@@ -72,6 +73,20 @@ export function isEffectivelyBlank(text: string | null | undefined): boolean {
 
 /** Who a message of ours may ping. Users yes, roles and everyone never. (Aerie.) */
 export const DISCORD_ALLOWED_MENTIONS = { parse: ['users'] as const, repliedUser: true };
+
+/**
+ * Rooms where the companions' own posts may say @here (for an event, say). Only the
+ * deliberate discord_send uses this: replies to people never can, so nobody in
+ * the room can talk them into a ping. Config `discord.hereRooms`, a JSON list of
+ * channel ids, read live. @everyone stays plain text even there.
+ */
+export function mentionsForSend(channelId: string, text: string, raw: string | null | undefined): { content: string; allowedMentions: { parse: ('users' | 'everyone')[]; repliedUser: boolean } } {
+  const open = isStandardRoom([channelId], raw);
+  return {
+    content: open ? text.replace(/@everyone/gi, '@\u200beveryone') : text,
+    allowedMentions: { parse: open ? ['users', 'everyone'] : ['users'], repliedUser: true },
+  };
+}
 
 function cleanId(value: unknown, name: string): string {
   if (typeof value !== 'string' || !/^\d{15,22}$/.test(value)) {
@@ -330,6 +345,7 @@ export class DiscordService {
               bot: message.author.bot,
             },
             DISCORD_CONFIG.ownerUserId,
+            [message.channelId, message.channel.isThread() ? message.channel.parentId : null],
           );
         } catch (err) {
           console.warn('[Discord] Could not add a new face to the list:', errMessage(err));
@@ -1087,7 +1103,8 @@ export class DiscordService {
   async sendMessage(channelId: unknown, message: unknown, replyToMessageId?: unknown): Promise<DiscordActionResult> {
     return this.action(async () => {
       const channel = await this.textChannel(channelId);
-      const content = outgoingPayload(cleanText(message, 'message', 2000));
+      const { content: text, allowedMentions } = mentionsForSend(channel.id, cleanText(message, 'message', 2000), getConfig('discord.hereRooms'));
+      const content = { ...outgoingPayload(text), allowedMentions };
       const sent = replyToMessageId
         ? await (await channel.messages.fetch(cleanId(replyToMessageId, 'replyToMessageId'))).reply(content)
         : await channel.send(content);

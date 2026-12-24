@@ -62,3 +62,32 @@ test('invalid iteration budgets fail before any provider request or tool side ef
   }
   assert.equal(requests, 0); assert.equal(executions, 0);
 });
+
+const picture = { ok: true, result: 'seen', images: [{ mimeType: 'image/jpeg', data: '/9j/AAAA' }] };
+
+test('a picture a tool returns is shown to the model after the tool results', async () => {
+  let requests = 0;
+  globalThis.fetch = (async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); requests++;
+    if (requests === 1) return step(1);
+    assert.equal(body.messages.at(-2).role, 'tool');
+    assert.equal(body.messages.at(-1).content[1].image_url.url, 'data:image/jpeg;base64,/9j/AAAA');
+    return answer('I SEE IT');
+  }) as typeof globalThis.fetch;
+  const events = await drain(inferenceWithTools([{ role: 'user', content: 'look' }], 'google/gemini-4-neon', 'openrouter', config, [tool], async () => picture));
+  assert.ok(events.some(e => e.type === 'done' && e.content === 'I SEE IT'));
+});
+
+test('a model that refuses images loses the picture, not the turn', async () => {
+  let requests = 0;
+  globalThis.fetch = (async (_url, init) => {
+    const body = String(init?.body); requests++;
+    if (requests === 1) return step(1);
+    if (body.includes('image_url')) return new Response('no image input', { status: 404 });
+    assert.match(body, /could not be shown/);
+    return answer('CARRIED ON');
+  }) as typeof globalThis.fetch;
+  const events = await drain(inferenceWithTools([{ role: 'user', content: 'look' }], 'z-ai/glm', 'openrouter', config, [tool], async () => picture));
+  assert.ok(events.some(e => e.type === 'done' && e.content === 'CARRIED ON'));
+  assert.equal(requests, 3);
+});

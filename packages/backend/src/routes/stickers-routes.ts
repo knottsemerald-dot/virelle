@@ -24,6 +24,8 @@ import {
   sanitizeStickerFilename,
   writeStickerFile,
 } from '../services/sticker-admin.js';
+import { getConfig, setConfig } from '../services/db/config.js';
+import { cleanPlacements, PLACED_KEY } from '../services/sticker-placements.js';
 
 export function createStickerRoutes(): Router {
   const router = Router();
@@ -105,6 +107,35 @@ export function createStickerRoutes(): Router {
     }
   });
 
+  // --- Stickers stuck on pages ---
+  // One list for the whole house: which sticker sits where, in which room.
+
+  router.get('/sticker-placements', (_req, res) => {
+    try {
+      let saved: unknown = [];
+      try { saved = JSON.parse(getConfig(PLACED_KEY) || '[]'); } catch { saved = []; }
+      res.json({ placed: cleanPlacements(saved) });
+    } catch (error) {
+      console.error('Error reading sticker placements:', error);
+      res.status(500).json({ error: 'Failed to read sticker placements' });
+    }
+  });
+
+  router.put('/sticker-placements', (req, res) => {
+    try {
+      if (!Array.isArray(req.body?.placed)) {
+        res.status(400).json({ error: 'placed must be a list' });
+        return;
+      }
+      const placed = cleanPlacements(req.body.placed);
+      setConfig(PLACED_KEY, JSON.stringify(placed));
+      res.json({ placed });
+    } catch (error) {
+      console.error('Error saving sticker placements:', error);
+      res.status(500).json({ error: 'Failed to save sticker placements' });
+    }
+  });
+
   // --- Individual Stickers ---
 
   router.get('/stickers', (req, res) => {
@@ -172,8 +203,9 @@ export function createStickerRoutes(): Router {
         res.status(404).json({ error: 'Sticker not found' });
         return;
       }
-      const { name, aliases } = req.body;
-      const updates: { name?: string; aliases?: string[] } = {};
+      const { name, aliases, justYou } = req.body;
+      const updates: { name?: string; aliases?: string[]; justYou?: boolean } = {};
+      if (typeof justYou === 'boolean') updates.justYou = justYou;
       if (name !== undefined) updates.name = name;
       if (aliases !== undefined) {
         updates.aliases = typeof aliases === 'string'

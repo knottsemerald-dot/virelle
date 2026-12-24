@@ -5,7 +5,7 @@ import { APPS, applyAppLayout, migrateAppIds, loadAppLayout, togglePin, folderNa
 const original = ['messages', 'status', 'integrations', 'agent', 'packs', 'commandcenter', 'canvas', 'companions', 'memory', 'journal', 'letters', 'library', 'theater', 'fieldnotes', 'spotify', 'treehouse', 'studio', 'files', 'inbox', 'artifacts', 'xray', 'settings', 'notes'];  // Weather and Games scrubbed at her ask, 2026-12-06
 
 test('canonical launcher restores original BL plus independent custom Questing and art tools', () => {
-  assert.deepEqual(APPS.map(app => app.id).sort(), [...original, 'questing', 'adventure', 'gif', 'cutout', 'allowance', 'pigeonpost'].sort());
+  assert.deepEqual(APPS.map(app => app.id).sort(), [...original, 'questing', 'adventure', 'gif', 'cutout', 'allowance', 'pigeonpost', 'workbench', 'shopkeeper', 'observatory', 'laundry', 'postcards'].sort());
   assert.equal(new Set(APPS.map(app => app.id)).size, APPS.length);
   assert.equal(APPS.find(app => app.id === 'companions')?.name, 'Companion Editor');
 });

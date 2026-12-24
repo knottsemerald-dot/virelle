@@ -55,6 +55,41 @@ import {
 } from './transcript-usage.js';
 import { unfiledNoticings, ambientRecall } from './whisper.js';
 import { getBytelightConfig } from '../../config.js';
+import { getConfig as getDbConfigValue } from '../db/config.js';
+
+/** Her thinking dial, as the CLI's --effort takes it. 'auto' (and anything
+ *  the CLI has no level for) leaves the flag off, which is 'adaptive'. */
+/** Map a thinking setting to a Claude CLI --effort value ('adaptive' = no flag). */
+export function normalizeHeartbeatEffort(raw: string | undefined | null): string | null {
+  const v = String(raw || '').trim().toLowerCase();
+  if (!v || v === 'auto') return null;
+  if (v === 'none' || v === 'minimal') return 'low';
+  if (v === 'extra high' || v === 'extra_high' || v === 'extrahigh') return 'xhigh';
+  return ['low', 'medium', 'high', 'xhigh', 'max'].includes(v) ? v : null;
+}
+
+/** Last effort each lane ran at, so an autonomous wake doesn't flip it back
+ *  (and force a recycle) after she picked one on her thread. */
+const laneEffort = new Map<string, string>();
+
+/** Her per-thread dial (resolved into input.thinkingEffort) wins on her own
+ *  turns; autonomous turns keep whatever the lane is already running at. */
+export function heartbeatEffortForTurn(laneKey: string, threadEffort: string | undefined, autonomous: boolean): string {
+  const chosen = autonomous ? null : normalizeHeartbeatEffort(threadEffort);
+  const effort = chosen ?? laneEffort.get(laneKey) ?? heartbeatEffort();
+  laneEffort.set(laneKey, effort);
+  return effort;
+}
+
+export function heartbeatEffort(): string {
+  let raw = '';
+  try { raw = (getDbConfigValue('agent.thinking_effort') || '').trim().toLowerCase(); } catch { raw = ''; }
+  if (!raw) {
+    try { raw = String(getBytelightConfig().agent.thinking_effort || '').trim().toLowerCase(); } catch { raw = ''; }
+  }
+  if (raw === 'none' || raw === 'minimal') return 'low';
+  return ['low', 'medium', 'high', 'xhigh', 'max'].includes(raw) ? raw : 'adaptive';
+}
 import type { PushService } from '../push.js';
 import type { ThinkingInsertion } from '../agent.js';
 import { errMessage } from '../../util/errors.js';
@@ -168,6 +203,10 @@ const REPLY_TIMEOUT_MS = (parseInt(process.env.HEARTBEAT_REPLY_TIMEOUT || '600',
 // long leash: if these two ever disagree, one clock waits patiently while the
 // other kills the session anyway.
 const WORKING_MAX_MS = (parseInt(process.env.HEARTBEAT_WATCHDOG_WORKING_TIMEOUT || '1200', 10)) * 1000;
+
+// While a hold is on, the turn says so this often. agent.ts aborts a turn that
+// sends no event for five minutes, so a silent hold was cut off mid-command.
+const PROGRESS_INTERVAL_MS = (parseFloat(process.env.HEARTBEAT_PROGRESS_INTERVAL || '30') || 30) * 1000;
 
 // Re-prime seed budget (upstream warm-lane numbers, ported whole): the seed
 // is re-sent as FRESH input on every recycle, so its size is a recurring
@@ -1065,7 +1104,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
 
     let modelRecycle = false;
     try {
-      modelRecycle = session.ensure(modelId);
+      modelRecycle = session.ensure(modelId, heartbeatEffortForTurn(key, input.thinkingEffort, !!input.isAutonomous));
     } catch (err) {
       yield {
         type: 'error',
@@ -1467,7 +1506,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
     const pendingTools: Record<string, string[]> = {};
     // Tools that sent a `pre` and haven't reported back — a running tool holds
     // its turn open (bounded by WORKING_MAX_MS below).
-    const openTools = new Set<string>();
+    const openTools = new Map<string, { name: string; startedAt: number }>();
+    let lastProgressAt = turnStartedAt;
 
     // Wire abort-signal to the internal flag so Virelle's plumbing
     // (AbortSignal) can cancel a turn the same as an explicit abort() call.
@@ -1574,7 +1614,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
                 id = `cli-${turnId}-${activitySeq++}`;
                 (pendingTools[tool] ||= []).push(id);
               }
-              openTools.add(id);
+              openTools.set(id, { name: tool, startedAt: Date.now() });
               const detail = typeof ev.detail === 'string' && ev.detail ? ev.detail : '';
               yield { type: 'tool_start', id, name: tool, input: detail ? { detail } : {} };
             } else if (ev.phase === 'post') {
@@ -1596,9 +1636,12 @@ export class InteractiveCliRuntime implements AgentRuntime {
         // without this the window closes on a session that is visibly
         // mid-task. Bounded by the same per-turn cap as io/.busy, so a tool
         // that never reports back can't zombie a turn.
+        let heldBy: { id: string; name: string; startedAt: number } | null = null;
         if (openTools.size > 0 && Date.now() - turnStartedAt < WORKING_MAX_MS) {
           const held = Date.now() + REPLY_TIMEOUT_MS;
           if (held > deadline) deadline = held;
+          const [id, tool] = [...openTools][openTools.size - 1];
+          heldBy = { id, ...tool };
         }
 
         // Declared background work: a fresh io/.busy re-arms the window each
@@ -1613,7 +1656,15 @@ export class InteractiveCliRuntime implements AgentRuntime {
           ) {
             const held = Date.now() + REPLY_TIMEOUT_MS;
             if (held > deadline) deadline = held;
+            heldBy ??= { id: `busy-${turnId}`, name: 'background work', startedAt: busy };
           }
+        }
+        if (heldBy && Date.now() - lastProgressAt >= PROGRESS_INTERVAL_MS) {
+          lastProgressAt = Date.now();
+          yield {
+            type: 'tool_progress', toolId: heldBy.id, toolName: heldBy.name,
+            elapsedSeconds: Math.max(0, Math.round((lastProgressAt - heldBy.startedAt) / 1000)),
+          };
         }
 
         const { lines, newOffset } = session.readOutboxFrom(offset);

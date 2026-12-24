@@ -315,6 +315,7 @@ export const MODELS: readonly ModelEntry[] = [
   // Pinned versions
   claudeEntry('claude-fable-5-2', 'Fable 5.2', ['interactive', 'autonomous']),
   claudeEntry('claude-fable-5-1', 'Fable 5.1', ['interactive', 'autonomous']),
+  claudeEntry('claude-opus-5-6', 'Opus 5.6', ['interactive', 'autonomous']),
   claudeEntry('claude-opus-5-5', 'Opus 5.5', ['interactive', 'autonomous']),
   claudeEntry('claude-sonnet-5-5', 'Sonnet 5.5', ['interactive', 'autonomous', 'memory']),
   claudeEntry('claude-haiku-5-5', 'Haiku 5.5', ['interactive', 'autonomous', 'pulse', 'memory']),
@@ -357,6 +358,7 @@ export const MODELS: readonly ModelEntry[] = [
   // Subscription-backed additions. Deliberately CLI-only: ChatGPT account
   // access must never be mistaken for an OpenAI API/BYOK entitlement.
   // GPT-6.2 needs Codex CLI >= 0.172.0; older clients are not told it exists.
+  codexCliEntry('gpt-6.3-astra', 'GPT-6.3 Astra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.2-astra', 'GPT-6.2 Astra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.2-sol', 'GPT-6.2 Sol (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.1-terra', 'GPT-6.1 Terra (Codex CLI)', ['interactive', 'autonomous']),

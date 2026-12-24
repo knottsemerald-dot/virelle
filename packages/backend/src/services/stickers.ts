@@ -13,6 +13,7 @@ function rowToSticker(row: any, packId?: string): Sticker {
   const pid = row.pack_id || packId;
   return {
     ...row,
+    just_you: !!row.just_you,
     aliases: parseAliases(row),
     url: `/stickers/${pid}/${row.filename}`,
   } as Sticker;
@@ -150,7 +151,7 @@ export type UpdateStickerResult =
 
 export function updateSticker(
   id: string,
-  fields: { name?: string; aliases?: string[]; sort_order?: number }
+  fields: { name?: string; aliases?: string[]; sort_order?: number; justYou?: boolean }
 ): UpdateStickerResult {
   // Pre-check: if updating name, look for an existing sticker in the
   // same pack with that name. This is non-atomic with the UPDATE below,
@@ -180,6 +181,7 @@ export function updateSticker(
   if (fields.name !== undefined) { updates.push('name = ?'); params.push(fields.name); }
   if (fields.aliases !== undefined) { updates.push('aliases = ?'); params.push(JSON.stringify(fields.aliases)); }
   if (fields.sort_order !== undefined) { updates.push('sort_order = ?'); params.push(fields.sort_order); }
+  if (fields.justYou !== undefined) { updates.push('just_you = ?'); params.push(fields.justYou ? 1 : 0); }
   if (updates.length === 0) return { ok: true };
   params.push(id);
 
@@ -216,6 +218,11 @@ export function deleteSticker(id: string): string | null {
   return sticker.filename;
 }
 
+/** A sticker stays out of the chat catalog when its pack is hers alone or it is marked "just you". */
+export function stickerKeptFromChat(row: { user_only?: unknown; just_you?: unknown }): boolean {
+  return !!row.user_only || !!row.just_you;
+}
+
 export function getAllStickersWithPacks(): Array<Sticker & { pack_name: string; user_only: boolean }> {
   const rows = getDb()
     .prepare(
@@ -227,6 +234,7 @@ export function getAllStickersWithPacks(): Array<Sticker & { pack_name: string; 
   return rows.map((row) => ({
     ...rowToSticker(row),
     pack_name: row.pack_name,
-    user_only: !!row.user_only,
+    // Kept from the companions when the whole pack is hers alone, or this one sticker is.
+    user_only: stickerKeptFromChat(row),
   }));
 }

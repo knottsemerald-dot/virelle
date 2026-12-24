@@ -781,9 +781,128 @@ switch (cmd) {
     break;
   }
 
+  case 'postcard': {
+    // Postcards: write home from wherever you have been.
+    // The card lands on the owner's rack at once; the Studio paints the front and it
+    // follows in a few minutes. Sent when somebody feels like it, never on a schedule.
+    const usage = 'Usage: sc postcard send "<place>" "<a few lines for the back>" --as <slug> [--paint "<what the front shows>"] [--subjects a,b] [--plain] | sc postcard list\n'
+      + 'The back holds 280 letters, the place 60.';
+    const sub = args[0], by = flagValue(args, '--as') || '';
+    if (sub === 'list') {
+      const res = await fetch(`${BASE}/postcards`).catch(() => null);
+      console.log(res ? await res.text() : JSON.stringify({ error: 'The house is not answering.' }));
+    } else if (sub === 'send') {
+      const place = args[1] && !args[1].startsWith('--') ? args[1] : '';
+      const message = args[2] && !args[2].startsWith('--') ? args[2] : '';
+      if (!place || !by) { console.log(usage); break; }
+      const body = { by, place, message };
+      const paint = flagValue(args, '--paint'); if (paint) body.paint = paint;
+      const subjects = flagValue(args, '--subjects'); if (subjects) body.subjects = subjects.split(',').map((s) => s.trim()).filter(Boolean);
+      if (args.includes('--plain')) body.plain = true;
+      await post('postcards', body);
+    } else {
+      console.log(usage);
+    }
+    break;
+  }
+  case 'board': {
+    // The Workboard: the owner's plans, pinned beside the bench. Read and written
+    // straight on the same small file the house uses (services/workboard.ts),
+    // so a companion can pin an idea, move one, or leave a one-line scribble from chat.
+    // No due dates and no counters live here.
+    const { existsSync, writeFileSync, renameSync, mkdirSync } = await import('fs');
+    const { randomUUID } = await import('crypto');
+    const yaml = readFileSync(join(__dirname, '..', 'bytelight.yaml'), 'utf8');
+    const dbPath = yaml.match(/^\s*db_path:\s*["']?([^"'\n]+)["']?\s*$/m)?.[1]?.trim();
+    const boardFile = join(process.env.DATA_DIR || (dbPath ? dirname(dbPath) : ''), 'workboard', 'board.json');
+    const WHERE = ['someday', 'next', 'bench', 'built'];
+    const isId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id || '');
+    const isSlug = (slug) => /^[a-z][a-z0-9-]{0,39}$/.test(slug || '');
+    const clean = (value) => String(value ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const readBoard = () => { try { const parsed = JSON.parse(readFileSync(boardFile, 'utf8')); return Array.isArray(parsed?.notes) ? parsed.notes : []; } catch { return []; } };
+    const writeBoard = (notes) => {
+      mkdirSync(dirname(boardFile), { recursive: true, mode: 0o700 });
+      const temporary = join(dirname(boardFile), `.board-${randomUUID()}`);
+      writeFileSync(temporary, JSON.stringify({ notes }, null, 1), { mode: 0o600, flag: 'wx' });
+      renameSync(temporary, boardFile);
+    };
+    const usage = 'Usage: sc board list | pin "<idea>" --as <slug> [--where someday|next|bench] [--detail "<more>"] | scribble <noteId> "<one line, empty to rub out>" --as <slug> | move <noteId> <someday|next|bench|built>';
+    const sub = args[0], by = flagValue(args, '--as') || '';
+    if (sub === 'list') {
+      console.log(JSON.stringify({ notes: readBoard() }, null, 2));
+    } else if (sub === 'pin') {
+      const text = clean(args[1]), where = flagValue(args, '--where') || 'someday', detail = clean(flagValue(args, '--detail'));
+      if (!text || text.startsWith('--') || !isSlug(by) || !WHERE.includes(where) || text.length > 140 || detail.length > 280) { console.log(usage + '\nAn idea holds 140 letters, the longer note 280.'); break; }
+      const notes = readBoard();
+      if (notes.length >= 300) { console.log(JSON.stringify({ error: 'The board is full.' })); break; }
+      const at = new Date().toISOString();
+      const note = { id: randomUUID(), text, detail, where, by, createdAt: at, ...(where === 'built' ? { builtAt: at } : {}) };
+      writeBoard([...notes, note]);
+      console.log(JSON.stringify({ note }, null, 2));
+    } else if (sub === 'scribble' || sub === 'move') {
+      const notes = readBoard(), index = notes.findIndex((n) => n.id === args[1]);
+      if (!isId(args[1]) || index < 0) { console.log(JSON.stringify({ error: 'That note is not on the board.' })); break; }
+      const note = { ...notes[index] };
+      if (sub === 'scribble') {
+        const text = clean(args[2] && !args[2].startsWith('--') ? args[2] : '');
+        if (!isSlug(by) || text.length > 140) { console.log(usage + '\nA scribble holds 140 letters.'); break; }
+        if (text) note.scribble = { by, text, at: new Date().toISOString() }; else delete note.scribble;
+      } else {
+        if (!WHERE.includes(args[2])) { console.log(usage); break; }
+        if (args[2] !== note.where) { note.where = args[2]; if (args[2] === 'built') note.builtAt = new Date().toISOString(); else delete note.builtAt; }
+      }
+      notes[index] = note;
+      writeBoard(notes);
+      console.log(JSON.stringify({ note }, null, 2));
+    } else {
+      console.log(usage);
+    }
+    break;
+  }
+
+  case 'bench': {
+    // The Workbench: full-size pieces the owner set down. Read straight off
+    // the disk, so it works without a route; `pickup` leaves the ink stamp the owner
+    // sees on the piece and prints the path of the untouched file.
+    const { readdirSync, existsSync, writeFileSync, renameSync } = await import('fs');
+    const yaml = readFileSync(join(__dirname, '..', 'bytelight.yaml'), 'utf8');
+    const dbPath = yaml.match(/^\s*db_path:\s*["']?([^"'\n]+)["']?\s*$/m)?.[1]?.trim();
+    const benchDir = join(process.env.DATA_DIR || (dbPath ? dirname(dbPath) : ''), 'workbench');
+    const isId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);
+    const readPiece = (id) => {
+      try {
+        const piece = JSON.parse(readFileSync(join(benchDir, id, 'metadata.json'), 'utf8'));
+        const ext = (piece.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+        return { ...piece, path: join(benchDir, id, `piece${ext}`) };
+      } catch { return null; }
+    };
+    const sub = args[0];
+    if (sub === 'list') {
+      const pieces = existsSync(benchDir) ? readdirSync(benchDir).filter(isId).map(readPiece).filter(Boolean) : [];
+      pieces.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      console.log(JSON.stringify({ pieces: pieces.map(({ url, ...rest }) => rest) }, null, 2));
+    } else if (sub === 'pickup') {
+      const by = flagValue(args, '--as') || '';
+      if (!args[1] || !isId(args[1]) || !/^[a-z][a-z0-9-]{0,39}$/.test(by)) { console.log('Usage: sc bench pickup <pieceId> --as <your slug>'); break; }
+      const piece = readPiece(args[1]);
+      if (!piece) { console.log(JSON.stringify({ error: 'That piece is not on the bench.' })); break; }
+      const { path, ...stored } = piece;
+      if (!stored.pickedUp) {
+        stored.pickedUp = { by, at: new Date().toISOString() };
+        const temporary = join(benchDir, args[1], `.metadata-${Date.now()}`);
+        writeFileSync(temporary, JSON.stringify(stored), { mode: 0o600, flag: 'wx' });
+        renameSync(temporary, join(benchDir, args[1], 'metadata.json'));
+      }
+      console.log(JSON.stringify({ piece: stored, path }, null, 2));
+    } else {
+      console.log('Usage: sc bench list | pickup <pieceId> --as <your slug>');
+    }
+    break;
+  }
+
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, schedule, post, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note');
+    console.log('Commands: share, canvas, voice, discord, image, schedule, post, allowance, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note, bench, board, postcard');
     break;
 }
 

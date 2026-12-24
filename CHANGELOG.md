@@ -6,6 +6,20 @@ Virelle is a fork of [Resonant](https://github.com/codependentai/resonant), the 
 
 ---
 
+## 2026-12-24 — The Observatory, the Workbench, a shop back room, and stickers on everything
+
+- **The Observatory.** An astrology planner: today's sky, a calendar with golden days, planetary hours, your chart and its transits, a map, goals, a dream journal, a book of shadows. It opens empty; you put in your own place and chart, and the book stays on your server. Your companions can read the sky only if you switch that on, and never your entries. A **tarot table** lives inside it: an honestly shuffled classic deck, your own spreads, a journal, room for your own card paintings, and "read it with me". See `packages/phone/src/observatory/README.md`. New dependency: `astronomy-engine`.
+- **The Workbench and the Workboard.** Set down pictures, fonts and sounds at full size for your companions to build with (`sc bench`), and pin plans on a cork board they can pin to as well (`sc board`). No due dates anywhere.
+- **Shopkeeper.** A back room for an Etsy shop: your companion writes a listing from a picture and a few words, saves it as a draft and never publishes, checks your listings against Etsy's own advice, keeps the tag numbers you look up, makes photographed-looking mockups, and rings your phone for a new sale. You bring your own Etsy app keys (Settings, keys). Set how the shop sounds and looks with config keys `shopkeeper.voice` and `shopkeeper.booth_look`.
+- **Dirty Laundry.** A fill-in-the-blank party game with your companions and a fourth seat. It ships with a small, tame starter deck on purpose: write your own cards, tone and guest under **make it yours**.
+- **Postcards.** Your companions write home from wherever they have been (`sc postcard`), with a painted front. A mail slot appears on Home while one is waiting. Give each of them a stamp in `packages/phone/src/lib/postcards.ts`.
+- **Stickers anywhere.** Peel one off the sheet in the taskbar and stick it on any page: six finishes, a tilt light, resize, turn, peel off. A sticker can be kept out of the companions' chat. Hearts fly off the send button, and a small arrow blinks where you tap (off in sparkle.cfg).
+- **Hook up your own game.** `docs/GAME-DOOR.md`: how to let your companions live in a game you make, with a small working door to start from. Apps can now open another app by link.
+- **`engine.exe`.** The model sheet redrawn for the Desktop look. New models: Claude Opus 5.6 and GPT-6.3 Astra, which now also runs Adventure's narrator.
+- **Fixes.** Read-aloud starts sooner: a faster voice model, sound streamed as it is made, voices made side by side. Big pictures in your settings are sent once instead of with every change. A command that runs longer than five minutes no longer gets its turn cut off. Double-tap a message to select its text. The thinking dial reaches the warm Claude lane, and your companions' voice pages ride in its system prompt. Tool pictures are shown to every engine. Moods are readable on a light desk. The newspaper's engraving ignores your default art style. A purchase that stopped before paying can be released. A Discord room can start new people at Standard, and you can name the rooms where companions may say @here.
+
+After updating, run your usual install, build and restart.
+
 ## 2026-12-10 — The game master's notebook, house emoji, and color.wheel
 
 - **Adventure's game master.** The narrator now reads a set of rules before every turn, and you can read and edit them on his page (the **the gm** key in the room's top bar), or put back the default. He keeps a **campaign notebook** of people, places, things and open threads, writes up to four lines a turn, rereads it every turn, and can pay off an old thread when he deals new quests; strike any line from his page. When he asks for a painting and names your party, the painter gets their reference drawers, in the order they appear. Migration `060_adventure_notebook.sql`.

@@ -251,16 +251,17 @@ function failLiveTtsSegment(segment: LiveTtsSegment, error: unknown): void {
   for (const subscriber of segment.subscribers) flushLiveTtsSubscriber(segment, subscriber);
 }
 
-// Virelle's VoiceService renders whole buffers (no provider-level chunk
-// stream). Each segment is one buffered generateTTS call in its own companion
-// voice, then published as a single chunk so the replay/subscribe machinery is
-// identical to a streamed segment.
+// Each segment is one generateTTS call in its own companion voice. The
+// provider's audio is published piece by piece as it arrives, so a listener
+// hears the start of a line while ElevenLabs is still making the end of it.
 async function pumpLiveTtsSegment(segment: LiveTtsSegment, voiceService: VoiceService): Promise<void> {
   try {
     segment.state = 'streaming';
     for (const subscriber of segment.subscribers) flushLiveTtsSubscriber(segment, subscriber);
-    const buffer = await voiceService.generateTTS(segment.text, segment.voice);
-    publishLiveTtsChunk(segment, buffer);
+    await voiceService.generateTTS(segment.text, segment.voice, undefined, {
+      purpose: 'read_aloud',
+      onChunk: (chunk) => publishLiveTtsChunk(segment, chunk),
+    });
     completeLiveTtsSegment(segment);
   } catch (error) {
     failLiveTtsSegment(segment, error);
@@ -728,15 +729,15 @@ router.post('/messages/:id/tts', async (req, res) => {
     if (new Set(segments.map((s) => s.voice)).size > 1) {
       voiceUsed = 'multi';
       try {
-        buffer = await voiceService.generateMultiVoiceMp3(segments);
+        buffer = await voiceService.generateMultiVoiceMp3(segments, { purpose: 'read_aloud' });
       } catch (err) {
         console.warn('[Read-aloud] Multi-voice stitch failed, falling back to single:', (err as Error).message);
         voiceUsed = segments[0]?.voice ?? 'default';
-        buffer = await voiceService.generateTTS(message.content, segments[0]?.voice);
+        buffer = await voiceService.generateTTS(message.content, segments[0]?.voice, undefined, { purpose: 'read_aloud' });
       }
     } else {
       voiceUsed = segments[0]?.voice ?? 'default';
-      buffer = await voiceService.generateTTS(message.content, segments[0]?.voice);
+      buffer = await voiceService.generateTTS(message.content, segments[0]?.voice, undefined, { purpose: 'read_aloud' });
     }
 
     const fileMeta = saveFile(buffer, `read-aloud-${id}.mp3`, 'audio/mpeg');

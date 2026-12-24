@@ -20,6 +20,8 @@ import { resolveStickerRef, apiFetch } from '../bytelight';
 import { copyToClipboard } from '../lib/clipboard';
 import { fileBlockIsHref, houseFileLink, resolveMessageHref } from '../lib/message-links';
 import { cleanForTTS } from '../lib/tts';
+import { readAloudQueue, playQueue } from '../lib/read-aloud-queue';
+import { requestMessageTtsStream } from '../bytelight/voice-playback';
 import { STANDARD_EMOJIS as EXTRA_EMOJIS } from '../lib/emoji';
 import { DeskMessageTools, DeskReactionTags, DeskReactWindow, speakTroubleWords } from './MessageTools';
 
@@ -30,7 +32,7 @@ import { saveToDevice } from '../lib/download';
 import { thumbSrc } from '../lib/thumb';
 import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 import { BubblePaintLayers } from './AppearanceRuntime';
-import { MessageFullscreen, useLongPress } from './MessageFullscreen';
+import { MessageFullscreen, useLongPress, isDoubleTap, longPressAllowed, selectWordAt } from './MessageFullscreen';
 
 /**
  * A link in a message that points at something this house is serving. Nothing
@@ -242,7 +244,24 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   const [isEditing, setIsEditing] = useState(false);
   // Long-press: the message alone, filling the screen, for screenshots.
   const [fullSource, setFullSource] = useState<HTMLElement | null>(null);
-  const longPress = useLongPress((host) => { if (isEditing) return; haptic(55); window.getSelection?.()?.removeAllRanges(); setFullSource(host); });
+  // Double-tap: this message's text becomes selectable (the page is select-none everywhere else),
+  // and the long press stands down so her finger can drag a highlight. A tap outside puts it back.
+  const [selecting, setSelecting] = useState(false);
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const selectHost = useRef<HTMLElement | null>(null);
+  const selectPoint = useRef<{ x: number; y: number } | null>(null);
+  React.useLayoutEffect(() => {
+    if (!selecting) return;
+    const host = selectHost.current; const pt = selectPoint.current;
+    if (host && pt) selectWordAt(pt.x, pt.y, host);
+    const leave = (e: Event) => {
+      if (host && e.target instanceof Node && host.contains(e.target)) return;
+      window.getSelection?.()?.removeAllRanges(); setSelecting(false);
+    };
+    document.addEventListener('pointerdown', leave, true);
+    return () => document.removeEventListener('pointerdown', leave, true);
+  }, [selecting]);
+  const longPress = useLongPress((host) => { if (isEditing || selecting) return; haptic(55); window.getSelection?.()?.removeAllRanges(); setFullSource(host); });
   const [editValue, setEditValue] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
@@ -504,7 +523,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
       // directly. Hitting /api/messages/:id/tts on these would 400 with
       // "Only text messages can be read aloud", since the backend gates
       // that route on content_type === 'text'.
-      let audioUrl: string;
+      let audioUrls: string[];
       if (isVoice) {
         // textContent is the file URL after [VOICE]: strip — it may carry
         // a "speaker: " prefix on some legacy messages, in which case
@@ -515,48 +534,68 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
           ? textToSpeak.trim()
           : textContent.trim();
         if (!candidate) throw new Error('No audio URL on voice message');
-        audioUrl = candidate;
+        audioUrls = [candidate];
       } else {
         // Text message — route through the backend's read-aloud route so
         // the multi-voice splitter, per-companion voice IDs, and ffmpeg
         // stitching all apply. Browser-side ElevenLabs would only ever
         // produce one voice and read speaker labels out loud.
-        const csrfToken =
-          typeof document !== 'undefined'
-            ? document.cookie.match(/bytelight_csrf=([^;]*)/)?.[1] || ''
-            : '';
-        const ttsRes = await fetch(`/api/messages/${encodeURIComponent(message.id)}/tts`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: csrfToken ? { 'x-csrf-token': csrfToken } : undefined,
+        const wholeFile = async (): Promise<string> => {
+          const csrfToken =
+            typeof document !== 'undefined'
+              ? document.cookie.match(/bytelight_csrf=([^;]*)/)?.[1] || ''
+              : '';
+          const ttsRes = await fetch(`/api/messages/${encodeURIComponent(message.id)}/tts`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: csrfToken ? { 'x-csrf-token': csrfToken } : undefined,
+          });
+          if (!ttsRes.ok) {
+            const data = await ttsRes.json().catch(() => ({}));
+            throw new Error(data?.error || `TTS failed: HTTP ${ttsRes.status}`);
+          }
+          const data = (await ttsRes.json()) as { url?: string };
+          if (!data.url) throw new Error('TTS response missing url');
+          return data.url;
+        };
+        // One sound per speaker, made side by side: the first voice starts as
+        // soon as its own lines are ready, without waiting for everyone's to
+        // be made and glued into one file. The single file is the fallback.
+        audioUrls = await readAloudQueue(message.id, {
+          stream: (id) => requestMessageTtsStream(id),
+          whole: wholeFile,
         });
-        if (!ttsRes.ok) {
-          const data = await ttsRes.json().catch(() => ({}));
-          throw new Error(data?.error || `TTS failed: HTTP ${ttsRes.status}`);
-        }
-        const data = (await ttsRes.json()) as { url?: string };
-        if (!data.url) throw new Error('TTS response missing url');
-        audioUrl = data.url;
       }
 
-      audio.pause();
-      audio.src = audioUrl;
-      audio.load();
-
-      audio.onended = () => {
-        setIsPlaying(false);
-      };
-
+      const audioUrl = audioUrls[0];
       setAudioElement(audio);
       setAudioBlobUrl((prev) => {
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return audioUrl;
       });
       forListening();
-      audio.play().catch(e => {
-        console.error("Audio play error:", e);
-        setIsPlaying(false);
-        holdBack();
+      playQueue(audio, audioUrls, {
+        onDone: (wasQueue) => {
+          setIsPlaying(false);
+          // A queue ends on its last sound, so "play it again" would only
+          // replay the tail. Forget the player: by now the house has the whole
+          // message saved as one file, and the next tap gets that for free.
+          if (wasQueue) {
+            setAudioElement(null);
+            setAudioBlobUrl(null);
+          }
+        },
+        onHeld: () => {
+          console.error('Audio play error: the phone held the sound back');
+          setIsPlaying(false);
+          holdBack();
+        },
+        onBroken: () => {
+          setIsPlaying(false);
+          setAudioElement(null);
+          setAudioBlobUrl(null);
+          setSpeakTrouble(speakTroubleWords(''));
+        },
       });
       setIsPlaying(true);
       setIsLoadingAudio(false);
@@ -766,7 +805,19 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         )}
         <div className="relative max-w-full min-w-0">
           <div
-            onClick={() => { if (longPress.consumeFired()) return; if (isEditing) return; setShowActions(!showActions); }}
+            onClick={(e) => {
+              if (longPress.consumeFired()) return; if (isEditing) return;
+              if (selecting) return;
+              const tap = { t: Date.now(), x: e.clientX, y: e.clientY };
+              if (isDoubleTap(lastTap.current, tap) && longPressAllowed(e.target as Element | null)) {
+                lastTap.current = null; haptic(25); setShowActions(false);
+                selectHost.current = e.currentTarget; selectPoint.current = { x: tap.x, y: tap.y }; setSelecting(true);
+                return;
+              }
+              lastTap.current = tap;
+              setShowActions(!showActions);
+            }}
+            data-selecting={selecting ? 'true' : undefined}
             {...longPress.handlers}
             onContextMenu={(e) => { if (fullSource) e.preventDefault(); }}
             data-user={isUser ? 'true' : 'false'}
@@ -1104,6 +1155,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                           if (alt?.startsWith('sticker:') && src) {
                             return (
                               <img
+                                data-sticker=""
                                 src={stickerSrc(src)}
                                 alt={alt.slice('sticker:'.length)}
                                 className={cn(

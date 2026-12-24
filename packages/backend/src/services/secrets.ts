@@ -94,6 +94,20 @@ export const SECRETS: SecretDef[] = [
     envVar: 'GROQ_API_KEY',
     hint: 'console.groq.com — Whisper transcription for voice notes. Distinct read path from the router Groq key.',
   },
+  // Her Etsy seller app. Write-only from the phone: set
+  // or cleared in Settings, never read back.
+  {
+    name: 'etsy_keystring',
+    label: 'Etsy keystring',
+    category: 'other',
+    hint: 'etsy.com/developers, Your Apps. The first half of the shop key.',
+  },
+  {
+    name: 'etsy_shared_secret',
+    label: 'Etsy shared secret',
+    category: 'other',
+    hint: 'etsy.com/developers, Your Apps. The half that never goes in chat.',
+  },
   {
     name: 'elevenlabs_api_key',
     label: 'ElevenLabs API key',

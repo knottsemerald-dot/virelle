@@ -1,0 +1,150 @@
+/* The Observatory. Drawn from the house's own pieces: her fonts, her dealt
+   colors, her outlines, shadows and corners. Nothing here names a font or a
+   window color; only the painted things (sky, brass, gems) keep their own. */
+.ob-root{--ob-key:calc(2px * var(--dk-sx,1)) 2px 0 var(--dk-ink);--ob-dash:2px dashed color-mix(in srgb,var(--dk-ink) 28%,transparent);text-align:left;font-size:calc(15px * var(--dk-ts,1));line-height:1.4}
+.ob-root :is(h1,h2,h3,p,small){margin:0;overflow-wrap:anywhere}
+.ob-root :is(h1,h3){font-family:var(--font-heading,inherit);font-weight:700;line-height:1.15;color:var(--dk-ink)}
+.ob-root h3{font-size:calc(20px * var(--dk-hs,1))!important}
+.ob-root small{display:block;font-size:calc(12.5px * var(--dk-ts,1))!important;line-height:1.35;opacity:.85}
+
+.ob-shell{width:100%;max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.ob-shell>aside{display:none}
+.ob-shell>main{min-width:0;display:flex;flex-direction:column;gap:18px}
+.ob-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+
+/* The sign over the door */
+.ob-sign{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.ob-sign img{flex:0 0 auto;width:54px;height:46px;object-fit:contain}
+.ob-sign>div{flex:1 1 0;min-width:0}
+.ob-root .ob-sign .ob-allrooms{flex:0 0 auto;background:var(--dk-highlight);color:var(--dk-on-highlight,var(--dk-ink))}
+.ob-sign h1{font-size:calc(24px * var(--dk-hs,1))!important}
+.ob-gear,.ob-x{flex:0 0 auto;display:grid;place-items:center;min-width:34px;min-height:30px;margin:-6px -6px -6px 0;color:inherit;font-size:16px;line-height:1}
+
+/* What a window holds */
+.ob-win{min-width:0}
+.ob-paper{display:flex;flex-direction:column;align-items:stretch;gap:11px;padding:13px;min-width:0;color:var(--dk-ink)}
+.ob-paper>*{min-width:0}
+.ob-line,.ob-row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.ob-row{justify-content:space-between}
+.ob-lined,.ob-entry,.ob-priorities>*{padding:8px 0;border-bottom:var(--ob-dash)}
+.ob-lined:last-child,.ob-entry:last-child{border-bottom:0}
+.ob-lined>div{flex:1 1 0;min-width:0}
+.ob-entry .ob-text{flex:1 1 0;min-width:0}
+.ob-done{text-decoration:line-through;opacity:.6}
+.ob-pre{white-space:pre-line}
+.ob-caps{padding-top:7px;margin-top:3px;border-top:var(--ob-dash);letter-spacing:.06em;text-transform:uppercase}
+
+/* Keys */
+.ob-root :is(.ob-paper,.ob-error,.ob-sign,.ob-date) button:not(.dk-switch){max-width:100%;min-height:36px;padding:6px 11px;font-family:var(--font-heading,inherit);font-size:calc(13.5px * var(--dk-hs,1))!important;font-weight:700;line-height:1.2;text-align:center;overflow-wrap:anywhere;background:var(--dk-white,#fff);color:var(--dk-ink);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:9px;box-shadow:var(--ob-key)}
+.ob-root .ob-paper button:not(.dk-switch):active{transform:translate(2px,2px);box-shadow:none}
+.ob-root .ob-paper button:not(.dk-switch):disabled{opacity:.5}
+.ob-root .ob-paper button[aria-pressed='true']{background:var(--dk-bar-1);color:var(--dk-on-bar-1)}
+.ob-root .ob-paper button.ob-mint{background:var(--dk-button);color:var(--dk-on-button)}
+.ob-root .ob-paper button.ob-small{min-height:32px;padding:4px 9px;font-size:calc(12px * var(--dk-hs,1))!important}
+.ob-paper>button,.ob-paper>.ob-import{align-self:flex-start}
+.ob-paper>button.ob-row{align-self:stretch}
+/* A line you can tap is a row in a list, drawn without a box */
+.ob-root .ob-paper button:is(.ob-text,.ob-lined):not(.dk-switch){min-height:36px;padding:7px 0;font-family:inherit;font-size:calc(15px * var(--dk-ts,1))!important;font-weight:600;text-align:left;background:none;border:0;border-radius:0;box-shadow:none}
+.ob-root .ob-paper button.ob-lined{width:100%;border-bottom:var(--ob-dash)}
+.ob-root .ob-paper button.ob-text:active,.ob-root .ob-paper button.ob-lined:active{transform:none;opacity:.6}
+.ob-paper>button.ob-text{align-self:stretch}
+.ob-root .ob-paper button.ob-place{margin:-11px 0 0;padding:9px 8px;font-weight:700}
+.ob-root .ob-paper button.ob-place[aria-pressed='true']:not(.dk-switch){background:var(--dk-bar-1)}
+.ob-root :is(button,[role='button'],select,input,textarea,summary):focus-visible{outline:3px solid var(--dk-highlight);outline-offset:2px}
+
+/* The day picker is a strip of paper when it stands outside a window */
+.ob-date{flex-wrap:nowrap}
+.ob-date input{flex:0 1 auto}
+.ob-shell>main>.ob-date{padding:9px 11px;background:var(--dk-paper);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:var(--dk-r);box-shadow:calc(var(--dk-shadow,5px) * var(--dk-sx,1)) var(--dk-shadow,5px) 0 var(--dk-ink)}
+.ob-lined svg{display:inline-block;vertical-align:-2px}
+.ob-lined>button:not(.ob-text){margin:4px 0}
+.ob-lined>button+button{margin-left:9px!important}
+.ob-root .ob-paper button.ob-lined:not(.dk-switch){border-bottom:var(--ob-dash)}
+
+/* Things you fill in. 16px at least, or the phone zooms in on them. */
+.ob-root :is(select,textarea,input:not([type='checkbox'],[type='range'],[type='file'])){max-width:100%;min-width:0;min-height:38px;padding:6px 9px;font-family:inherit;font-size:max(16px,calc(14px * var(--dk-ts,1)))!important;font-weight:600;background:var(--dk-white,#fff);color:var(--dk-ink);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:8px;outline:none}
+.ob-root textarea{display:block;width:100%;resize:vertical;line-height:1.4}
+.ob-root ::placeholder{color:var(--dk-ink);opacity:.5}
+.ob-root label:not(.ob-line){display:block}
+.ob-root label{font-weight:700}
+.ob-root label>:is(select,input:not([type='checkbox'])){display:block;width:100%;margin-top:4px}
+.ob-root .ob-line>label>select{display:inline-block;width:auto;margin:0 0 0 4px}
+.ob-root input[type='range']{height:30px;accent-color:var(--dk-ink)}
+.ob-root input[type='checkbox']{appearance:none;-webkit-appearance:none;flex:0 0 auto;display:inline-grid;place-items:center;width:25px;height:25px;margin:0;vertical-align:middle;background:var(--dk-white,#fff);color:var(--dk-on-highlight,var(--dk-ink));border:var(--dk-line,3px) solid var(--dk-ink);border-radius:7px}
+.ob-root input[type='checkbox']:checked{background:var(--dk-highlight)}
+.ob-root input[type='checkbox']:checked::after{content:'✓';font-size:15px;font-weight:900;line-height:1}
+.ob-root form{display:flex;flex-direction:column;gap:12px}
+.ob-switch{display:flex;align-items:center;gap:12px;font-weight:700}
+.ob-switch>span{flex:1 1 0;min-width:0}
+/* The file picker is a key; the browser's own is out of sight but still reachable */
+.ob-root .ob-import{position:relative;display:inline-block;padding:8px 12px;font-family:var(--font-heading,inherit);font-size:calc(13.5px * var(--dk-hs,1))!important;line-height:1.2;background:var(--dk-button);color:var(--dk-on-button);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:9px;box-shadow:var(--ob-key)}
+.ob-root .ob-import input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.ob-root .ob-import:focus-within{outline:3px solid var(--dk-highlight);outline-offset:2px}
+.ob-root details{overflow-wrap:anywhere}
+.ob-root summary{padding:4px 0;font-family:var(--font-heading,inherit);font-size:calc(13.5px * var(--dk-hs,1))!important;font-weight:700;cursor:pointer}
+
+/* Today */
+.ob-hero>.ob-paper{display:grid;grid-template-columns:44% minmax(0,1fr);align-items:center;gap:13px}
+.ob-hero .ob-paper>div:nth-child(2){display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.ob-hero h3{font-size:calc(23px * var(--dk-hs,1))!important}
+.ob-arch{position:relative;width:100%;aspect-ratio:424/570;overflow:hidden;background:url('./art/arch.webp') center/100% 100% no-repeat}
+.ob-arch.night{filter:saturate(1.12) brightness(.9)}
+.ob-phase{position:absolute;left:34.2%;top:8.1%;width:35.8%;aspect-ratio:1;border-radius:50%}
+.ob-stars{position:absolute;inset:8% 10%;background:radial-gradient(circle at 12% 14%,#fff 1%,transparent 2%),radial-gradient(circle at 88% 26%,#fff .8%,transparent 1.8%),radial-gradient(circle at 90% 8%,#ffec9f 1%,transparent 2.4%);animation:ob-glow 3s ease-in-out alternate infinite}
+@keyframes ob-glow{from{opacity:.15}to{opacity:.95}}
+@media (prefers-reduced-motion:reduce){.ob-stars{animation:none}}
+.ob-hour .ob-paper>.ob-row{flex-wrap:nowrap}
+.ob-hour .ob-row>div{flex:1 1 0;min-width:0}
+.ob-hour .ob-row>button{flex:0 0 auto}
+.ob-venus,.ob-gem{flex:0 0 auto;width:68px;height:68px;border-radius:50%}
+.ob-venus{background:url('./art/venus.webp') center/contain no-repeat}
+.ob-gem{display:grid;place-items:center;color:#502345;font-size:32px;font-style:normal;line-height:1;background:radial-gradient(circle at 35% 28%,#fff,#ffcaed 25%,#bd92e6 52%,#ffd5af 76%,#fff);border:3px double #a76e31}
+.ob-plans>.ob-paper{position:relative;padding-bottom:12px}
+.ob-priorities{display:flex;flex-direction:column}
+.ob-root .ob-priorities>button.ob-line{width:100%;border-bottom:var(--ob-dash);opacity:.7}
+.ob-priorities .ob-text{flex:1 1 0;min-width:0}
+.ob-plans .ob-paper>.ob-line{min-height:74px;align-items:flex-end;padding-right:47%}
+
+/* Calendar */
+.ob-planets{flex:0 0 41%;max-width:190px;aspect-ratio:274/356;background:url('./art/planets.webp') center/contain no-repeat}
+.ob-planets+div{flex:1 1 0;min-width:120px;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.ob-week,.ob-year{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:hidden;background:var(--dk-white,#fff);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:9px}
+.ob-year{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ob-root :is(.ob-week,.ob-year) button:not(.dk-switch){position:relative;padding:8px 0;font-size:calc(20px * var(--dk-hs,1))!important;background:none;border:0;border-radius:0;box-shadow:inset -1px -1px 0 color-mix(in srgb,var(--dk-ink) 35%,transparent)}
+.ob-root .ob-year button:not(.dk-switch){font-size:calc(14px * var(--dk-hs,1))!important}
+.ob-root .ob-week button small{font-size:calc(11px * var(--dk-hs,1))!important}
+.ob-root .ob-week button[aria-pressed='true']{background:var(--dk-highlight);color:var(--dk-on-highlight,var(--dk-ink));box-shadow:inset 0 0 0 2px var(--dk-ink)}
+.ob-week :is(i,em){position:absolute;right:2px;top:-1px;font-size:14px;font-style:normal;line-height:1.2;color:#ffd53d;-webkit-text-stroke:.8px #271836}
+.ob-week em{top:auto;bottom:0;color:var(--dk-ink);-webkit-text-stroke:0}
+
+/* Chart: the sky keeps its own dark */
+.ob-wheel{align-self:center;width:100%;max-width:450px;border-radius:50%;background:radial-gradient(#635293,#1e1654);border:var(--dk-line,3px) solid var(--dk-ink);fill:#fff2bb;font:18px Georgia,serif;text-anchor:middle;dominant-baseline:central}
+.ob-wheel [role='button']{cursor:pointer}
+.ob-map{padding:8px;color:#fff;background:#24184f;border:var(--dk-line,3px) solid var(--dk-ink);border-radius:9px}
+
+/* The list of rooms */
+.ob-rooms{display:flex;flex-direction:column}
+.ob-root .ob-rooms button:not(.dk-switch){display:flex;align-items:center;gap:11px;width:100%;min-height:50px;padding:5px 11px;font-family:var(--font-heading,inherit);font-size:calc(15px * var(--dk-hs,1))!important;font-weight:700;text-align:left;color:var(--dk-ink);background:none;border:0;border-bottom:var(--ob-dash);border-radius:0;box-shadow:none}
+.ob-root .ob-rooms button:last-child{border-bottom:0}
+.ob-root .ob-rooms button[aria-pressed='true']{background:var(--dk-bar-1);color:var(--dk-on-bar-1)}
+.ob-rooms i{flex:0 0 50px;display:grid;place-items:center;height:40px;font-size:20px;font-style:normal}
+.ob-rooms img{width:50px;height:40px;object-fit:contain}
+.ob-scope{aspect-ratio:268/274;margin:10px 14px 0;background:url('./art/scope.webp') center bottom/contain no-repeat}
+
+/* Popups and notes */
+.ob-dialog{width:min(480px,94vw);max-width:none;max-height:86dvh;margin:auto;padding:8px 14px 16px 8px;overflow:auto;background:none;border:0;color:var(--dk-ink)}
+.ob-dialog::backdrop{background:color-mix(in srgb,var(--dk-ink) 55%,transparent)}
+.ob-dialog .ob-paper:has(>.ob-rooms){padding:0}
+.ob-error,.ob-toast{position:absolute;z-index:10;top:calc(var(--sat,0px) + 14px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:9px;width:max-content;max-width:92%;padding:10px 13px;font-weight:700;background:var(--dk-paper);color:var(--dk-ink);border:var(--dk-line,3px) solid var(--dk-ink);border-radius:calc(var(--dk-r) * .7);box-shadow:var(--ob-key)}
+.ob-toast{pointer-events:none}
+
+@media (min-width:820px){
+  .ob-shell{grid-template-columns:236px minmax(0,1fr);gap:22px;align-items:start}
+  .ob-shell>aside{display:block}
+  .ob-root .ob-sign .ob-allrooms{display:none}
+}
+@media (min-width:1100px){
+  .ob-layout{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}
+  .ob-wide{grid-column:1/-1}
+  .ob-hero{grid-row:span 2}
+}

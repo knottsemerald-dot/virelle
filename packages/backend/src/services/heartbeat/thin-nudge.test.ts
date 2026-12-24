@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { initDb } from '../db/init.js';
 import { setConfig } from '../db/config.js';
 import { getAllBlocks, initMemoryBlocks, setBlock } from '../memory-blocks.js';
-import { buildThinNudge, thinNudge, thinNudgeForTurn, DEFAULT_THIN_THRESHOLD_CHARS, THIN_THRESHOLD_KEY } from './thin-nudge.js';
+import { buildThinNudge, parseExempt, thinNudge, thinNudgeForTurn, DEFAULT_THIN_THRESHOLD_CHARS, THIN_EXEMPT_KEY, THIN_THRESHOLD_KEY } from './thin-nudge.js';
 
 const block = (scope: string, label: string, chars: number) => ({ scope, label, content: 'x'.repeat(chars) });
 
@@ -93,4 +93,23 @@ test('the runtime asks with this turn, and the note rides ahead of the bridge', 
   assert.match(src, /const assemble = \(seed: string, orientation: string\): string =>\s+thinBlock \+ seed \+/);
   assert.match(src, /const deliveredContent = assemble\(contextBlock, orientationBlock\)/);
   assert.ok(src.indexOf('const guestTurn =') < src.indexOf('const thinBlock ='), 'guestTurn is known before it is asked for');
+});
+
+test('a block the owner said to leave alone is never counted, and the others still are', () => {
+  const blocks = [block('shared', 'her-words', 15_000), block('shared', 'grown', 9_000)];
+  const exempt = parseExempt(' shared/her-words , ');
+  const nudge = thinNudge(blocks, 8_000, undefined, exempt);
+  assert.doesNotMatch(nudge, /her-words/);
+  assert.match(nudge, /shared\/grown \(9\.0k\)/);
+  assert.equal(thinNudge([blocks[0]], 8_000, undefined, exempt), '', 'only the exempt one over: silence');
+  assert.equal(parseExempt(null).size, 0);
+});
+
+test('the exempt list comes from config', () => {
+  initDb(':memory:');
+  initMemoryBlocks();
+  setBlock('shared', 'her-words', 'y'.repeat(9_000));
+  assert.match(buildThinNudge(), /shared\/her-words/);
+  setConfig(THIN_EXEMPT_KEY, 'shared/her-words');
+  assert.equal(buildThinNudge(), '');
 });

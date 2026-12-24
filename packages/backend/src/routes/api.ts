@@ -1,6 +1,12 @@
+import { observatoryRoutes } from './observatory.js';
 import { Router } from 'express';
 import { createAppSettingsRoutes } from './app-settings-routes.js';
 import { createThemeAssetsRoutes } from './theme-assets-routes.js';
+import { createWorkbenchRoutes } from './workbench-routes.js';
+import { createEtsyCallbackRoutes, createShopkeeperRoutes } from './shopkeeper-routes.js';
+import { createWorkboardRoutes } from './workboard-routes.js';
+import { createPostcardRoutes } from './postcards-routes.js';
+import { createTarotRoutes } from './tarot-routes.js';
 import { createBuilderRoutes } from './builder-routes.js';
 
 // Middleware
@@ -66,6 +72,7 @@ import adventureRouter from './adventure.js';
 import homeSceneRouter from './home-scene.js';
 import { createPigeonDoorRoutes, createPigeonPostRoutes } from './pigeon-post.js';
 import doublesDiceRouter from './doubles-dice.js';
+import dirtyLaundryRouter from './dirty-laundry.js';
 import maintenanceRouter from './maintenance.js';
 import googleDriveRouter, { googleDriveCallbackRouter } from './google-drive.js';
 import { createBookBridgeDeviceRoutes } from './book-bridge-device.js';
@@ -86,6 +93,8 @@ router.use(createPublicRoutes());
 // OAuth returns in the system browser without the app WebView's session
 // cookie. Its short-lived, single-use state token is checked by the handler.
 router.use(googleDriveCallbackRouter);
+// Etsy's way back to the Shopkeeper: one GET, authorized by its single-use state.
+router.use(createEtsyCallbackRoutes());
 
 // ----------------------------------------------------------------------------
 // 2. Internal routes are NOT here: they listen on their own loopback port
@@ -114,6 +123,17 @@ router.use(authMiddleware);
 // independent of the retired Cloud chat adapter.
 router.use(createAppSettingsRoutes());
 router.use(createThemeAssetsRoutes());
+// The Workbench: full-size pieces the owner sets down to build with.
+router.use(createWorkbenchRoutes());
+// The Shopkeeper: the back room for an Etsy shop.
+router.use(createShopkeeperRoutes());
+// The Workboard: the owner's plans, pinned beside the bench.
+router.use(createWorkboardRoutes());
+// Postcards: wherever the companions have been, one of them writes home.
+router.use(createPostcardRoutes());
+// The tarot table, inside the Observatory: kept pulls, spreads, how the cards are read.
+router.use(createTarotRoutes());
+router.use(observatoryRoutes());
 router.use(createBuilderRoutes());
 
 // ----------------------------------------------------------------------------
@@ -298,6 +318,7 @@ router.use('/questing/adventure', adventureRouter);
 router.use('/home', homeSceneRouter);
 router.use('/pigeon-post', createPigeonPostRoutes());
 router.use('/questing/doubles', doublesDiceRouter);
+router.use('/questing/dirty-laundry', dirtyLaundryRouter);
 
 // Unknown /api paths answer a JSON 404. Without this they fell through to the
 // Svelte SPA fallback (server.ts app.get('*')) and came back 200 + index.html,

@@ -132,6 +132,27 @@ const providers = {
   getModel: realGetModel,
 };
 
+/**
+ * ChatGPT-subscription models pi-ai's static catalog doesn't know yet (its
+ * newest is the 5.6 family). The Codex sign-in serves them on the same
+ * Responses endpoint, so we borrow a known descriptor and swap the id
+ *.
+ */
+export const SUBSCRIPTION_CODEX_MODELS: Record<string, { name: string; contextWindow: number }> = {
+  'gpt-6.3-astra': { name: 'GPT-6.3 Astra', contextWindow: 272000 },
+  'gpt-6.2-astra': { name: 'GPT-6.2 Astra', contextWindow: 272000 },
+  'gpt-6-astra': { name: 'GPT-6 Astra', contextWindow: 272000 },
+};
+const SUBSCRIPTION_BASE_MODEL = 'gpt-5.6-sol';
+
+export function subscriptionCodexModel(id: string): Model<'openai-codex-responses'> | undefined {
+  const known = SUBSCRIPTION_CODEX_MODELS[id];
+  if (!known) return undefined;
+  const base = providers.getModel('openai-codex', SUBSCRIPTION_BASE_MODEL as never) as unknown as Model<'openai-codex-responses'> | undefined;
+  if (!base) return undefined;
+  return { ...base, id, name: known.name, contextWindow: known.contextWindow };
+}
+
 /** Test seam: tests substitute these to mock pi-ai's stream / model lookup. */
 export const __TEST_PROVIDERS__ = providers;
 
@@ -619,7 +640,7 @@ export interface CodexAgentRuntimeOptions {
   executeTool?: (
     name: string,
     args: Record<string, unknown>,
-  ) => Promise<{ result: string; ok: boolean }>;
+  ) => Promise<{ result: string; ok: boolean; images?: Array<{ mimeType: string; data: string }> }>;
 }
 
 export class CodexAgentRuntime implements AgentRuntime {
@@ -773,6 +794,7 @@ export class CodexAgentRuntime implements AgentRuntime {
         'openai-codex',
         input.modelRef.model as never,
       ) as unknown as Model<'openai-codex-responses'> | undefined;
+      if (!model) model = subscriptionCodexModel(input.modelRef.model);
     } catch (err) {
       const classified = classifyCodexError(err);
       yield {
@@ -1139,6 +1161,7 @@ export class CodexAgentRuntime implements AgentRuntime {
           call: ToolCall;
           outputText: string;
           isError: boolean;
+          images?: Array<{ mimeType: string; data: string }>;
         }> = [];
         let budgetTrippedDuringDispatch = false;
 
@@ -1190,6 +1213,8 @@ export class CodexAgentRuntime implements AgentRuntime {
                     MAX_TOOL_OUTPUT_BYTES,
                   ),
                   isError: false,
+                  // Pictures the tool handed back beside its text, shown after the results below.
+                  images: res.images,
                 };
               } catch (err) {
                 // Tool threw — turn the throw into a safe structured
@@ -1301,8 +1326,9 @@ export class CodexAgentRuntime implements AgentRuntime {
           data: string;
           mimeType: string;
         }> = [];
-        for (const { call, outputText, isError } of executions) {
+        for (const { call, outputText, isError, images } of executions) {
           let toolMessageText = outputText;
+          for (const i of images ?? []) collectedToolImages.push({ type: 'image', data: i.data, mimeType: i.mimeType });
           if (!isError) {
             try {
               const split = splitToolResultForCodex(outputText);

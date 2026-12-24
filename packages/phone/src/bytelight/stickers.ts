@@ -12,6 +12,8 @@ export interface BackendSticker {
   url: string;
   created_at: string;
   aliases?: string[];
+  /** Kept out of the companions' chat catalog (stick-anywhere stickers). Absent from a house that has not restarted since. */
+  just_you?: boolean;
 }
 
 // Main's /api/stickers/packs-with-stickers answers with a flat list — one row

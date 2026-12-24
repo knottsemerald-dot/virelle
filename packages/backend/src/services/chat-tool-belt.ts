@@ -97,9 +97,15 @@ interface BeltToolSchema {
   input_schema: Record<string, unknown>;
 }
 
+/** A picture a tool hands back for the companion to see, not only read about. */
+export interface ToolImage { mimeType: string; data: string }
+
+/** What a house tool returns. Each engine shows `images` in its own way. */
+export interface ToolOutcome { result: string; ok: boolean; images?: ToolImage[] }
+
 interface BeltTool {
   schema: BeltToolSchema;
-  handler: (args: Record<string, unknown>) => Promise<{ result: string; ok: boolean }>;
+  handler: (args: Record<string, unknown>) => Promise<ToolOutcome>;
 }
 
 // ─── localhost POST helper (mirrors sc.mjs `post()`) ─────────────────
@@ -1260,6 +1266,22 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     },
   },
 
+  {
+    schema: {
+      name: 'observatory_sky',
+      description: 'Read the owner-enabled Observatory for morning check-ins, personal transits, chart ruler, planetary hours, golden days and openings in the planner. Interpret symbolically. No journal or task text. Use YYYY-MM-DD, optional intention and 1–31 days.',
+      input_schema: { type: 'object', properties: { date: { type: 'string' }, days: { type: 'integer', minimum: 1, maximum: 31 }, intention: {type:'string', enum:['Create','Launch','Connect','Home','Rest','Abundance','Move','Spellwork','Cleanse','Focus','Intuition','Learn','Begin']} }, required: [] },
+    },
+    handler: async (args) => {
+      const ctx=getBeltContext()
+      if (!ctx?.threadId || ctx.discordChannelId || ctx.discordGuildId || ctx.discordMessageId || ctx.audience?.kind==='guest')
+        return {ok:false,result:'Private house conversation only.'}
+      const { ObservatoryStore, companionSky } = await import('./observatory.js')
+      const result=companionSky(new ObservatoryStore().read().book,args)
+      return result ? {ok:true,result:JSON.stringify(result)} : {ok:false,result:'Sky access is off in Observatory settings.'}
+    },
+  },
+
   // quest_list / quest_add → POST /internal/quests. Reading and filing only:
   // completing a quest (and its XP) stays with the operator on the Quests page.
   {
@@ -1800,7 +1822,7 @@ export function isBeltTool(name: string): boolean {
 export async function executeBeltTool(
   name: string,
   args: Record<string, unknown>,
-): Promise<{ result: string; ok: boolean } | null> {
+): Promise<ToolOutcome | null> {
   const tool = CHAT_TOOL_BELT.find((t) => t.schema.name === name);
   if (!tool) return null;
   try {

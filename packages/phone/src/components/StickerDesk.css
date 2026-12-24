@@ -1,0 +1,78 @@
+/* Stickers stuck anywhere, the sticker sheet and the tap arrow.
+   The sticker itself is drawn by the vendored engine in src/vendor/stickers. */
+
+/* ── a stuck sticker: the engine draws it (border, finish, shadow) on a canvas a little bigger than this box ── */
+.dk-stk-layer{position:fixed;left:0;right:0;top:0;height:100%;z-index:35;overflow:hidden;pointer-events:none}
+.dk-stk{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%) rotate(var(--t,0deg));pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:opacity .35s}
+.dk-stk-eng{position:relative;display:block;width:100%;height:100%}
+.dk-stk-eng img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+
+/* picked up: it comes off the page a little, and takes touches */
+.dk-stk-up{pointer-events:auto;touch-action:none;cursor:grab;z-index:2;transform:translate(-50%,calc(-50% - 6px)) rotate(calc(var(--t,0deg) - 3deg));
+  filter:drop-shadow(calc(7px * var(--dk-sx,1)) 11px 3px color-mix(in srgb,var(--dk-ink) 34%,transparent))}
+.dk-stk-up .dk-stk-eng{touch-action:none}
+.dk-stk-gone{opacity:0;transform:translate(calc(-50% + 70px),calc(-50% - 170px)) rotate(-42deg) scale(.5);transition:transform .38s ease-in,opacity .38s ease-in}
+
+/* the paper tag that hangs by a picked-up sticker */
+.dk-stk-tag{position:fixed;z-index:36;transform:translateX(-50%) rotate(-1.5deg);display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--dk-paper);color:var(--dk-ink);
+  border:var(--dk-line,3px) solid var(--dk-ink);border-radius:4px 14px 14px 14px;box-shadow:calc(4px * var(--dk-sx,1)) 4px 0 var(--dk-ink);font-family:var(--font-heading,inherit)}
+.dk-stk-row{display:flex;gap:6px;justify-content:center}
+.dk-stk-tag button{min-width:38px;height:38px;padding:0 9px;font:inherit;font-size:calc(15px * var(--dk-hs,1));line-height:1;color:var(--dk-ink);background:var(--dk-white,#fff);border:2px solid var(--dk-ink);border-radius:9px;box-shadow:calc(2px * var(--dk-sx,1)) 2px 0 var(--dk-ink)}
+.dk-stk-tag button:active{transform:translate(1px,1px);box-shadow:calc(1px * var(--dk-sx,1)) 1px 0 var(--dk-ink)}
+.dk-stk-tag .dk-stk-fin{min-width:74px;font-size:calc(12.5px * var(--dk-hs,1));background:var(--dk-bar-1,var(--dk-white,#fff));color:var(--dk-on-bar-1,var(--dk-ink));border-style:dashed}
+.dk-stk-pat{min-width:64px;font-size:calc(12.5px * var(--dk-hs,1))!important;border-radius:50% 10px 50% 10px!important;border-style:dotted!important}
+.dk-stk-puff{font-size:calc(12.5px * var(--dk-hs,1))!important;border-radius:16px 16px 9px 9px!important}
+.dk-stk-puff[data-on='true'],.dk-stk-tilt[data-on='true']{background:var(--dk-button)!important;color:var(--dk-on-button,var(--dk-ink))!important}
+.dk-stk-tag .dk-stk-peel{flex:1;font-size:calc(12.5px * var(--dk-hs,1));border-radius:9px 9px 9px 22px}
+.dk-stk-tag .dk-stk-done{flex:1;font-size:calc(12.5px * var(--dk-hs,1));background:var(--dk-button);color:var(--dk-on-button,var(--dk-ink))}
+
+/* ── the taskbar key: a sticker with its corner turned up ── */
+.dk-stk-key{position:relative;flex:0 0 auto;width:32px;height:32px;padding:0;background:none;border:0}
+.dk-stk-key i{position:absolute;inset:3px;background:var(--dk-button);border:2px solid var(--dk-ink);border-radius:6px 6px 14px 6px;transform:rotate(-6deg);box-shadow:calc(2px * var(--dk-sx,1)) 2px 0 var(--dk-ink)}
+.dk-stk-key i::after{content:'';position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;background:var(--dk-paper);border:2px solid var(--dk-ink);border-radius:8px 0 11px 0}
+.dk-stk-key:active i{transform:rotate(-6deg) translate(1px,1px);box-shadow:none}
+
+/* ── the sheet ── */
+.dk-stk-over{position:fixed;inset:0;z-index:61;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,var(--dk-ink) 38%,transparent)}
+.dk-stk-sheet{width:min(100%,460px);max-height:82dvh;display:flex;flex-direction:column;margin:0 8px max(10px,var(--sab,0px));background:var(--dk-paper);color:var(--dk-ink);
+  border:var(--dk-line,3px) solid var(--dk-ink);border-radius:var(--dk-r,13px);box-shadow:calc(5px * var(--dk-sx,1)) 5px 0 var(--dk-ink);overflow:hidden;font-family:var(--font-body,inherit);transform:rotate(-.5deg)}
+.dk-stk-bar{display:flex;align-items:center;gap:8px;padding:5px 10px;font-family:var(--font-heading,inherit);font-size:calc(13px * var(--dk-hs,1));background:var(--dk-bar-0);color:var(--dk-on-bar-0,var(--dk-ink));border-bottom:var(--dk-line,3px) solid var(--dk-ink)}
+.dk-stk-bar span{flex:1}
+.dk-stk-bar button{width:26px;height:26px;padding:0;font:inherit;line-height:1;color:var(--dk-ink);background:var(--dk-white,#fff);border:2px solid var(--dk-ink);border-radius:7px}
+.dk-stk-tabs{display:flex;gap:0;align-items:flex-end;padding:8px 10px 0;overflow-x:auto;border-bottom:var(--dk-line,3px) solid var(--dk-ink);background:var(--dk-bar-2,var(--dk-paper));scrollbar-width:none}
+.dk-stk-tabs button{flex:0 0 auto;padding:6px 10px 5px;margin-right:-2px;font-family:var(--font-heading,inherit);font-size:calc(12px * var(--dk-hs,1));color:var(--dk-ink);background:var(--dk-white,#fff);border:2px solid var(--dk-ink);border-bottom:0;border-radius:9px 9px 0 0}
+.dk-stk-tabs button[data-on='true']{padding-bottom:8px;background:var(--dk-paper)}
+.dk-stk-tabs .dk-stk-add{margin-left:auto;margin-right:0;border-style:dashed;background:var(--dk-button);color:var(--dk-on-button,var(--dk-ink))}
+/* waxy backing paper, ruled */
+.dk-stk-paper{flex:1;min-height:150px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 4px;align-content:start;padding:14px 8px 10px;
+  background:repeating-linear-gradient(0deg,transparent 0 23px,color-mix(in srgb,var(--dk-ink) 9%,transparent) 23px 24px),var(--dk-white,#fff)}
+.dk-stk-cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.dk-stk-cell small,.dk-stk-fins small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-heading,inherit);font-size:calc(10.5px * var(--dk-hs,1))}
+.dk-stk-pick{width:92px;max-width:100%;aspect-ratio:1;padding:0;background:none;border:0}
+.dk-stk-pick:active .dk-stk-thumb{transform:rotate(-5deg) scale(1.07)}
+.dk-stk-thumb{display:block;width:100%;aspect-ratio:1;transition:transform .12s;
+  filter:drop-shadow(2px 0 0 var(--dk-white,#fff)) drop-shadow(-2px 0 0 var(--dk-white,#fff)) drop-shadow(0 2px 0 var(--dk-white,#fff)) drop-shadow(0 -2px 0 var(--dk-white,#fff)) drop-shadow(calc(2px * var(--dk-sx,1)) 3px 0 color-mix(in srgb,var(--dk-ink) 60%,transparent))}
+.dk-stk-thumb img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+.dk-stk-sample{display:block;width:46px;height:46px;max-width:100%;pointer-events:none}
+.dk-stk-opts{display:flex;flex-wrap:wrap;gap:7px;padding:4px 10px 8px}
+.dk-stk-opts button{height:36px;padding:0 11px;font-family:var(--font-heading,inherit);line-height:1;color:var(--dk-ink);background:var(--dk-white,#fff);border:2px solid var(--dk-ink);box-shadow:calc(2px * var(--dk-sx,1)) 2px 0 var(--dk-ink)}
+.dk-stk-opts button:active{transform:translate(1px,1px);box-shadow:calc(1px * var(--dk-sx,1)) 1px 0 var(--dk-ink)}
+.dk-stk-tilt{font-size:calc(12.5px * var(--dk-hs,1));border-radius:4px 12px 4px 12px;margin-left:auto}
+.dk-stk-stamp{position:absolute;right:0;top:-6px;width:40px;height:40px;padding:0;display:grid;place-items:center;font-family:var(--font-heading,inherit);font-size:calc(9px * var(--dk-hs,1));line-height:1;text-align:center;
+  color:color-mix(in srgb,var(--dk-ink) 60%,transparent);background:none;border:2px dashed color-mix(in srgb,var(--dk-ink) 50%,transparent);border-radius:50%;transform:rotate(14deg)}
+.dk-stk-stamp[data-on='true']{color:var(--dk-button);border:2px solid var(--dk-button);background:color-mix(in srgb,var(--dk-white,#fff) 72%,transparent)}
+.dk-stk-empty{grid-column:1/-1;margin:18px 6px;text-align:center;font-weight:700;font-size:calc(13px * var(--dk-ts,1))}
+.dk-stk-fins{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:9px 6px 5px;border-top:var(--dk-line,3px) solid var(--dk-ink)}
+.dk-stk-fins button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:3px 2px 4px;color:var(--dk-ink);background:none;border:2px solid transparent;border-radius:9px}
+.dk-stk-fins button[data-on='true']{border-color:var(--dk-ink);background:var(--dk-white,#fff);box-shadow:calc(2px * var(--dk-sx,1)) 2px 0 var(--dk-ink)}
+.dk-stk-how{margin:0;padding:4px 12px 10px;font-size:calc(12px * var(--dk-ts,1));font-weight:700;line-height:1.35}
+.dk-stk-oops{margin:0;padding:0 12px 10px;font-size:calc(12px * var(--dk-ts,1));font-weight:800}
+
+/* ── the classic arrow that blinks up under a tap ── */
+.dk-ghost{position:fixed;z-index:90;width:20px;height:28px;margin:-2px 0 0 -2px;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 28'%3E%3Cpath d='M2 2v20l5-5 4 9 3.5-1.5-4-8.5H17z' fill='%23fff' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0/contain no-repeat;
+  animation:dk-ghost-pop .85s ease-out forwards}
+@keyframes dk-ghost-pop{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}22%{transform:scale(1)}55%{opacity:.9}100%{opacity:0;transform:translate(3px,6px)}}
+
+/* Stickers living inside a room's scrolling page: they scroll with it natively. Zero height so they never lengthen the page's flow. */
+.dk-stk-inpage{position:absolute;left:0;top:0;width:100%;height:0;overflow:visible;z-index:35;pointer-events:none}

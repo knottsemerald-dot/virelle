@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { inkBurst, BURST_COLORS } from '../vendor/inkburst/burst';
 import { Sticker, Film, Camera, ImagePlus, Mic, PhoneCall, Square, X, FileText, Smile, Loader2, ChevronDown } from 'lucide-react';
 import { getSendIcon } from '../lib/sendIcons';
 import { GifPicker } from './GifPicker';
@@ -1383,7 +1384,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
               </button>
             )}
             <button
-              onClick={handleSend}
+              onClick={(e) => { if (canSend) inkBurst(e.currentTarget, 'hearts', BURST_COLORS.hearts, 7); void handleSend(); }}
               disabled={!canSend}
               className={cn(
                 "bytelight-send-button absolute right-2 bottom-3 flex items-center justify-center w-9 h-9 rounded-full disabled:opacity-50 transition-all duration-300 hover:scale-105 active:scale-95",

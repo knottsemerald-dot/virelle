@@ -1847,6 +1847,9 @@ html.bl-tex.bl-frost-painted .bytelight-glass-chip {
 .virelle-app-row-move:disabled{opacity:.22}
 
 /* A message filling the screen for screenshots (MessageFullscreen.tsx). */
+/* Double-tap a message: its text can be highlighted (the body is select-none). */
+.bytelight-message-bubble[data-selecting='true'],.bytelight-message-bubble[data-selecting='true'] *:not(img):not(button){-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important;cursor:text}
+.bytelight-message-bubble[data-selecting='true']{outline:2px dashed currentColor;outline-offset:3px}
 .bl-full{position:fixed;inset:0;z-index:2000;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--sat,0px) + 10px) 10px calc(var(--sab,0px) + 10px);background:var(--dk-grid-top,var(--bytelight-page,#0a0a0a));cursor:zoom-out}
 html.dk-on .bl-full{background:linear-gradient(var(--dk-grid-line) 2px,transparent 2px) 0 0/var(--dk-grid,34px) var(--dk-grid,34px),linear-gradient(90deg,var(--dk-grid-line) 2px,transparent 2px) 0 0/var(--dk-grid,34px) var(--dk-grid,34px),linear-gradient(180deg,var(--dk-grid-top),var(--dk-grid-bottom))}
 .bl-full-holder{min-height:100%;display:flex}

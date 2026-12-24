@@ -123,6 +123,7 @@ test('every route module imported by api.ts is used in its body', () => {
 const PRE_AUTH_DOORS = [
   'createPublicRoutes()',
   'googleDriveCallbackRouter',
+  'createEtsyCallbackRoutes()',
   "'/theater-ear', createEarRoutes()",
   "'/book-bridge', createBookBridgeDeviceRoutes()",
   "'/pigeon-post/door', createPigeonDoorRoutes()",
@@ -141,7 +142,7 @@ test('only the known self-gated doors mount before the auth boundary', () => {
     mounts,
     PRE_AUTH_DOORS,
     `Mounted above the auth boundary: ${mounts.join(' · ')}. Only the public router and the doors with their own `
-      + 'lock (Drive callback state, Ear, Book Bridge and pigeon bearer tokens) may sit above authMiddleware; '
+      + 'lock (Drive and Etsy callback state, Ear, Book Bridge and pigeon bearer tokens) may sit above authMiddleware; '
       + 'a new one needs its gate test in this file.',
   );
 });

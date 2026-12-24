@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./observatory": {
+      "types": "./dist/observatory.d.ts",
+      "import": "./dist/observatory.js"
     }
   },
   "scripts": {
@@ -19,5 +23,8 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "astronomy-engine": "2.1.19"
   }
 }

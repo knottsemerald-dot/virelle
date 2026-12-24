@@ -1,6 +1,8 @@
 import {getDb,getConfig,setConfig} from './db.js';
 import {executeAutonomousAllowancePurchase} from './allowance-autonomous-purchase.js';
-import {reconcilePrivacyPayment} from './allowance-payments.js';
+import {reconcilePrivacyPayment,abortPreparedPrivacyPayment} from './allowance-payments.js';
+import {listPrivacyTransactions} from './privacy-allowance.js';
+import {cancelAllowancePurchase} from './companion-allowance.js';
 import {quoteSummary} from './allowance-planning.js';
 
 export function allowanceJob(id:string) {return getDb().prepare('SELECT * FROM allowance_jobs WHERE reservation_id=?').get(id) as any;}
@@ -77,4 +79,28 @@ export async function refreshAllowancePayment(id:string){
     updateAllowanceJob(id,job.merchant_confirmed?'confirmed':'review',job.merchant_confirmed?'Payment accepted, merchant confirmed, and card closed':'Payment accepted and card closed; merchant confirmation still needs review',{paymentAccepted:true});
   }
   return {job:allowanceJob(id),message:'No checkout retried. The global freeze is never lifted automatically.'};
+}
+
+// A review job whose checkout stopped before any pay button leaves an open,
+// unused card and a held reservation. This closes that card first, confirms
+// the card stayed silent, and only then hands the money back. It never
+// retries checkout and never lifts the freeze.
+export const RELEASE_QUIET_MS=10*60_000;
+export async function releaseUnchargedAllowanceJob(id:string,fetcher:typeof fetch=fetch,nowMs=Date.now()){
+  const db=getDb(),job=allowanceJob(id);
+  if(!job || job.phase!=='review' || job.payment_accepted || job.merchant_confirmed)throw new Error('Only a review job with no accepted payment and no merchant confirmation can be released');
+  if(nowMs-Date.parse(job.updated_at)<RELEASE_QUIET_MS)throw new Error('Wait ten minutes after checkout stopped before releasing');
+  const payment=db.prepare('SELECT * FROM companion_allowance_payments WHERE reservation_id=?').get(id) as any;
+  if(!payment?.card_token || payment.status!=='ready')throw new Error('This job has no open unused card');
+  if((await listPrivacyTransactions(payment.card_token,fetcher)).length)throw new Error('The card shows activity; it needs review, not release');
+  const closed=await abortPreparedPrivacyPayment(id,'checkout_not_submitted',fetcher);
+  if(!closed.ok)throw new Error('The card could not be closed; nothing was released');
+  // The card is shut now. If anything landed in the gap, keep the money held.
+  if((await listPrivacyTransactions(payment.card_token,fetcher)).length){
+    updateAllowanceJob(id,'review','Card closed, but activity appeared on it. Reservation kept for review.');
+    throw new Error('Card closed, but it shows activity; reservation kept for review');
+  }
+  cancelAllowancePurchase(id,true);
+  updateAllowanceJob(id,'failed','Checkout was never submitted. Unused card closed and reservation released.');
+  return {job:allowanceJob(id),message:'Card closed and money returned. The global freeze is never lifted automatically.'};
 }

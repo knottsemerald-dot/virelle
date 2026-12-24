@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { Pencil } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
-import { liveOwner, moodColor, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlides, withAlpha } from '../lib/statuses';
+import { liveOwner, moodColor, moodTag, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlides, withAlpha } from '../lib/statuses';
 import { useStatuses } from './useStatuses';
 import { Marquee } from './Marquee';
 import { StatusSheet } from './StatusSheet';
@@ -78,7 +78,7 @@ export function StatusPill({ themeConfig, themeMode, companions = [] }: {
         </span>
         <Marquee key={`${c.slug}-${index}`} className="min-w-0 flex-1" onNeed={setReadMs}>
           <span className="font-semibold" style={{ color: 'var(--bytelight-text)' }}>{c.name}</span>
-          {s?.mood && tint && <span style={{ color: tint }}> · {s.mood}</span>}
+          {s?.mood && tint && <span className="ml-1.5 rounded px-1 font-bold" style={{ ...moodTag(tint), border: undefined, boxShadow: undefined }}>{s.mood}</span>}
           <span> · {s?.line || 'nothing set right now'}</span>
         </Marquee>
       </>

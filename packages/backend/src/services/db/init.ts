@@ -37,6 +37,14 @@ export function initDb(dbPath: string): Database.Database {
 
   // Stickers migration
   runMigration(db, 'migrations/003_stickers.sql');
+  // Stick-anywhere stickers: one sticker can be kept out of the
+  // companions' chat catalog without hiding its whole pack.
+  try {
+    db.exec('ALTER TABLE stickers ADD COLUMN just_you INTEGER DEFAULT 0');
+  } catch (err: unknown) {
+    const msg = errMessage(err);
+    if (!msg.includes('duplicate column')) console.warn('Migration warning (stickers.just_you):', msg);
+  }
 
   // Usage events migration
   runMigration(db, 'migrations/004_usage_events.sql');

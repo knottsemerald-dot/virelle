@@ -500,6 +500,7 @@ export function desktopExtraAttrs(look?: DesktopLook | null): Record<string, str
     dkStars: sparkleStars(look) === 'off' ? null : sparkleStars(look),
     dkPress: sparklePress(look) === 'sink' ? null : sparklePress(look),
     dkFireworks: sparkleFireworks(look) ? null : 'off',
+    dkGhost: sparkleGhost(look) ? null : 'off',
   };
 }
 
@@ -516,7 +517,10 @@ export interface DeskSparkle {
   desk?: boolean;
   /** Desk star size, percent of the drawing (50-400). */
   deskSize?: number;
+  /** false = no classic arrow under a tap. On unless she turns it off. */
+  ghost?: boolean;
 }
+export const sparkleGhost = (look?: DesktopLook | null) => look?.sparkle?.ghost !== false;
 export const sparkleStars = (look?: DesktopLook | null) => oneOf<DeskStars>(look?.sparkle?.stars, ['off', 'on', 'twinkle'], 'off');
 export const sparklePress = (look?: DesktopLook | null) => oneOf<DeskPress>(look?.sparkle?.press, ['sink', 'squish', 'soft'], 'sink');
 export const sparkleFireworks = (look?: DesktopLook | null) => look?.sparkle?.fireworks !== false;

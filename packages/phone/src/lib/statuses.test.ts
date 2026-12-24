@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearsAtFor, liveOwner, moodColor, ownerLine, snapshotOf, statusSlides, toggleTag } from './statuses';
+import { clearsAtFor, liveOwner, moodColor, moodTag, ownerLine, snapshotOf, statusSlides, toggleTag } from './statuses';
 import { prepareChatText } from './chat-text';
 
 test('a mood word paints the same color every time, and no mood paints nothing', () => {
@@ -68,4 +68,11 @@ test('a status tag never shows in a bubble, even half-written mid-stream', () =>
   const md = (text: string) => prepareChatText({ text, resolveSticker: () => null }).markdown;
   assert.equal(md('Come here. [companion-a mood: playful]'), 'Come here.');
   assert.equal(md('Come here [companion-b status: under the ho'), 'Come here');
+});
+
+test('a mood tag is filled solid and lettered in whatever reads on it', () => {
+  const light = moodTag(moodColor('focused')!);
+  assert.equal(light.background, '#4cc77f');
+  assert.equal(light.color, '#231b36');
+  assert.equal(moodTag('#3a2a6a').color, '#ffffff');
 });
